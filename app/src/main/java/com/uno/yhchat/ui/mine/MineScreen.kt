@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,6 +64,7 @@ import com.uno.yhchat.ui.common.RemoteAvatar
 @Composable
 fun MineScreen(
     onLoggedOut: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val factory = remember {
@@ -185,6 +187,13 @@ fun MineScreen(
         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
 
         SettingRow(
+            title = "设置",
+            onClick = onOpenSettings
+        )
+
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+
+        SettingRow(
             title = "退出登录",
             titleColor = colors.error,
             onClick = { showLogoutDialog = true }
@@ -298,6 +307,15 @@ private fun SettingRow(
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (onClick != null) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(18.dp)
             )
         }
     }

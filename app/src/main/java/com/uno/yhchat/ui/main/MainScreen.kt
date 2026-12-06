@@ -1,7 +1,7 @@
 // ============================================================
 // Uno — MainScreen.kt
-// 主界面：底部两个 Tab（会话 / 我的），点击会话进入聊天页。
-// 聊天页覆盖整个 Tab 区域（含底部栏），返回键先退出聊天页。
+// 主界面：底部两个 Tab（会话 / 我的）；我的 → 设置；会话 → 聊天。
+// 聊天页与设置页都覆盖整个 Tab 区域（含底部栏），返回键逐层退出。
 // ============================================================
 package com.uno.yhchat.ui.main
 
@@ -38,6 +38,7 @@ import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
 import com.uno.yhchat.ui.chatlist.ChatListScreen
 import com.uno.yhchat.ui.mine.MineScreen
+import com.uno.yhchat.ui.settings.SettingsScreen
 
 @Composable
 fun MainScreen(
@@ -46,19 +47,22 @@ fun MainScreen(
 ) {
     // 当前打开的会话，null = 停留在 Tab 页
     var openedChat by remember { mutableStateOf<Conversation?>(null) }
+    // 设置页是否在前台
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
-    // 聊天页在前台时，返回键先退出聊天页而不是退出 App
-    BackHandler(enabled = openedChat != null) { openedChat = null }
+    // 返回键：先退聊天页，再退设置页，最后才退出 App
+    BackHandler(enabled = openedChat != null || showSettings) {
+        if (openedChat != null) openedChat = null else showSettings = false
+    }
 
     AnimatedContent(
         targetState = openedChat,
         transitionSpec = {
             if (targetState != null) {
-                // 进入聊天：从右侧滑入，Tab 页轻微左移
+                // 进入聊天：从右侧滑入，下层轻微左移
                 (slideInHorizontally { it } + fadeIn()) togetherWith
                         (slideOutHorizontally { -it / 5 } + fadeOut())
             } else {
-                // 返回：聊天页右移退出
                 (slideInHorizontally { -it / 5 } + fadeIn()) togetherWith
                         (slideOutHorizontally { it } + fadeOut())
             }
@@ -73,10 +77,29 @@ fun MainScreen(
                 onSessionExpired = onSessionExpired
             )
         } else {
-            MainTabs(
-                onSessionExpired = onSessionExpired,
-                onOpenChat = { openedChat = it }
-            )
+            AnimatedContent(
+                targetState = showSettings,
+                transitionSpec = {
+                    if (targetState) {
+                        (slideInHorizontally { it } + fadeIn()) togetherWith
+                                (slideOutHorizontally { -it / 5 } + fadeOut())
+                    } else {
+                        (slideInHorizontally { -it / 5 } + fadeIn()) togetherWith
+                                (slideOutHorizontally { it } + fadeOut())
+                    }
+                },
+                label = "main-settings-transition"
+            ) { settings ->
+                if (settings) {
+                    SettingsScreen(onBack = { showSettings = false })
+                } else {
+                    MainTabs(
+                        onSessionExpired = onSessionExpired,
+                        onOpenChat = { openedChat = it },
+                        onOpenSettings = { showSettings = true }
+                    )
+                }
+            }
         }
     }
 }
@@ -84,7 +107,8 @@ fun MainScreen(
 @Composable
 private fun MainTabs(
     onSessionExpired: () -> Unit,
-    onOpenChat: (Conversation) -> Unit
+    onOpenChat: (Conversation) -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     // rememberSaveable：切 Tab 或旋转屏幕后仍停在原 Tab
@@ -143,7 +167,10 @@ private fun MainTabs(
                     onOpenChat = onOpenChat
                 )
 
-                else -> MineScreen(onLoggedOut = onSessionExpired)
+                else -> MineScreen(
+                    onLoggedOut = onSessionExpired,
+                    onOpenSettings = onOpenSettings
+                )
             }
         }
     }
