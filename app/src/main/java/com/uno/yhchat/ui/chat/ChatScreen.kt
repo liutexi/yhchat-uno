@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,8 +86,6 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.common.RemoteAvatar
-import com.uno.yhchat.ui.common.SkeletonBar
-import com.uno.yhchat.ui.common.SkeletonCircle
 import com.uno.yhchat.ui.common.avatarImageUrl
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -157,24 +156,34 @@ fun ChatScreen(
 
         Box(modifier = Modifier.weight(1f)) {
             when {
-                state.isLoading && state.messages.isEmpty() -> ChatSkeleton()
+                state.messages.isNotEmpty() -> MessageList(
+                    messages = state.messages,
+                    isGroup = isGroup,
+                    onResend = viewModel::resend
+                )
 
-                state.error != null && state.messages.isEmpty() -> ChatHint(
+                state.error != null && !state.isLoading -> ChatHint(
                     text = state.error.orEmpty(),
                     action = "重试",
                     onAction = viewModel::loadMessages
                 )
 
-                state.messages.isEmpty() -> ChatHint(
+                state.isLoading -> Unit   // 加载态只给顶部一条细进度条，不铺骨架
+                else -> ChatHint(
                     text = "这里还没有消息",
                     action = null,
                     onAction = null
                 )
+            }
 
-                else -> MessageList(
-                    messages = state.messages,
-                    isGroup = isGroup,
-                    onResend = viewModel::resend
+            if (state.isLoading && state.messages.isEmpty()) {
+                LinearProgressIndicator(
+                    color = colors.primary,
+                    trackColor = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .align(Alignment.TopCenter)
                 )
             }
         }
@@ -624,40 +633,6 @@ private fun ChatInputBar(
 // ------------------------------------------------------------
 // 加载 / 空态
 // ------------------------------------------------------------
-
-/** 消息加载骨架：与真实气泡同样的小圆角与间距 */
-@Composable
-private fun ChatSkeleton() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        repeat(7) { index ->
-            val outgoing = index == 3 || index == 6
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                if (!outgoing) {
-                    if (index == 0 || index == 4) {
-                        SkeletonCircle(size = AvatarSize)
-                    } else {
-                        Spacer(Modifier.width(AvatarSize))
-                    }
-                    Spacer(Modifier.width(4.dp))
-                }
-                SkeletonBar(
-                    width = (96 + (index * 47) % 118).dp,
-                    height = if (index % 3 == 2) 54.dp else 38.dp,
-                    shape = RoundedCornerShape(BUBBLE_CORNER_DP.dp)
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun ChatHint(
