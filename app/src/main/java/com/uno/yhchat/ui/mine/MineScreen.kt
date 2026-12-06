@@ -272,21 +272,21 @@ private fun ProfileAvatar(name: String, url: String) {
             modifier = Modifier
                 .size(72.dp)
                 .clip(CircleShape)
-                .background(colors.primaryContainer),
+                .background(colors.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
             if (name.isBlank() && model == null) {
                 Icon(
                     imageVector = Icons.Default.Person,
                     contentDescription = null,
-                    tint = colors.onPrimaryContainer,
+                    tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(34.dp)
                 )
             } else {
                 Text(
                     text = name.take(1).ifBlank { "我" },
                     style = MaterialTheme.typography.headlineSmall,
-                    color = colors.onPrimaryContainer
+                    color = colors.onSurfaceVariant
                 )
             }
         }
