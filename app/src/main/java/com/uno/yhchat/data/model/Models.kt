@@ -92,7 +92,8 @@ data class ChatMessage(
     val content: MessageContent = MessageContent(),
     val sendTimestampMs: Long = 0L,
     val msgSeq: Long = 0L,              // proto uint64 在 Java Lite 中映射为 Long
-    val isSending: Boolean = false      // 本地发送中的状态（UI 乐观更新用）
+    val isSending: Boolean = false,     // 本地发送中的状态（UI 乐观更新用）
+    val isFailed: Boolean = false       // 发送失败，等待重试
 ) {
     /** 是否为自己发出的消息（靠右、极光青气泡） */
     val isOutgoing: Boolean get() = direction == "right"

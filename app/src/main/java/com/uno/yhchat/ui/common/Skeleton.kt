@@ -7,8 +7,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,28 +20,56 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
-/**
- * 骨架屏占位圆。
- *
- * 底色是中性灰，上面叠一道横向扫过的微光，用于头像加载中/加载失败的占位。
- * 不使用文字或图标，避免出现"首字"这种突兀的兜底。
- *
- * @param size 直径
- */
+// ============================================================
+// 骨架屏占位：圆形（头像）与条状（文字）
+// 底色用两层中性灰做轻微纵向渐变，上面一道柔和的横向微光扫过。
+// 不使用文字或图标兜底，避免出现"首字"这种突兀的占位。
+// ============================================================
+
+/** 头像占位：圆形骨架 */
 @Composable
 fun SkeletonCircle(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
+    ShimmerSurface(
+        modifier = modifier.size(size),
+        shape = CircleShape
+    )
+}
+
+/** 文字占位：圆角条骨架 */
+@Composable
+fun SkeletonBar(
+    width: Dp,
+    height: Dp = 12.dp,
+    shape: Shape = RoundedCornerShape(4.dp),
+    modifier: Modifier = Modifier
+) {
+    ShimmerSurface(
+        modifier = modifier.width(width).height(height),
+        shape = shape
+    )
+}
+
+/** 骨架屏通用绘制：底色渐变 + 扫光 */
+@Composable
+private fun ShimmerSurface(
+    modifier: Modifier,
+    shape: Shape
+) {
     val colors = MaterialTheme.colorScheme
-    val base = colors.surfaceContainerHighest
-    // 扫光高光：暗色主题下用极低透明度的白，亮色主题下用极低透明度的黑
-    val highlight = if (colors.surface.relativeLuminance() > 0.5f) {
-        Color.Black.copy(alpha = 0.05f)
+    // 暗色/亮色主题都能用的两级灰，避免纯平色显得"贴片"
+    val baseTop = colors.surfaceContainerHigh
+    val baseBottom = colors.surfaceContainerHighest
+    val highlight = if (colors.surface.isLight()) {
+        Color.Black.copy(alpha = 0.035f)
     } else {
-        Color.White.copy(alpha = 0.07f)
+        Color.White.copy(alpha = 0.06f)
     }
 
     val transition = rememberInfiniteTransition(label = "skeleton")
@@ -46,22 +77,29 @@ fun SkeletonCircle(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1300, easing = LinearEasing),
+            // 1.5s 一轮，慢一点更像"呼吸"而不是频闪
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "skeleton-sweep"
     )
 
-    Canvas(modifier = modifier.size(size).clip(CircleShape)) {
-        val w = this.size.width
-        drawRect(color = base)
+    Canvas(modifier = modifier.clip(shape)) {
+        drawRect(
+            brush = Brush.verticalGradient(listOf(baseTop, baseBottom))
+        )
 
-        // 扫光条：宽约 0.9 个直径，从左侧完全在外滑到右侧完全在外
-        val sweep = w * 0.9f
-        val startX = -sweep + (w + sweep * 2) * progress
+        // 扫光带宽度约为自身宽度的 1.3 倍，两端留大量透明区，出来的是柔光
+        val sweep = size.width * 1.3f
+        val startX = -sweep + (size.width + sweep) * progress
         drawRect(
             brush = Brush.linearGradient(
-                colors = listOf(Color.Transparent, highlight, Color.Transparent),
+                colorStops = arrayOf(
+                    0.0f to Color.Transparent,
+                    0.45f to highlight,
+                    0.55f to highlight,
+                    1.0f to Color.Transparent
+                ),
                 start = Offset(startX, 0f),
                 end = Offset(startX + sweep, 0f)
             )
@@ -69,4 +107,4 @@ fun SkeletonCircle(
     }
 }
 
-private fun Color.relativeLuminance(): Float = 0.299f * red + 0.587f * green + 0.114f * blue
+private fun Color.isLight(): Boolean = 0.299f * red + 0.587f * green + 0.114f * blue > 0.5f

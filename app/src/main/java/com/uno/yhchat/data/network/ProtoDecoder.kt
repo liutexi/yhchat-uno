@@ -14,6 +14,7 @@ import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.proto.Content
 import com.uno.yhchat.proto.ConversationListResponse
 import com.uno.yhchat.proto.ListMsgResponse
+import com.uno.yhchat.proto.MsgSendResponse
 import com.uno.yhchat.proto.Sender as SenderProto
 import com.uno.yhchat.proto.UserInfo as UserInfoProto
 
@@ -51,7 +52,30 @@ object ProtoDecoder {
      * 解码 POST /v1/msg/list-message-by-seq 的响应体 → 消息列表
      */
     fun decodeMessageList(bytes: ByteArray): Result<List<ChatMessage>> = runCatching {
-        ListMsgResponse.parseFrom(bytes).dataList.map { it.toChatMessage() }
+        val response = ListMsgResponse.parseFrom(bytes)
+        val header = response.header
+        if (header.codeValue == 2) throw SessionExpiredException()
+        if (header.codeValue != 1) {
+            throw IllegalStateException(
+                header.message.takeIf { it.isNotBlank() } ?: "拉取消息失败（code=${header.codeValue}）"
+            )
+        }
+        response.dataList.map { it.toChatMessage() }
+    }
+
+    /**
+     * 解码 POST /v1/msg/send-message 的响应体 → 服务端分配的消息序号
+     */
+    fun decodeMsgSend(bytes: ByteArray): Result<Long> = runCatching {
+        val response = MsgSendResponse.parseFrom(bytes)
+        val header = response.header
+        if (header.codeValue == 2) throw SessionExpiredException()
+        if (header.codeValue != 1) {
+            throw IllegalStateException(
+                header.message.takeIf { it.isNotBlank() } ?: "发送失败（code=${header.codeValue}）"
+            )
+        }
+        response.sequence
     }
 
     /** ListMsgResponse.MsgData → ChatMessage 领域模型 */

@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,14 +60,16 @@ import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
+import com.uno.yhchat.ui.common.SkeletonBar
 import com.uno.yhchat.ui.common.SkeletonCircle
+import com.uno.yhchat.ui.common.formatConversationTime
 import com.uno.yhchat.ui.common.avatarImageUrl
-import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatListScreen(
     onSessionExpired: () -> Unit = {},
+    onOpenChat: (Conversation) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val factory = remember {
@@ -152,16 +153,7 @@ fun ChatListScreen(
             modifier = Modifier.fillMaxSize()
         ) {
         when {
-            state.isLoading && state.items.isEmpty() -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(
-                    color = colors.primary,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            state.isLoading && state.items.isEmpty() -> ConversationSkeletonList()
 
             state.error != null && state.items.isEmpty() -> Box(
                 modifier = Modifier.fillMaxSize(),
@@ -201,7 +193,10 @@ fun ChatListScreen(
 
             else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(state.items) { conversation ->
-                    ConversationRow(conversation)
+                    ConversationRow(
+                        conversation = conversation,
+                        onClick = { onOpenChat(conversation) }
+                    )
                     HorizontalDivider(
                         color = colors.outlineVariant.copy(alpha = 0.4f),
                         modifier = Modifier.padding(start = 82.dp, end = 18.dp)
@@ -214,13 +209,16 @@ fun ChatListScreen(
 }
 
 @Composable
-private fun ConversationRow(conversation: Conversation) {
+private fun ConversationRow(
+    conversation: Conversation,
+    onClick: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { /* 后续接入聊天页 */ }
+            .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top
     ) {
@@ -245,7 +243,7 @@ private fun ConversationRow(conversation: Conversation) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = formatTime(conversation.lastMessageTime),
+                    text = formatConversationTime(conversation.lastMessageTime),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
@@ -318,26 +316,38 @@ private fun Avatar(
     }
 }
 
-/** 会话时间：今天显示 HH:mm，昨天显示「昨天」，更早显示 MM-dd */
-private fun formatTime(timestampMs: Long): String {
-    if (timestampMs <= 0L) return ""
-    val now = Calendar.getInstance()
-    val target = Calendar.getInstance().apply { timeInMillis = timestampMs }
+/**
+ * 首屏加载骨架：结构与真实会话行一致（头像 + 两行文字 + 时间），
+ * 这样数据回来时不会发生高度跳变。
+ */
+@Composable
+private fun ConversationSkeletonList() {
+    Column(modifier = Modifier.fillMaxSize()) {
+        repeat(8) { index ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                SkeletonCircle(size = 52.dp)
 
-    val sameDay = now.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
-            now.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
-    if (sameDay) {
-        return String.format("%02d:%02d", target.get(Calendar.HOUR_OF_DAY), target.get(Calendar.MINUTE))
+                Spacer(Modifier.width(14.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SkeletonBar(width = 88.dp, height = 14.dp)
+                        Spacer(Modifier.weight(1f))
+                        SkeletonBar(width = 34.dp, height = 10.dp)
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    // 每条预览宽度错开一点，避免整列看起来像表格
+                    SkeletonBar(
+                        width = (148 + (index * 31) % 78).dp,
+                        height = 11.dp
+                    )
+                }
+            }
+        }
     }
-
-    val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-    val isYesterday = yesterday.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
-            yesterday.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
-    if (isYesterday) return "昨天"
-
-    return String.format(
-        "%02d-%02d",
-        target.get(Calendar.MONTH) + 1,
-        target.get(Calendar.DAY_OF_MONTH)
-    )
 }
