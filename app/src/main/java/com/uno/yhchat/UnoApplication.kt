@@ -11,6 +11,7 @@ package com.uno.yhchat
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import com.uno.yhchat.data.local.SettingsDataStore
 import com.uno.yhchat.data.local.TokenDataStore
 import okhttp3.OkHttpClient
 
@@ -18,6 +19,9 @@ class UnoApplication : Application(), ImageLoaderFactory {
 
     // lazy：Application 创建时不立即初始化 DataStore，用到时再构建
     val tokenDataStore: TokenDataStore by lazy { TokenDataStore(this) }
+
+    // 外观等偏好（主题模式），与登录凭证分开存
+    val settingsDataStore: SettingsDataStore by lazy { SettingsDataStore(this) }
 
     override fun onCreate() {
         super.onCreate()

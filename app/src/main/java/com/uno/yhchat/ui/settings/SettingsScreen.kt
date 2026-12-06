@@ -30,14 +30,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.imageLoader
 import com.uno.yhchat.BuildConfig
+import com.uno.yhchat.UnoApplication
+import com.uno.yhchat.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
 private const val PROJECT_URL = "https://github.com/liutexi/yhchat-uno"
@@ -61,6 +70,9 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val imageLoader = remember { context.imageLoader }
+    val settings = remember { UnoApplication.instance.settingsDataStore }
+    val themeMode by settings.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
+    var showThemeDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -102,7 +114,11 @@ fun SettingsScreen(
         ) {
             SectionLabel("外观")
             GroupCard {
-                SettingRow(title = "主题", value = "深色")
+                SettingRow(
+                    title = "主题",
+                    value = themeModeLabel(themeMode),
+                    onClick = { showThemeDialog = true }
+                )
                 RowSeparator()
                 SettingRow(title = "字体大小", value = "跟随系统")
             }
@@ -142,6 +158,70 @@ fun SettingsScreen(
             Spacer(Modifier.height(28.dp))
         }
     }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            title = { Text("主题") },
+            text = {
+                Column {
+                    ThemeOption(
+                        label = "跟随系统",
+                        selected = themeMode == ThemeMode.SYSTEM,
+                        onSelect = {
+                            showThemeDialog = false
+                            scope.launch { settings.setThemeMode(ThemeMode.SYSTEM) }
+                        }
+                    )
+                    ThemeOption(
+                        label = "浅色",
+                        selected = themeMode == ThemeMode.LIGHT,
+                        onSelect = {
+                            showThemeDialog = false
+                            scope.launch { settings.setThemeMode(ThemeMode.LIGHT) }
+                        }
+                    )
+                    ThemeOption(
+                        label = "深色",
+                        selected = themeMode == ThemeMode.DARK,
+                        onSelect = {
+                            showThemeDialog = false
+                            scope.launch { settings.setThemeMode(ThemeMode.DARK) }
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) { Text("取消") }
+            },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    }
+}
+
+@Composable
+private fun ThemeOption(label: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Spacer(Modifier.size(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+private fun themeModeLabel(mode: String): String = when (mode) {
+    ThemeMode.LIGHT -> "浅色"
+    ThemeMode.SYSTEM -> "跟随系统"
+    else -> "深色"
 }
 
 @Composable

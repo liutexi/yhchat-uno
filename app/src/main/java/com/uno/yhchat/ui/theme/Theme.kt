@@ -6,11 +6,13 @@
 package com.uno.yhchat.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
@@ -51,6 +53,36 @@ private val UnoColorScheme = darkColorScheme(
     onErrorContainer = UnoOnErrorContainer,
 )
 
+private val UnoLightColorScheme = lightColorScheme(
+    primary = UnoLightPrimary,
+    onPrimary = UnoLightOnPrimary,
+    primaryContainer = UnoLightPrimaryContainer,
+    onPrimaryContainer = UnoLightOnPrimaryContainer,
+
+    secondary = UnoLightSecondary,
+    onSecondary = UnoLightOnSecondary,
+    secondaryContainer = UnoLightSecondaryContainer,
+    onSecondaryContainer = UnoLightOnSecondaryContainer,
+
+    tertiary = UnoLightTertiary,
+    onTertiary = UnoLightOnTertiary,
+
+    background = UnoLightBackground,
+    onBackground = UnoLightOnBackground,
+    surface = UnoLightSurface,
+    onSurface = UnoLightOnSurface,
+    surfaceVariant = UnoLightSurfaceVariant,
+    onSurfaceVariant = UnoLightOnSurfaceVariant,
+
+    outline = UnoLightOutline,
+    outlineVariant = UnoLightOutlineVariant,
+
+    error = UnoLightError,
+    onError = UnoLightOnError,
+    errorContainer = UnoLightErrorContainer,
+    onErrorContainer = UnoLightOnErrorContainer,
+)
+
 // 形状：统一 4dp 小圆角，保持几何感
 private val UnoShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
@@ -79,24 +111,47 @@ private val UnoTypography = Typography().let { base ->
 }
 
 /**
- * Uno 应用主题：强制深色，不跟随系统。
+ * Uno 应用主题。
+ *
+ * @param themeMode "dark"（默认）/ "light" / "system"，来自设置页，持久化在 DataStore。
  */
 @Composable
-fun UnoTheme(content: @Composable () -> Unit) {
+fun UnoTheme(
+    themeMode: String = ThemeMode.DARK,
+    content: @Composable () -> Unit
+) {
+    val dark = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        else -> true
+    }
+    val colorScheme = if (dark) UnoColorScheme else UnoLightColorScheme
+
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
-            window.statusBarColor = UnoBackground.toArgb()
-            window.navigationBarColor = UnoBackground.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+            window.statusBarColor = colorScheme.background.toArgb()
+            window.navigationBarColor = colorScheme.background.toArgb()
+            // 浅色主题下状态栏图标要变深，否则白底白字看不见
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
         }
     }
 
     MaterialTheme(
-        colorScheme = UnoColorScheme,
+        colorScheme = colorScheme,
         shapes = UnoShapes,
         typography = UnoTypography,
         content = content
     )
+}
+
+/** 主题模式取值，设置页与主题共用，避免各写各的字符串 */
+object ThemeMode {
+    const val SYSTEM = "system"
+    const val LIGHT = "light"
+    const val DARK = "dark"
 }

@@ -38,3 +38,32 @@ val UnoError = Color(0xFFF2B8B5)
 val UnoOnError = Color(0xFF601410)
 val UnoErrorContainer = Color(0xFF8C1D18)
 val UnoOnErrorContainer = Color(0xFFF9DEDC)
+
+// ---- 浅色（M3 baseline 紫，Light 模式取值） ----
+val UnoLightPrimary = Color(0xFF6750A4)
+val UnoLightOnPrimary = Color(0xFFFFFFFF)
+val UnoLightPrimaryContainer = Color(0xFFEADDFF)
+val UnoLightOnPrimaryContainer = Color(0xFF21005D)
+
+val UnoLightSecondary = Color(0xFF625B71)
+val UnoLightOnSecondary = Color(0xFFFFFFFF)
+val UnoLightSecondaryContainer = Color(0xFFE8DEF8)
+val UnoLightOnSecondaryContainer = Color(0xFF1D192B)
+
+val UnoLightTertiary = Color(0xFF7D5260)
+val UnoLightOnTertiary = Color(0xFFFFFFFF)
+
+val UnoLightBackground = Color(0xFFFEF7FF)
+val UnoLightOnBackground = Color(0xFF1D1B20)
+val UnoLightSurface = Color(0xFFFEF7FF)
+val UnoLightOnSurface = Color(0xFF1D1B20)
+val UnoLightSurfaceVariant = Color(0xFFE7E0EC)
+val UnoLightOnSurfaceVariant = Color(0xFF49454F)
+
+val UnoLightOutline = Color(0xFF79747E)
+val UnoLightOutlineVariant = Color(0xFFCAC4D0)
+
+val UnoLightError = Color(0xFFB3261E)
+val UnoLightOnError = Color(0xFFFFFFFF)
+val UnoLightErrorContainer = Color(0xFFF9DEDC)
+val UnoLightOnErrorContainer = Color(0xFF410E0B)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,9 +32,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = (application as UnoApplication).tokenDataStore
+        val settings = (application as UnoApplication).settingsDataStore
 
         setContent {
-            UnoTheme {
+            // 主题模式存 DataStore，改设置后整棵树重组，立刻生效
+            val themeMode by settings.themeModeFlow.collectAsState(initial = "dark")
+
+            UnoTheme(themeMode = themeMode) {
                 // null = 还在读本地 Token，先不渲染导航，避免登录页闪一下
                 var startDestination by remember { mutableStateOf<String?>(null) }
 

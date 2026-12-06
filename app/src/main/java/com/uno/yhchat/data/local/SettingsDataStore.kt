@@ -1,0 +1,34 @@
+// ============================================================
+// Uno — SettingsDataStore.kt
+// 轻量偏好：目前只存主题模式（dark / light / system）。
+// 与 auth 分开一个文件，退出登录清凭证时不会连带把外观设置清掉。
+// ============================================================
+package com.uno.yhchat.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.uno.yhchat.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "uno_settings")
+
+class SettingsDataStore(private val context: Context) {
+
+    companion object {
+        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+    }
+
+    /** 主题模式流；没设置过时默认深色（Uno 原本就是深色优先） */
+    val themeModeFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_THEME_MODE] ?: ThemeMode.DARK
+    }
+
+    suspend fun setThemeMode(mode: String) {
+        context.settingsStore.edit { it[KEY_THEME_MODE] = mode }
+    }
+}
