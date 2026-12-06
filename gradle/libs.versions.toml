@@ -28,7 +28,7 @@ datastore = "1.1.1"
 
 # UI 组件库：Material 3 Expressive 配色 + iOS 26 动效
 mochi = "0.3.0"
-collectionsImmutable = "1.5.0"   # MochiSegmentedControl.items 需要 ImmutableList
+collectionsImmutable = "0.5.2"   # MochiSegmentedControl.items 需要 ImmutableList（与 mochi 0.3.0 内部声明一致）
 
 # 测试
 junit = "4.13.2"
