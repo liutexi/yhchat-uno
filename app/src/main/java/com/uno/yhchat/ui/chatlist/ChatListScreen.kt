@@ -29,15 +29,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExitToApp
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -63,6 +64,7 @@ import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.common.avatarImageUrl
 import java.util.Calendar
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatListScreen(
     onSessionExpired: () -> Unit = {},
@@ -134,13 +136,6 @@ fun ChatListScreen(
                 color = colors.onBackground
             )
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = viewModel::refresh) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "刷新",
-                    tint = colors.onSurfaceVariant
-                )
-            }
             IconButton(onClick = { showLogoutDialog = true }) {
                 Icon(
                     imageVector = Icons.Default.ExitToApp,
@@ -152,6 +147,25 @@ fun ChatListScreen(
 
         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
 
+        // 下拉刷新失败：列表还在，顶部给一条提示，不打断浏览
+        state.error?.let { message ->
+            if (state.items.isNotEmpty()) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        PullToRefreshBox(
+            isRefreshing = state.isLoading && state.items.isNotEmpty(),
+            onRefresh = viewModel::refresh,
+            modifier = Modifier.fillMaxSize()
+        ) {
         when {
             state.isLoading && state.items.isEmpty() -> Box(
                 modifier = Modifier.fillMaxSize(),
@@ -188,11 +202,16 @@ fun ChatListScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "暂无会话",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "暂无会话",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                    TextButton(onClick = viewModel::refresh) {
+                        Text("刷新")
+                    }
+                }
             }
 
             else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -204,6 +223,7 @@ fun ChatListScreen(
                     )
                 }
             }
+        }
         }
     }
 }

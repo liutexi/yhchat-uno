@@ -71,7 +71,11 @@ class ChatListViewModel(
                     throw SessionExpiredException()
                 }
                 if (!response.isSuccessful) {
-                    _uiState.value = UiState(error = "获取会话失败（HTTP ${response.code()}）")
+                    // 保留已有列表，只在顶部提示错误
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = "获取会话失败（HTTP ${response.code()}）"
+                    )
                     return@launch
                 }
                 val bytes = response.body()?.bytes()
@@ -84,9 +88,15 @@ class ChatListViewModel(
                 tokenDataStore.clear()
                 _uiState.value = UiState(sessionExpired = true)
             } catch (e: IOException) {
-                _uiState.value = UiState(error = "网络连接失败，请检查网络后重试")
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = "网络连接失败，请检查网络后重试"
+                )
             } catch (e: Exception) {
-                _uiState.value = UiState(error = e.message ?: "获取会话列表失败")
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = e.message ?: "获取会话列表失败"
+                )
             }
         }
     }
