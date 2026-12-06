@@ -2,15 +2,16 @@
 // Uno — MainScreen.kt
 // 主界面：底部两个 Tab（会话 / 我的）；我的 → 设置；会话 → 聊天。
 // 聊天页与设置页都覆盖整个 Tab 区域（含底部栏），返回键逐层退出。
+//
+// 转场：全部走 ui/common/Motion.kt 的 shared axis，位移只有 24dp，
+// 靠缓动和淡入说明层级，不再做整屏横推。
+// 状态：rememberSaveableStateHolder 包住每一层，来回切换后
+// 列表滚动位置、输入内容都还在原位，不会"跳回顶部"。
 // ============================================================
 package com.uno.yhchat.ui.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,17 +27,21 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.SaveableStateProvider
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
 import com.uno.yhchat.ui.chatlist.ChatListScreen
+import com.uno.yhchat.ui.common.Motion
+import com.uno.yhchat.ui.common.rememberPagePushPx
 import com.uno.yhchat.ui.mine.MineScreen
 import com.uno.yhchat.ui.settings.SettingsScreen
 
@@ -50,6 +55,10 @@ fun MainScreen(
     // 设置页是否在前台
     var showSettings by rememberSaveable { mutableStateOf(false) }
 
+    val push = rememberPagePushPx()
+    // 每一层的可保存状态（列表滚动位置等）挂在 key 下，离开再回来能落回原位
+    val layers = rememberSaveableStateHolder()
+
     // 返回键：先退聊天页，再退设置页，最后才退出 App
     BackHandler(enabled = openedChat != null || showSettings) {
         if (openedChat != null) openedChat = null else showSettings = false
@@ -58,16 +67,11 @@ fun MainScreen(
     AnimatedContent(
         targetState = openedChat,
         transitionSpec = {
-            if (targetState != null) {
-                // 进入聊天：从右侧滑入，下层轻微左移
-                (slideInHorizontally { it } + fadeIn()) togetherWith
-                        (slideOutHorizontally { -it / 5 } + fadeOut())
-            } else {
-                (slideInHorizontally { -it / 5 } + fadeIn()) togetherWith
-                        (slideOutHorizontally { it } + fadeOut())
-            }
+            // 有会话 = 往里走（从右来）；清空 = 往回退（从右走）
+            val forward = targetState != null
+            Motion.enter(forward, push) togetherWith Motion.exit(forward, push)
         },
-        label = "main-chat-transition",
+        label = "chat-layer",
         modifier = modifier.fillMaxSize()
     ) { chat ->
         if (chat != null) {
@@ -80,24 +84,23 @@ fun MainScreen(
             AnimatedContent(
                 targetState = showSettings,
                 transitionSpec = {
-                    if (targetState) {
-                        (slideInHorizontally { it } + fadeIn()) togetherWith
-                                (slideOutHorizontally { -it / 5 } + fadeOut())
-                    } else {
-                        (slideInHorizontally { -it / 5 } + fadeIn()) togetherWith
-                                (slideOutHorizontally { it } + fadeOut())
-                    }
+                    val forward = targetState
+                    Motion.enter(forward, push) togetherWith Motion.exit(forward, push)
                 },
-                label = "main-settings-transition"
+                label = "settings-layer"
             ) { settings ->
                 if (settings) {
-                    SettingsScreen(onBack = { showSettings = false })
+                    layers.SaveableStateProvider("settings") {
+                        SettingsScreen(onBack = { showSettings = false })
+                    }
                 } else {
-                    MainTabs(
-                        onSessionExpired = onSessionExpired,
-                        onOpenChat = { openedChat = it },
-                        onOpenSettings = { showSettings = true }
-                    )
+                    layers.SaveableStateProvider("tabs") {
+                        MainTabs(
+                            onSessionExpired = onSessionExpired,
+                            onOpenChat = { openedChat = it },
+                            onOpenSettings = { showSettings = true }
+                        )
+                    }
                 }
             }
         }
@@ -113,6 +116,8 @@ private fun MainTabs(
     val colors = MaterialTheme.colorScheme
     // rememberSaveable：切 Tab 或旋转屏幕后仍停在原 Tab
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    // Tab 之间是平级关系，用淡入淡出，不给方向感
+    val tabs = rememberSaveableStateHolder()
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -161,16 +166,26 @@ private fun MainTabs(
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
-            when (selectedTab) {
-                0 -> ChatListScreen(
-                    onSessionExpired = onSessionExpired,
-                    onOpenChat = onOpenChat
-                )
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut()
+                },
+                label = "tab-switch"
+            ) { tab ->
+                tabs.SaveableStateProvider(tab) {
+                    when (tab) {
+                        0 -> ChatListScreen(
+                            onSessionExpired = onSessionExpired,
+                            onOpenChat = onOpenChat
+                        )
 
-                else -> MineScreen(
-                    onLoggedOut = onSessionExpired,
-                    onOpenSettings = onOpenSettings
-                )
+                        else -> MineScreen(
+                            onLoggedOut = onSessionExpired,
+                            onOpenSettings = onOpenSettings
+                        )
+                    }
+                }
             }
         }
     }

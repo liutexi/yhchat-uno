@@ -9,15 +9,12 @@ package com.uno.yhchat.ui.login
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -203,7 +200,7 @@ fun LoginScreen(
                     val tabWidth = (maxWidth - tabSpacing * (loginTabs.size - 1)) / loginTabs.size
                     val indicatorOffset by animateDpAsState(
                         targetValue = (tabWidth + tabSpacing) * selectedTab,
-                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        animationSpec = tween(durationMillis = 220, easing = Motion.EmphasizedDecelerate),
                         label = "loginTabIndicator"
                     )
 
@@ -228,7 +225,7 @@ fun LoginScreen(
                                 val isSelected = selectedTab == index
                                 val contentColor by animateColorAsState(
                                     targetValue = if (isSelected) colors.primary else colors.onSurfaceVariant,
-                                    animationSpec = tween(durationMillis = 220),
+                                    animationSpec = tween(durationMillis = 160),
                                     label = "loginTabColor"
                                 )
 
@@ -279,18 +276,9 @@ fun LoginScreen(
             ) {
                 AnimatedContent(
                     targetState = selectedTab,
+                    // 邮箱 / Token 是同一层的两种填法，只换内容不给方向感
                     transitionSpec = {
-                        if (targetState > initialState) {
-                            (slideInHorizontally(animationSpec = tween(260, easing = FastOutSlowInEasing)) { w -> w } +
-                                    fadeIn(animationSpec = tween(220))) togetherWith
-                                    (slideOutHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { w -> -w } +
-                                            fadeOut(animationSpec = tween(180)))
-                        } else {
-                            (slideInHorizontally(animationSpec = tween(260, easing = FastOutSlowInEasing)) { w -> -w } +
-                                    fadeIn(animationSpec = tween(220))) togetherWith
-                                    (slideOutHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { w -> w } +
-                                            fadeOut(animationSpec = tween(180)))
-                        }
+                        Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut()
                     },
                     label = "LoginFormTransition"
                 ) { targetTab ->
@@ -448,8 +436,11 @@ fun LoginScreen(
                 // ---------- 错误条 ----------
                 AnimatedVisibility(
                     visible = !state.error.isNullOrBlank(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
+                    // 展开/收起带明确时长，默认的 300ms 无缓动会显得"弹"一下
+                    enter = fadeIn(tween(160, easing = Motion.EmphasizedDecelerate)) +
+                            expandVertically(tween(200, easing = Motion.EmphasizedDecelerate)),
+                    exit = fadeOut(tween(90, easing = Motion.EmphasizedAccelerate)) +
+                            shrinkVertically(tween(120, easing = Motion.EmphasizedAccelerate))
                 ) {
                     Surface(
                         color = colors.errorContainer.copy(alpha = 0.8f),

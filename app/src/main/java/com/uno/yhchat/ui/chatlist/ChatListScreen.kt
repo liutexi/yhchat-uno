@@ -24,7 +24,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -57,6 +60,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
+import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.SkeletonBar
 import com.uno.yhchat.ui.common.SkeletonCircle
@@ -149,61 +153,82 @@ fun ChatListScreen(
             onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize()
         ) {
-        when {
-            state.isLoading && state.items.isEmpty() -> ConversationSkeletonList()
+            // 骨架 → 内容不做硬切：淡出淡入，避免数据到达时画面"啪"地闪一下
+            val phase = when {
+                state.isLoading && state.items.isEmpty() -> ListPhase.Loading
+                state.error != null && state.items.isEmpty() -> ListPhase.Error
+                state.items.isEmpty() -> ListPhase.Empty
+                else -> ListPhase.Content
+            }
+            val listState = rememberLazyListState()
 
-            state.error != null && state.items.isEmpty() -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 32.dp)
-                ) {
-                    Text(
-                        text = state.error.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant
-                    )
-                    TextButton(onClick = viewModel::refresh) {
-                        Text("重试")
+            AnimatedContent(
+                targetState = phase,
+                transitionSpec = { Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut() },
+                label = "chat-list-phase"
+            ) { current ->
+                when (current) {
+                    ListPhase.Loading -> ConversationSkeletonList()
+
+                    ListPhase.Error -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 32.dp)
+                        ) {
+                            Text(
+                                text = state.error.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant
+                            )
+                            TextButton(onClick = viewModel::refresh) {
+                                Text("重试")
+                            }
+                        }
+                    }
+
+                    ListPhase.Empty -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "暂无会话",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant
+                            )
+                            TextButton(onClick = viewModel::refresh) {
+                                Text("刷新")
+                            }
+                        }
+                    }
+
+                    ListPhase.Content -> LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(state.items) { conversation ->
+                            ConversationRow(
+                                conversation = conversation,
+                                onClick = { onOpenChat(conversation) }
+                            )
+                            HorizontalDivider(
+                                color = colors.outlineVariant.copy(alpha = 0.4f),
+                                modifier = Modifier.padding(start = 82.dp, end = 18.dp)
+                            )
+                        }
                     }
                 }
             }
-
-            state.items.isEmpty() -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "暂无会话",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant
-                    )
-                    TextButton(onClick = viewModel::refresh) {
-                        Text("刷新")
-                    }
-                }
-            }
-
-            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(state.items) { conversation ->
-                    ConversationRow(
-                        conversation = conversation,
-                        onClick = { onOpenChat(conversation) }
-                    )
-                    HorizontalDivider(
-                        color = colors.outlineVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.padding(start = 82.dp, end = 18.dp)
-                    )
-                }
-            }
-        }
         }
     }
 }
+
+/** 列表的四种面貌，用来驱动淡入淡出，而不是直接 if/else 硬切 */
+private enum class ListPhase { Loading, Error, Empty, Content }
 
 @Composable
 private fun ConversationRow(
