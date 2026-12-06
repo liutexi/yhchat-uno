@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.uno.yhchat.ui.chatlist.ChatListScreen
+import com.uno.yhchat.ui.main.MainScreen
 import com.uno.yhchat.ui.login.LoginScreen
 import com.uno.yhchat.ui.theme.UnoTheme
 import kotlinx.coroutines.flow.firstOrNull
@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable("chats") {
-                        ChatListScreen(
+                        MainScreen(
                             onSessionExpired = {
                                 navController.navigate("login") {
                                     popUpTo("chats") { inclusive = true }
