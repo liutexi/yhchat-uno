@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动时的 XML 主题占位：真正的 Dark Mode 配色在 Compose 的 Theme.kt 中注入 -->
+<resources>
+    <style name="Theme.Uno" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/uno_background</item>
+        <item name="android:statusBarColor">@color/uno_background</item>
+        <item name="android:navigationBarColor">@color/uno_background</item>
+    </style>
+</resources>

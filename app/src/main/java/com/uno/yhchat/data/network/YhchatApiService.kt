@@ -1,0 +1,60 @@
+// ============================================================
+// Uno — YhchatApiService.kt
+// Retrofit 接口：登录 / 用户信息（JSON）+ 消息（Protobuf 二进制）
+// 路径与参数严格参考 yhchatAPI/src/api/v1 与 Yhchat_MD3 实际调用代码
+// ============================================================
+package com.uno.yhchat.data.network
+
+import com.uno.yhchat.data.model.ApiResponse
+import com.uno.yhchat.data.model.EmailLoginRequest
+import com.uno.yhchat.data.model.LoginData
+import com.uno.yhchat.data.model.VerificationLoginRequest
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.Headers
+import retrofit2.http.POST
+
+interface YhchatApiService {
+
+    // ---------------- JSON 接口 ----------------
+
+    /** 邮箱密码登录 */
+    @POST("v1/user/email-login")
+    suspend fun emailLogin(@Body request: EmailLoginRequest): Response<ApiResponse<LoginData>>
+
+    /** 短信验证码登录 */
+    @POST("v1/user/verification-login")
+    suspend fun verificationLogin(@Body request: VerificationLoginRequest): Response<ApiResponse<LoginData>>
+
+    /** 获取用户自身信息（响应体为 Protobuf，见 full.proto UserInfo） */
+    @GET("v1/user/info")
+    suspend fun getUserInfo(@Header("token") token: String): Response<ResponseBody>
+
+    /** 退出登录 */
+    @POST("v1/user/logout")
+    suspend fun logout(
+        @Header("token") token: String,
+        @Body body: Map<String, String>
+    ): Response<ApiResponse<Unit>>
+
+    // ---------------- Protobuf 二进制接口 ----------------
+    // 参考 Yhchat_MD3：请求体/响应体都是 protobuf 字节流
+
+    /** 发送消息：body 为 MsgSendRequest 序列化后的字节 */
+    @POST("v1/msg/send-message")
+    suspend fun sendMessage(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
+
+    /** 拉取消息列表：body 为 ListMsgBySeqRequest 序列化后的字节 */
+    @POST("v1/msg/list-message-by-seq")
+    suspend fun listMessageBySeq(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
+}

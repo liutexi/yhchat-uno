@@ -1,0 +1,184 @@
+// ============================================================
+// Uno — 精简版 yhchat.proto
+// 摘取 yhchatAPI/full.proto 中 Uno 当前阶段需要的核心消息定义，
+// 保持字段名与编号与官方协议一致，确保线上数据可直接解码。
+// 后续接入更多消息类型时，按同样规则从 full.proto 补充即可。
+// ============================================================
+syntax = "proto3";
+
+package yh;
+
+// 指定生成类的 Java/Kotlin 包名，与代码中的 import 对应
+option java_package = "com.uno.yhchat.proto";
+option java_multiple_files = true;
+option java_outer_classname = "YhChatProto";
+
+// ---------------- 枚举 ----------------
+
+// 会话类型
+enum ChatType {
+  CT_UNKNOWN = 0;
+  CT_P2P = 1;     // 私聊
+  CT_GROUP = 2;   // 群聊
+  CT_BOT = 3;     // 机器人
+}
+
+// 内容类型
+enum ContentType {
+  CONTENT_TYPE_UNKNOWN = 0;
+  CONTENT_TYPE_TEXT = 1;
+  CONTENT_TYPE_IMAGE = 2;
+  CONTENT_TYPE_MARKDOWN = 3;
+  CONTENT_TYPE_FILE = 4;
+  CONTENT_TYPE_FORM = 5;
+  CONTENT_TYPE_POST = 6;
+  CONTENT_TYPE_EXPRESSION = 7;
+  CONTENT_TYPE_HTML = 8;
+  CONTENT_TYPE_TIP = 9;
+  CONTENT_TYPE_VIDEO = 10;
+  CONTENT_TYPE_AUDIO = 11;
+  CONTENT_TYPE_LIVE_VIDEO = 12;
+  CONTENT_TYPE_LIVE_AUDIO = 13;
+  CONTENT_TYPE_A2UI = 14;
+}
+
+// 发送者类型
+enum SenderType {
+  SENDER_TYPE_UNKNOWN = 0;
+  SENDER_TYPE_USER = 1;
+  SENDER_TYPE_SYSTEM = 2;
+  SENDER_TYPE_BOT = 3;
+}
+
+// 状态码（业务响应码）
+enum CodeStatus {
+  CS_UNKNOWN = 0;
+  CS_SUCCESS = 1;
+  CS_NOT_LOGIN = 2;
+  CS_NO_PERMISSION = 3;
+  CS_NETWORK_ERROR = 4;
+  CS_PARAMS_ERROR = 1100;
+  CS_INTERNAL_ERROR = 5500;
+}
+
+// ---------------- 通用结构 ----------------
+
+// 响应头：所有 protobuf 响应的第一字段
+message ResponseHeader {
+  int64 track_id = 1;
+  CodeStatus code = 2;
+  string message = 3;
+}
+
+message RequestHeader {
+  int64 req_id = 1;
+  int64 user_id = 2;
+}
+
+message CommonResponse {
+  ResponseHeader header = 1;
+}
+
+// 消息内容体（字段编号与官方 full.proto 一致）
+message Content {
+  string text = 1;
+  string buttons = 2;
+  string image_url = 3;
+  string file_name = 4;
+  string file_url = 5;
+  repeated string at = 6;
+  string form_json = 7;
+  string parent = 8;
+  string image_name = 9;
+  string post_id = 10;
+  string post_title = 11;
+  string post_content = 12;
+  string post_content_type = 13;
+  repeated string post_image_url = 14;
+  string expression_id = 15;
+  string parent_img_url = 16;
+  string parent_img_name = 17;
+  int64 file_size = 18;
+  string video_url = 19;
+  int64 video_duration = 20;
+  string audio_url = 21;
+  int64 audio_duration = 22;
+}
+
+// 发送者信息
+message Sender {
+  string sender_id = 1;
+  SenderType sender_type = 2;
+  string sender_nickname = 3;
+  string sender_avatar_url = 4;
+  int64 is_vip = 5;
+}
+
+// ---------------- 用户 ----------------
+
+// 获取用户自身信息响应（GET /v1/user/info 的 protobuf 结构）
+message UserInfo {
+  ResponseHeader header = 1;
+  message Data {
+    string id = 1;
+    string name = 2;
+    int32 field3 = 3;
+    string avatar_url = 4;
+    int64 avatar_id = 5;
+    string phone = 6;
+    string email = 7;
+    double coin = 8;
+    bool is_vip = 9;
+    int64 vip_expired_timestamp = 10;
+    string invitation_code = 12;
+  }
+  Data data = 2;
+}
+
+// ---------------- 消息 ----------------
+
+// 发送消息请求
+message MsgSendRequest {
+  RequestHeader header = 1;
+  string msg_id = 2;
+  string chat_id = 3;
+  ChatType chat_type = 4;
+  Content content = 5;
+  ContentType content_type = 6;
+  int64 instruction_id = 7;
+  string parent_id = 8;
+}
+
+// 发送消息响应
+message MsgSendResponse {
+  ResponseHeader header = 1;
+  int64 sequence = 2;
+  string live_join_token = 3;
+}
+
+// 通过消息序列拉取历史消息
+message ListMsgBySeqRequest {
+  uint64 msg_start = 3;
+  ChatType chat_type = 4;
+  string chat_id = 5;
+}
+
+// 消息列表响应（含嵌套 MsgData）
+message ListMsgResponse {
+  ResponseHeader header = 1;
+  repeated MsgData data = 2;
+  int32 total = 3;
+
+  message MsgData {
+    string msg_id = 1;
+    Sender sender = 2;
+    string direction = 3;       // "left" / "right"
+    ContentType content_type = 4;
+    Content content = 5;
+    uint64 send_timestamp_ms = 6;
+    uint64 recall_timestamp = 8;
+    string quote_msg_id = 9;
+    uint64 msg_seq = 10;
+    uint64 edit_timestamp = 12;
+  }
+}

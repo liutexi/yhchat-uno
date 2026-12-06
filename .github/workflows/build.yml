@@ -1,0 +1,292 @@
+# ============================================================
+# Uno — GitHub Actions CI/CD（构建 + 云湖通知）
+#
+# 触发：每次 push 到 main/master 都自动构建 Release 签名 APK，
+#       并把构建结果 + 安装包发送到指定的云湖会话/群聊。
+#
+# 参考 Murexide 的 build-app.yml 实现：
+#   - Bot 发消息：POST https://chat-go.jwzhd.com/open-apis/v1/bot/send?token=...
+#   - 文件先上传：POST https://chat-go.jwzhd.com/open-apis/v1/file/upload?token=...
+#     取响应 data.fileKey 后以 contentType=file 发送
+#   - 凭据优先读 vars，回退 secrets（三个变量缺一则跳过通知，不影响构建）
+#
+# 需要在仓库配置：
+#   签名(必填, Release)：KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
+#   云湖通知(可选)     ：YHCHAT_BOT_SEND_TOKEN / YHCHAT_BOT_RECV_ID / YHCHAT_BOT_RECV_TYPE
+#   （recvType 取值参考 Murexide：1-用户 2-群聊 等，见其工作流用法）
+# ============================================================
+name: Build Uno & Notify Yhchat
+
+on:
+  push:
+    branches: [ main, master ]
+  # 手动触发也走同一套流程
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Release & Notify
+    runs-on: ubuntu-latest
+
+    steps:
+      # ---------- 1. 拉取源码（含历史，便于生成版本号与提交列表） ----------
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # ---------- 2. 配置 JDK 17 ----------
+      - name: 设置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # ---------- 3. Gradle 缓存（PR 只读缓存） ----------
+      - name: 配置 Gradle 构建环境
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      # ---------- 4.（可选）litehtml 方案预留：CMake 3.22.1 + NDK 28.2.13676358 ----------
+      # 当前 Uno 用 Compose 原生 Text 渲染，未启用 litehtml。
+      # 若后续接入 Murexide 的 litehtml（C/C++ via JNI），取消下面注释：
+      # - name: 安装 CMake 3.22.1
+      #   uses: jwlawson/actions-setup-cmake@v2
+      #   with:
+      #     cmake-version: '3.22.1'
+      # - name: 安装 NDK 28.2.13676358
+      #   uses: nttld/setup-ndk@v1
+      #   with:
+      #     ndk-version: r28.2.13676358
+      #     add-to-path: true
+
+      # ---------- 5. 生成版本号：基础版本 + 短 Commit Hash ----------
+      - name: 解析版本号与提交信息
+        id: version
+        run: |
+          BASE_VERSION=$(grep -E '^\s*versionName\s*=\s*"' app/build.gradle.kts | head -1 | sed 's/.*"\([^"]*\)".*/\1/')
+          COMMIT_HASH=$(git rev-parse --short HEAD)
+          FINAL_VERSION="${BASE_VERSION}-${COMMIT_HASH}"
+          echo "base_version=$BASE_VERSION"   >> "$GITHUB_OUTPUT"
+          echo "commit_hash=$COMMIT_HASH"     >> "$GITHUB_OUTPUT"
+          echo "final_version=$FINAL_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: 获取提交列表
+        id: commits
+        run: |
+          {
+            echo 'list<<EOF'
+            git log -5 --format='- %s (%an)' --no-merges
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
+      # ---------- 6. 解码签名密钥（Release 必填） ----------
+      - name: 解码 Release 签名密钥
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::缺少 KEYSTORE_BASE64 Secret，无法构建签名 Release"
+            exit 1
+          fi
+          # 解码到工程根目录 release.jks —— 与 app/build.gradle.kts 期望路径一致
+          echo "$KEYSTORE_BASE64" | base64 --decode > release.jks
+
+      - name: 授权 Gradle Wrapper
+        run: chmod +x ./gradlew
+
+      # ---------- 7. 构建签名 Release APK，并把版本号注入 apk ----------
+      - name: 构建并签名 Release APK
+        id: build
+        env:
+          # 环境变量方式：触发 app/build.gradle.kts 中的 hasReleaseSigning 分支
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          # 通过 init script 覆盖 versionName，保证每个 commit 版本号唯一
+          cat > ci-version.gradle << 'EOF'
+          allprojects { project ->
+            project.afterEvaluate {
+              if (project.hasProperty('android')) {
+                project.android.defaultConfig.versionName = project.findProperty('customVersion') ?: project.android.defaultConfig.versionName
+              }
+            }
+          }
+          EOF
+          ./gradlew assembleRelease \
+            -I ci-version.gradle \
+            -PcustomVersion="${{ steps.version.outputs.final_version }}" \
+            -Pandroid.injected.signing.store.file=$(pwd)/release.jks \
+            -Pandroid.injected.signing.store.password=${{ secrets.KEYSTORE_PASSWORD }} \
+            -Pandroid.injected.signing.key.alias=${{ secrets.KEY_ALIAS }} \
+            -Pandroid.injected.signing.key.password=${{ secrets.KEY_PASSWORD }} \
+            2>&1 | tee build-output.log
+
+      # ---------- 8. 上传 APK 作为 artifact（始终保留，便于兜底） ----------
+      - name: 上传 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: uno-release-${{ steps.version.outputs.final_version }}
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      # ---------- 9. 准备发往云湖的构建消息（Markdown） ----------
+      - name: 生成构建通知正文
+        run: |
+          cat > build-body.md <<EOF
+          ### Uno 构建完成 ✅
+
+          **版本**: ${{ steps.version.outputs.final_version }}
+          **分支**: ${{ github.ref_name }}
+          **Commit**: ${{ steps.version.outputs.commit_hash }}
+          **触发者**: ${{ github.actor }}
+          **副标题**: for Yhchat
+
+          ### 最近提交
+          ${{ steps.commits.outputs.list }}
+
+          ### 下载
+          安装包随后送达（若超过 20MB 则改为链接）。
+          EOF
+
+      # ---------- 10. 发送构建通知 + 安装包到云湖 ----------
+      - name: 通知云湖机器人（并发安装包）
+        continue-on-error: true
+        env:
+          BOT_SEND_TOKEN_VAR: ${{ vars.YHCHAT_BOT_SEND_TOKEN }}
+          BOT_SEND_TOKEN_SECRET: ${{ secrets.YHCHAT_BOT_SEND_TOKEN }}
+          BOT_RECV_ID_VAR: ${{ vars.YHCHAT_BOT_RECV_ID }}
+          BOT_RECV_ID_SECRET: ${{ secrets.YHCHAT_BOT_RECV_ID }}
+          BOT_RECV_TYPE_VAR: ${{ vars.YHCHAT_BOT_RECV_TYPE }}
+          BOT_RECV_TYPE_SECRET: ${{ secrets.YHCHAT_BOT_RECV_TYPE }}
+        run: |
+          # 凭据：优先读取 vars（非敏感），回退 secrets（敏感）
+          BOT_SEND_TOKEN="${BOT_SEND_TOKEN_VAR:-$BOT_SEND_TOKEN_SECRET}"
+          BOT_RECV_ID="${BOT_RECV_ID_VAR:-$BOT_RECV_ID_SECRET}"
+          BOT_RECV_TYPE="${BOT_RECV_TYPE_VAR:-$BOT_RECV_TYPE_SECRET}"
+
+          if [ -z "$BOT_SEND_TOKEN" ] || [ -z "$BOT_RECV_ID" ] || [ -z "$BOT_RECV_TYPE" ]; then
+            echo "跳过云湖通知：缺少 BOT 凭据（不影响构建）"
+            exit 0
+          fi
+
+          # 发送 Markdown 消息
+          send_markdown() {
+            local text="$1"
+            local payload
+            payload=$(jq -n \
+              --arg recvId "$BOT_RECV_ID" \
+              --arg recvType "$BOT_RECV_TYPE" \
+              --arg text "$text" \
+              '{ recvId:$recvId, recvType:$recvType, contentType:"markdown", content:{ text:$text } }')
+            curl --fail-with-body -sS \
+              -X POST "https://chat-go.jwzhd.com/open-apis/v1/bot/send?token=${BOT_SEND_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "$payload"
+          }
+
+          # 上传文件并把 fileKey 作为文件消息发出
+          send_file() {
+            local file_path="$1"
+            local file_name upload_response file_key payload
+            file_name=$(basename "$file_path")
+            upload_response=$(curl --fail-with-body -sS \
+              -X POST "https://chat-go.jwzhd.com/open-apis/v1/file/upload?token=${BOT_SEND_TOKEN}" \
+              -F "file=@${file_path};filename=${file_name}") || return 1
+            file_key=$(printf '%s' "$upload_response" | jq -r '.data.fileKey // empty')
+            if [ -z "$file_key" ]; then
+              echo "上传未返回 fileKey：${file_name}"
+              return 1
+            fi
+            payload=$(jq -n \
+              --arg recvId "$BOT_RECV_ID" \
+              --arg recvType "$BOT_RECV_TYPE" \
+              --arg fileKey "$file_key" \
+              '{ recvId:$recvId, recvType:$recvType, contentType:"file", content:{ fileKey:$fileKey } }')
+            curl --fail-with-body -sS \
+              -X POST "https://chat-go.jwzhd.com/open-apis/v1/bot/send?token=${BOT_SEND_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "$payload"
+          }
+
+          BUILD_MESSAGE="$(cat build-body.md)"
+          if ! send_markdown "$BUILD_MESSAGE"; then
+            echo "构建消息发送失败"
+            exit 0
+          fi
+
+          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -n "$APK_PATH" ]; then
+            APK_SIZE=$(stat -c%s "$APK_PATH")
+            if [ "$APK_SIZE" -lt 20971520 ]; then
+              # 小于 20MB：直接上传并发送安装包
+              send_file "$APK_PATH" || echo "安装包发送失败"
+            else
+              # 超过 20MB：只发 artifact 链接，避免上传超限
+              LINK_MSG=$(printf '### Uno 安装包（%sMB，超过 20MB 改为链接）\n\n[点击下载 APK](https://github.com/%s/actions/runs/%s)' \
+                "$(($APK_SIZE / 1048576))" "${{ github.repository }}" "${{ github.run_id }}")
+              send_markdown "$LINK_MSG" || echo "链接消息发送失败"
+            fi
+          fi
+
+      # ---------- 11. 构建失败时通知云湖（抓取错误日志） ----------
+      - name: 构建失败通知云湖
+        if: failure()
+        continue-on-error: true
+        env:
+          BOT_SEND_TOKEN_VAR: ${{ vars.YHCHAT_BOT_SEND_TOKEN }}
+          BOT_SEND_TOKEN_SECRET: ${{ secrets.YHCHAT_BOT_SEND_TOKEN }}
+          BOT_RECV_ID_VAR: ${{ vars.YHCHAT_BOT_RECV_ID }}
+          BOT_RECV_ID_SECRET: ${{ secrets.YHCHAT_BOT_RECV_ID }}
+          BOT_RECV_TYPE_VAR: ${{ vars.YHCHAT_BOT_RECV_TYPE }}
+          BOT_RECV_TYPE_SECRET: ${{ secrets.YHCHAT_BOT_RECV_TYPE }}
+        run: |
+          BOT_SEND_TOKEN="${BOT_SEND_TOKEN_VAR:-$BOT_SEND_TOKEN_SECRET}"
+          BOT_RECV_ID="${BOT_RECV_ID_VAR:-$BOT_RECV_ID_SECRET}"
+          BOT_RECV_TYPE="${BOT_RECV_TYPE_VAR:-$BOT_RECV_TYPE_SECRET}"
+          if [ -z "$BOT_SEND_TOKEN" ] || [ -z "$BOT_RECV_ID" ] || [ -z "$BOT_RECV_TYPE" ]; then
+            echo "跳过失败通知：缺少 BOT 凭据"
+            exit 0
+          fi
+
+          ERROR_TEXT="构建失败，未捕获详细日志，请查看工作流日志。"
+          if [ -f build-output.log ]; then
+            EXTRACT=$(grep -iE "FAILURE: Build failed|What went wrong|> Task .* FAILED|Execution failed for task|Caused by:|^.*error:|e: .*" build-output.log | head -n 30 || true)
+            if [ -z "$EXTRACT" ]; then EXTRACT=$(tail -n 40 build-output.log); fi
+            ERROR_TEXT="$EXTRACT"
+          fi
+          ERROR_TEXT=$(printf '%s' "$ERROR_TEXT" | head -c 3000)
+          VERSION_DISPLAY="${{ steps.version.outputs.final_version }}"
+          if [ -z "$VERSION_DISPLAY" ]; then VERSION_DISPLAY="(未解析到版本号)"; fi
+
+          FAIL_MESSAGE=$(cat <<EOF
+          ### ❌ Uno 构建失败
+          - **仓库**: ${{ github.repository }}
+          - **分支**: ${{ github.ref_name }}
+          - **Commit**: ${{ github.sha }}
+          - **版本**: ${VERSION_DISPLAY}
+          - **触发者**: ${{ github.actor }}
+          - **时间**: $(date +'%Y-%m-%d %H:%M:%S')
+
+          ### 错误信息
+          \`\`\`
+          ${ERROR_TEXT}
+          \`\`\`
+          [查看完整日志](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          EOF
+          )
+
+          payload=$(jq -n \
+            --arg recvId "$BOT_RECV_ID" \
+            --arg recvType "$BOT_RECV_TYPE" \
+            --arg text "$FAIL_MESSAGE" \
+            '{ recvId:$recvId, recvType:$recvType, contentType:"markdown", content:{ text:$text } }')
+          curl --fail-with-body -sS \
+            -X POST "https://chat-go.jwzhd.com/open-apis/v1/bot/send?token=${BOT_SEND_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$payload" || echo "失败通知发送失败"

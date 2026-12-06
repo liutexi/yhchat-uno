@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- XML 层颜色：与 Compose Color.kt 保持一致，供启动窗口使用 -->
+<resources>
+    <color name="uno_background">#0F172A</color>
+    <color name="uno_primary">#2FB8C6</color>
+</resources>
