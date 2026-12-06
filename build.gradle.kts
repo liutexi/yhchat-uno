@@ -6,6 +6,8 @@
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.android) apply false
+    // Kotlin 2.x 起 Compose 编译器由独立插件提供，不再用 composeOptions 指定版本
+    alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.protobuf) apply false
 }

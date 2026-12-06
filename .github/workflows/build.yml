@@ -13,7 +13,8 @@
 # 需要在仓库配置：
 #   签名(必填, Release)：KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
 #   云湖通知(可选)     ：YHCHAT_BOT_SEND_TOKEN / YHCHAT_BOT_RECV_ID / YHCHAT_BOT_RECV_TYPE
-#   （recvType 取值参考 Murexide：1-用户 2-群聊 等，见其工作流用法）
+#   （recvType 只能是字符串 user=私聊用户 / group=群聊，不是数字！recvId 填对应的用户ID或群聊ID）
+#   依据：yhchatAPI/src/api/bot/v1/bot.md 与错误信息「recvType取值错误，取值仅支持group、user」
 # ============================================================
 name: Build Uno & Notify Yhchat
 
@@ -42,6 +43,15 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+
+      # ---------- 2.5 安装 Android SDK 36（compileSdk 36 必需） ----------
+      # mochi-compose 编译于 compileSdk 36，AGP 8.11 也需要对应平台与构建工具
+      - name: 配置 Android SDK 工具
+        uses: android-actions/setup-android@v3
+
+      - name: 安装 SDK 36 与构建工具
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       # ---------- 3. Gradle 缓存（PR 只读缓存） ----------
       - name: 配置 Gradle 构建环境
@@ -134,23 +144,6 @@ jobs:
           name: uno-release-${{ steps.version.outputs.final_version }}
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-
-      # ---------- 8.5 编译失败时导出错误（供手机端查看 + 诊断） ----------
-      - name: 导出编译错误
-        if: failure()
-        continue-on-error: true
-        run: |
-          if [ -f build-output.log ]; then
-            {
-              echo "## 构建失败日志（关键行）"
-              echo '```text'
-              grep -E "^e: |error:|FAILURE:|What went wrong|> Task .* FAILED|Execution failed for task|Caused by:" build-output.log | head -n 60 || tail -n 60 build-output.log
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            grep -E "^e: |error:|FAILURE:|What went wrong|> Task .* FAILED|Execution failed for task|Caused by:" build-output.log | head -n 40 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
-          fi
 
       # ---------- 9. 准备发往云湖的构建消息（Markdown） ----------
       - name: 生成构建通知正文

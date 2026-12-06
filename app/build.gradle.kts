@@ -3,10 +3,12 @@
 // 包名：com.uno.yhchat
 // ============================================================
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)         // Kotlin 2.x 的 Compose 编译器插件
     alias(libs.plugins.kotlin.serialization)   // Kotlinx Serialization：登录等 JSON 接口
     alias(libs.plugins.protobuf)               // Protobuf 插件：编译 .proto 生成 Kotlin/Java 类
 }
@@ -31,12 +33,13 @@ val hasReleaseSigning = releaseStoreBase64 != null && releaseStorePassword != nu
 
 android {
     namespace = "com.uno.yhchat"
-    compileSdk = 34
+    // mochi-compose 要求 compileSdk 36（Android 16）
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.uno.yhchat"   // 用户指定包名
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 1
         versionName = "0.0.1"   // CI 会拼成 0.0.1-<提交哈希>
 
@@ -92,13 +95,10 @@ android {
         }
     }
 
-    // JDK 17：符合任务要求，AGP 8.1.x 原生支持
+    // JDK 17：符合任务要求
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     buildFeatures {
@@ -106,15 +106,17 @@ android {
         buildConfig = true
     }
 
-    // Kotlin 1.9.x 需要通过 composeOptions 指定 Compose Compiler 版本
-    composeOptions {
-        kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get()
-    }
-
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+// Kotlin 2.x 用 compilerOptions 取代旧的 kotlinOptions
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
@@ -149,8 +151,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.animation)   // 登录页 Tab 指示器 / 表单切换动画
-    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.compose.animation)   // 登录页表单切换动画
+    implementation(libs.mochi.compose)                // M3E 组件库：登录页与主题
 
     // ---- Navigation ----
     implementation(libs.androidx.navigation.compose)
