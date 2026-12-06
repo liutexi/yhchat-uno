@@ -86,6 +86,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.R
 import com.uno.yhchat.UnoApplication
+import com.uno.yhchat.ui.common.Motion
 
 /**
  * 登录界面。
