@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       password:
-        description: 'ltxshuaige666'
+        description: 'ltxshuaige'
         required: true
-        default: 'uno'
+        default: 'uno2026'
 jobs:
   gen:
     runs-on: ubuntu-latest
