@@ -80,7 +80,7 @@ data class MessageContent(
     val videoUrl: String = ""
 )
 
-/** 聊天消息：对应 ListMsgResponse.MsgData，供 ChatScreen 渲染 */
+/** 聊天消息：对应 ListMsgResponse.MsgData，供消息列表渲染 */
 data class ChatMessage(
     val msgId: String = "",
     val sender: Sender = Sender(),

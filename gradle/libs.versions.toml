@@ -2,8 +2,7 @@
 # Uno — Gradle Version Catalog（版本目录）
 # 统一管理所有依赖版本，避免版本散落在多个 build.gradle.kts 中。
 #
-# 注意：mochi-compose 0.3.0 编译于 Kotlin 2.3.0 + Compose BOM 2025.04.01，
-# 并要求 compileSdk 36，因此整个工具链围绕这组版本对齐。
+# 构建工具链：Kotlin 2.3.0 + Compose BOM 2025.04.01 + compileSdk 36。
 # ============================================================
 
 [versions]
@@ -26,10 +25,6 @@ okhttp = "4.12.0"
 serialization = "1.8.0"
 datastore = "1.1.1"
 
-# UI 组件库：Material 3 Expressive 配色 + iOS 26 动效
-mochi = "0.3.0"
-collectionsImmutable = "0.5.2"   # MochiSegmentedControl.items 需要 ImmutableList（与 mochi 0.3.0 内部声明一致）
-
 # 测试
 junit = "4.13.2"
 
@@ -48,11 +43,6 @@ androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "u
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-animation = { group = "androidx.compose.animation", name = "animation" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
-
-# ---- Mochi：Material 3 Expressive 组件库（自带配色/形状/排版/动效）----
-mochi-compose = { group = "io.github.feice11", name = "mochi-compose", version.ref = "mochi" }
-# Mochi 组件参数使用 ImmutableList（persistentListOf），必须显式声明
-kotlinx-collections-immutable = { group = "org.jetbrains.kotlinx", name = "kotlinx-collections-immutable", version.ref = "collectionsImmutable" }
 
 # ---- Navigation ----
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigation" }
