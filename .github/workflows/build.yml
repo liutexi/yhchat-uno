@@ -45,13 +45,21 @@ jobs:
           cache: gradle
 
       # ---------- 2.5 安装 Android SDK 36（compileSdk 36 必需） ----------
-      # mochi-compose 编译于 compileSdk 36，AGP 8.11 也需要对应平台与构建工具
-      - name: 配置 Android SDK 工具
-        uses: android-actions/setup-android@v3
-
+      # 注意：ubuntu-latest 镜像已预装 Android SDK，不要再用 setup-android@v3——
+      # 该 action 会尝试安装 Google 已废弃的 "tools" 包，导致 sdkmanager 退出码 1。
       - name: 安装 SDK 36 与构建工具
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          export SDKROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDKROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            # 兼容没有 latest 软链的镜像：取版本号最高的 sdkmanager
+            SDKMANAGER=$(find "$SDKROOT/cmdline-tools" -maxdepth 2 -name sdkmanager -type f | sort -V | tail -1)
+          fi
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "使用 sdkmanager: $SDKMANAGER"
+          # 自动接受许可协议（预装镜像通常已接受，这里兜底）
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
 
       # ---------- 3. Gradle 缓存（PR 只读缓存） ----------
       - name: 配置 Gradle 构建环境
