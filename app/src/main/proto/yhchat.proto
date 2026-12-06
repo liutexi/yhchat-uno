@@ -116,6 +116,13 @@ message Sender {
 
 // ---------------- 用户 ----------------
 
+// VIP 状态
+enum VipStatus {
+  VIP_STATUS_NONE = 0;     // 未开通
+  VIP_STATUS_ACTIVE = 1;   // 开通且未过期
+  VIP_STATUS_EXPIRED = 2;  // 开通且已过期
+}
+
 // 获取用户自身信息响应（GET /v1/user/info 的 protobuf 结构）
 message UserInfo {
   ResponseHeader header = 1;
@@ -130,6 +137,7 @@ message UserInfo {
     double coin = 8;
     bool is_vip = 9;
     int64 vip_expired_timestamp = 10;
+    VipStatus vip_status = 11;
     string invitation_code = 12;
   }
   Data data = 2;

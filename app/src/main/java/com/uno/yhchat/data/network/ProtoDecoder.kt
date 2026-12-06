@@ -24,7 +24,15 @@ object ProtoDecoder {
      * @param bytes 响应体字节数组
      */
     fun decodeUserInfo(bytes: ByteArray): Result<UserInfo> = runCatching {
-        val d = UserInfoProto.parseFrom(bytes).data
+        val response = UserInfoProto.parseFrom(bytes)
+        val header = response.header
+        if (header.codeValue == 2) throw SessionExpiredException()
+        if (header.codeValue != 1) {
+            throw IllegalStateException(
+                header.message.takeIf { it.isNotBlank() } ?: "获取用户信息失败（code=${header.codeValue}）"
+            )
+        }
+        val d = response.data
         UserInfo(
             id = d.id,
             name = d.name,
@@ -32,7 +40,10 @@ object ProtoDecoder {
             phone = d.phone,
             email = d.email,
             isVip = d.isVip,
-            coin = d.coin
+            vipStatus = d.vipStatusValue,
+            vipExpiredTimestamp = d.vipExpiredTimestamp,
+            coin = d.coin,
+            invitationCode = d.invitationCode
         )
     }
 

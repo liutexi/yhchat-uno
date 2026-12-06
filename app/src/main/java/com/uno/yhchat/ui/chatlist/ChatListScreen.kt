@@ -60,6 +60,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
+import com.uno.yhchat.ui.common.avatarImageUrl
 import java.util.Calendar
 
 @Composable
@@ -313,26 +314,6 @@ private fun Avatar(
             }
         }
     }
-}
-
-/**
- * 头像地址归一化：
- * 1. 补协议（部分接口返回 //xxx 或裸域名）；
- * 2. 保留原始 http/https（云湖图片域名已加进 network_security_config 白名单）；
- * 3. 拼上 CDN 缩略参数，头像只要 52dp，没必要下原图。
- */
-private fun avatarImageUrl(raw: String): String? {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return null
-
-    val withScheme = when {
-        trimmed.startsWith("//") -> "https:$trimmed"
-        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
-        else -> "https://$trimmed"
-    }
-
-    return if (withScheme.contains("?")) withScheme
-    else "$withScheme?imageView2/2/w/144/h/144"
 }
 
 /** 会话时间：今天显示 HH:mm，昨天显示「昨天」，更早显示 MM-dd */

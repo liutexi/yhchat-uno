@@ -59,7 +59,10 @@ data class UserInfo(
     val phone: String = "",
     val email: String = "",
     val isVip: Boolean = false,
-    val coin: Double = 0.0
+    val vipStatus: Int = 0,             // VipStatus：0=未开通 1=有效 2=已过期
+    val vipExpiredTimestamp: Long = 0L, // VIP 到期时间（秒）
+    val coin: Double = 0.0,
+    val invitationCode: String = ""
 )
 
 /** 发送者信息：对应 full.proto 的 Sender */
