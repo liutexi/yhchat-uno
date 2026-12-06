@@ -1,6 +1,6 @@
 // ============================================================
 // Uno — SettingsScreen.kt
-// 「设置」页：外观 / 存储 / 关于。
+// 「设置」页：外观 / 存储 / 关于，分组卡片式，与「我的」同一套 M3E 版式。
 // 只放真的能生效的项，未实现的统一标「开发中」，不做假开关。
 // ============================================================
 package com.uno.yhchat.ui.settings
@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -33,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -72,8 +74,7 @@ fun SettingsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
-                .padding(start = 4.dp, end = 20.dp),
+                .padding(start = 4.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -93,8 +94,6 @@ fun SettingsScreen(
             )
         }
 
-        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -102,34 +101,45 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             SectionLabel("外观")
-            SettingRow(title = "主题", value = "深色")
-            SettingRow(title = "字体大小", value = "跟随系统")
+            GroupCard {
+                SettingRow(title = "主题", value = "深色")
+                RowSeparator()
+                SettingRow(title = "字体大小", value = "跟随系统")
+            }
 
             SectionLabel("存储")
-            SettingRow(
-                title = "清除图片缓存",
-                onClick = {
-                    imageLoader.memoryCache?.clear()
-                    scope.launch {
-                        imageLoader.diskCache?.clear()
-                        Toast.makeText(context, "已清除图片缓存", Toast.LENGTH_SHORT).show()
+            GroupCard {
+                SettingRow(
+                    title = "清除图片缓存",
+                    onClick = {
+                        imageLoader.memoryCache?.clear()
+                        scope.launch {
+                            imageLoader.diskCache?.clear()
+                            Toast.makeText(context, "已清除图片缓存", Toast.LENGTH_SHORT).show()
+                        }
                     }
-                }
-            )
+                )
+            }
 
             SectionLabel("关于")
-            SettingRow(title = "版本", value = BuildConfig.VERSION_NAME)
-            SettingRow(
-                title = "项目主页",
-                onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
-                        )
+            GroupCard {
+                SettingRow(title = "版本", value = BuildConfig.VERSION_NAME)
+                RowSeparator()
+                SettingRow(
+                    title = "项目主页",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
+                            )
+                        }
                     }
-                }
-            )
-            SettingRow(title = "消息通知", value = "开发中")
+                )
+                RowSeparator()
+                SettingRow(title = "消息通知", value = "开发中")
+            }
+
+            Spacer(Modifier.height(28.dp))
         }
     }
 }
@@ -142,8 +152,22 @@ private fun SectionLabel(text: String) {
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.4.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 6.dp)
+        modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 6.dp)
     )
+}
+
+/** 分组卡片：圆角 24dp 的 surfaceContainerLow，与「我的」页保持一致 */
+@Composable
+private fun GroupCard(content: @Composable () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+    ) {
+        Column { content() }
+    }
 }
 
 @Composable
@@ -155,46 +179,44 @@ private fun SettingRow(
 ) {
     val colors = MaterialTheme.colorScheme
 
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(start = 20.dp, end = 16.dp, top = 15.dp, bottom = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = titleColor
-            )
-            Spacer(Modifier.weight(1f))
-            if (value.isNotEmpty()) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (onClick != null) {
-                Spacer(Modifier.size(4.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-
-        // 行分割线，右侧留出缩进，不顶到屏幕边
-        HorizontalDivider(
-            color = colors.outlineVariant.copy(alpha = 0.28f),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 20.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = titleColor
         )
+        Spacer(Modifier.weight(1f))
+        if (value.isNotEmpty()) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (onClick != null) {
+            Spacer(Modifier.size(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
+}
+
+@Composable
+private fun RowSeparator() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+        modifier = Modifier.padding(start = 18.dp)
+    )
 }
