@@ -7,10 +7,12 @@ package com.uno.yhchat.data.network
 
 import com.google.protobuf.InvalidProtocolBufferException
 import com.uno.yhchat.data.model.ChatMessage
+import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.model.MessageContent
 import com.uno.yhchat.data.model.Sender
 import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.proto.Content
+import com.uno.yhchat.proto.ConversationListResponse
 import com.uno.yhchat.proto.ListMsgResponse
 import com.uno.yhchat.proto.Sender as SenderProto
 import com.uno.yhchat.proto.UserInfo as UserInfoProto
@@ -66,6 +68,37 @@ object ProtoDecoder {
         fileUrl = fileUrl,
         audioUrl = audioUrl,
         videoUrl = videoUrl
+    )
+
+    /**
+     * 解码 POST /v1/conversation/list 的响应体 → 会话列表（按最后消息时间倒序）
+     */
+    fun decodeConversationList(bytes: ByteArray): Result<List<Conversation>> = runCatching {
+        val response = ConversationListResponse.parseFrom(bytes)
+        val header = response.header
+        if (header.codeValue != 1) {
+            throw IllegalStateException(
+                header.message.takeIf { it.isNotBlank() } ?: "获取会话列表失败（code=${header.codeValue}）"
+            )
+        }
+        response.dataList
+            .map { it.toConversation() }
+            .sortedByDescending { it.lastMessageTime }
+    }
+
+    /** ConversationListResponse.Data → Conversation 领域模型 */
+    private fun ConversationListResponse.Data.toConversation(): Conversation = Conversation(
+        chatId = chatId,
+        chatType = chatTypeValue,
+        // 群/好友可能设了备注，优先展示备注名
+        name = remark.takeIf { it.isNotBlank() } ?: name,
+        avatarUrl = avatarUrl,
+        lastMessage = chatContent,
+        // send_timestamp 是秒，timestamp_ms 是毫秒；优先用消息发送时间
+        lastMessageTime = if (sendTimestamp > 0) sendTimestamp * 1000 else timestampMs,
+        unreadCount = unreadMsg,
+        isAt = at,
+        isDoNotDisturb = doNotDisturb
     )
 
     /** 工具：判断解析失败是否因为字节流非法 */

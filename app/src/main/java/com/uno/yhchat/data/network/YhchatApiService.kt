@@ -57,4 +57,11 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: RequestBody
     ): Response<ResponseBody>
+
+    /** 获取会话列表：body 为 ConversationListRequest 序列化后的字节 */
+    @POST("v1/conversation/list")
+    suspend fun getConversationList(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
 }

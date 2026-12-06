@@ -95,14 +95,16 @@ data class ChatMessage(
     val isOutgoing: Boolean get() = direction == "right"
 }
 
-/** 会话：对应会话列表项（由 last message + chat id 组合） */
+/** 会话：对应 ConversationListResponse.Data（字段按官方协议映射） */
 data class Conversation(
     val chatId: String = "",
     val chatType: Int = 1,              // ChatType：1=私聊 2=群聊 3=机器人
     val name: String = "",
     val avatarUrl: String = "",
     val lastMessage: String = "",
-    val lastMessageTime: Long = 0L,
+    val lastMessageTime: Long = 0L,     // 最后一条消息时间（毫秒，便于格式化）
     val unreadCount: Int = 0,
-    val isPinned: Boolean = false
+    val isPinned: Boolean = false,
+    val isAt: Boolean = false,          // 是否被 @
+    val isDoNotDisturb: Boolean = false // 免打扰
 )

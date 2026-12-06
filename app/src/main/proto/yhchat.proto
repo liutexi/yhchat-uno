@@ -182,3 +182,46 @@ message ListMsgResponse {
     uint64 edit_timestamp = 12;
   }
 }
+
+// ---------------- 会话列表 ----------------
+
+// 获取对话列表请求（md5 为空时返回完整列表）
+message ConversationListRequest {
+  string md5 = 2;
+}
+
+// 对话列表响应（字段与官方 full.proto 一致）
+message ConversationListResponse {
+  ResponseHeader header = 1;
+  repeated Data data = 2;
+  int32 total = 3;
+  string md5 = 4;
+
+  message Data {
+    string chat_id = 1;            // 会话对象 ID
+    ChatType chat_type = 2;        // 1=私聊 2=群聊 3=机器人
+    string remark = 3;             // 备注名
+    string chat_content = 4;       // 最后一条消息预览
+    uint64 timestamp_ms = 5;       // 加入会话列表时间（毫秒）
+    int32 unread_msg = 6;          // 未读数
+    bool at = 7;                   // 是否被 @
+    uint64 avatar_id = 8;
+    string avatar_url = 9;
+    bool do_not_disturb = 11;      // 免打扰
+    uint64 send_timestamp = 12;    // 最后一条消息时间（秒）
+    bool is_vip = 13;
+    AtData at_data = 14;
+    string name = 15;              // 真实名称
+    int32 certification_level = 16;
+
+    message AtData {
+      uint64 unknown = 1;
+      string mentioned_id = 2;
+      string mentioned_name = 3;
+      string mentioned_in = 4;
+      string mentioner_id = 6;
+      string mentioner_name = 7;
+      uint64 msg_seq = 8;
+    }
+  }
+}

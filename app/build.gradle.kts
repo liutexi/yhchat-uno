@@ -180,6 +180,9 @@ dependencies {
     // ---- DataStore：本地存储 Token ----
     implementation(libs.androidx.datastore.preferences)
 
+    // ---- Coil：会话头像 ----
+    implementation(libs.coil.compose)
+
     // ---- 调试工具 ----
     debugImplementation(libs.androidx.compose.ui.tooling)
 
