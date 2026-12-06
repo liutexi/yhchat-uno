@@ -267,7 +267,7 @@ private fun ProfileAvatar(name: String, url: String) {
     val model = remember(url) { avatarImageUrl(url, sizePx = 216) }
 
     Box(modifier = Modifier.size(72.dp)) {
-        // 兜底：加载中/失败时显示首字，不留空白
+        // 兜底：纯灰底 + 人形图标，不显示首字占位
         Box(
             modifier = Modifier
                 .size(72.dp)
@@ -275,26 +275,18 @@ private fun ProfileAvatar(name: String, url: String) {
                 .background(colors.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
-            if (name.isBlank() && model == null) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(34.dp)
-                )
-            } else {
-                Text(
-                    text = name.take(1).ifBlank { "我" },
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.onSurfaceVariant
-                )
-            }
+            Icon(
+                imageVector = Icons.Default.Person,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(38.dp)
+            )
         }
 
         if (model != null) {
             AsyncImage(
                 model = model,
-                contentDescription = null,
+                contentDescription = name.takeIf { it.isNotBlank() },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(72.dp)

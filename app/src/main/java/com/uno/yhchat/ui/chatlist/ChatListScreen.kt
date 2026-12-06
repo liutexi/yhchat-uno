@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -271,7 +272,7 @@ private fun Avatar(
     val model = remember(url) { avatarImageUrl(url) }
 
     Box(modifier = Modifier.size(52.dp)) {
-        // 底色 + 首字：头像加载中或加载失败时也有内容，不会留空
+        // 兜底：加载中/失败只留纯色圆 + 人形图标，不显示首字占位
         Box(
             modifier = Modifier
                 .size(52.dp)
@@ -279,17 +280,18 @@ private fun Avatar(
                 .background(colors.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = name.take(1).ifBlank { "#" },
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurfaceVariant
+            Icon(
+                imageVector = Icons.Default.Person,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(28.dp)
             )
         }
 
         if (model != null) {
             AsyncImage(
                 model = model,
-                contentDescription = null,
+                contentDescription = name.takeIf { it.isNotBlank() },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(52.dp)
