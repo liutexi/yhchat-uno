@@ -5,7 +5,6 @@
 // ============================================================
 package com.uno.yhchat.ui.chatlist
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,14 +55,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImagePainter
-import coil.compose.rememberAsyncImagePainter
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
+import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.SkeletonBar
 import com.uno.yhchat.ui.common.SkeletonCircle
 import com.uno.yhchat.ui.common.formatConversationTime
-import com.uno.yhchat.ui.common.avatarImageUrl
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -269,31 +266,13 @@ private fun Avatar(
     unreadCount: Int
 ) {
     val colors = MaterialTheme.colorScheme
-    val model = remember(url) { avatarImageUrl(url) }
-
-    val painter = rememberAsyncImagePainter(model = model)
 
     Box(modifier = Modifier.size(52.dp)) {
-        // 加载中显示骨架圆，成功后换成图片；无头像/加载失败则是纯灰圆
-        when (painter.state) {
-            is AsyncImagePainter.State.Success -> Image(
-                painter = painter,
-                contentDescription = name.takeIf { it.isNotBlank() },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-            )
-
-            is AsyncImagePainter.State.Loading -> SkeletonCircle(size = 52.dp)
-
-            else -> Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHighest)
-            )
-        }
+        RemoteAvatar(
+            url = url,
+            size = 52.dp,
+            contentDescription = name.takeIf { it.isNotBlank() }
+        )
 
         // 未读角标：叠在头像右上角
         if (unreadCount > 0) {

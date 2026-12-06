@@ -55,13 +55,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImagePainter
-import coil.compose.rememberAsyncImagePainter
 import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.UserInfo
-import com.uno.yhchat.ui.common.SkeletonCircle
-import com.uno.yhchat.ui.common.avatarImageUrl
+import com.uno.yhchat.ui.common.RemoteAvatar
 
 @Composable
 fun MineScreen(
@@ -265,33 +262,11 @@ private fun ProfileContent(profile: UserInfo) {
 
 @Composable
 private fun ProfileAvatar(name: String, url: String) {
-    val colors = MaterialTheme.colorScheme
-    val model = remember(url) { avatarImageUrl(url, sizePx = 216) }
-
-    val painter = rememberAsyncImagePainter(model = model)
-
-    Box(modifier = Modifier.size(72.dp)) {
-        // 加载中显示骨架圆，成功后换成图片；加载失败则是纯灰圆
-        when (painter.state) {
-            is AsyncImagePainter.State.Success -> Image(
-                painter = painter,
-                contentDescription = name.takeIf { it.isNotBlank() },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-            )
-
-            is AsyncImagePainter.State.Loading -> SkeletonCircle(size = 72.dp)
-
-            else -> Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHighest)
-            )
-        }
-    }
+    RemoteAvatar(
+        url = url,
+        size = 72.dp,
+        contentDescription = name.takeIf { it.isNotBlank() }
+    )
 }
 
 @Composable

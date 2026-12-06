@@ -67,9 +67,9 @@ private fun ShimmerSurface(
     val baseTop = colors.surfaceContainerHigh
     val baseBottom = colors.surfaceContainerHighest
     val highlight = if (colors.surface.isLight()) {
-        Color.Black.copy(alpha = 0.035f)
+        Color.Black.copy(alpha = 0.025f)
     } else {
-        Color.White.copy(alpha = 0.06f)
+        Color.White.copy(alpha = 0.04f)
     }
 
     val transition = rememberInfiniteTransition(label = "skeleton")
@@ -77,8 +77,8 @@ private fun ShimmerSurface(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            // 1.5s 一轮，慢一点更像"呼吸"而不是频闪
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            // 1.9s 一轮，慢一点更像"呼吸"而不是频闪
+            animation = tween(durationMillis = 1900, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "skeleton-sweep"

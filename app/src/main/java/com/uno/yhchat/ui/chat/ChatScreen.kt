@@ -5,7 +5,6 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -62,19 +60,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import coil.compose.AsyncImagePainter
-import coil.compose.rememberAsyncImagePainter
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.common.MESSAGE_TIME_GAP_MS
 import com.uno.yhchat.ui.common.SkeletonBar
+import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.SkeletonCircle
 import com.uno.yhchat.ui.common.avatarImageUrl
 import com.uno.yhchat.ui.common.formatMessageTime
@@ -198,7 +194,7 @@ private fun ChatTopBar(
             )
         }
 
-        ChatAvatar(url = avatarUrl, size = 32.dp)
+        RemoteAvatar(url = avatarUrl, size = 32.dp)
 
         Spacer(Modifier.width(10.dp))
 
@@ -295,7 +291,7 @@ private fun MessageRow(
         verticalAlignment = Alignment.Top
     ) {
         if (!outgoing) {
-            ChatAvatar(url = message.sender.avatarUrl, size = 34.dp)
+            RemoteAvatar(url = message.sender.avatarUrl, size = 34.dp)
             Spacer(Modifier.width(8.dp))
         }
 
@@ -408,34 +404,6 @@ private fun MessageBubble(message: ChatMessage) {
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
             )
         }
-    }
-}
-
-/** 消息头像：加载中骨架，失败纯灰圆，成功后显示图片 */
-@Composable
-private fun ChatAvatar(url: String, size: Dp) {
-    val colors = MaterialTheme.colorScheme
-    val model = remember(url) { avatarImageUrl(url, sizePx = (size.value * 3).toInt()) }
-    val painter = rememberAsyncImagePainter(model = model)
-
-    when (painter.state) {
-        is AsyncImagePainter.State.Success -> Image(
-            painter = painter,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-        )
-
-        is AsyncImagePainter.State.Loading -> SkeletonCircle(size = size)
-
-        else -> Box(
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(colors.surfaceContainerHighest)
-        )
     }
 }
 
