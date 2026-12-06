@@ -28,6 +28,7 @@ datastore = "1.1.1"
 
 # UI 组件库：Material 3 Expressive 配色 + iOS 26 动效
 mochi = "0.3.0"
+collectionsImmutable = "1.5.0"   # MochiSegmentedControl.items 需要 ImmutableList
 
 # 测试
 junit = "4.13.2"
@@ -50,6 +51,8 @@ androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-toolin
 
 # ---- Mochi：Material 3 Expressive 组件库（自带配色/形状/排版/动效）----
 mochi-compose = { group = "io.github.feice11", name = "mochi-compose", version.ref = "mochi" }
+# Mochi 组件参数使用 ImmutableList（persistentListOf），必须显式声明
+kotlinx-collections-immutable = { group = "org.jetbrains.kotlinx", name = "kotlinx-collections-immutable", version.ref = "collectionsImmutable" }
 
 # ---- Navigation ----
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigation" }

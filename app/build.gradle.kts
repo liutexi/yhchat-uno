@@ -153,6 +153,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.animation)   // 登录页表单切换动画
     implementation(libs.mochi.compose)                // M3E 组件库：登录页与主题
+    implementation(libs.kotlinx.collections.immutable) // Mochi 分段控件 items 需要 ImmutableList
 
     // ---- Navigation ----
     implementation(libs.androidx.navigation.compose)
