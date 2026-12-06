@@ -107,6 +107,12 @@ android {
     }
 
     packaging {
+        // DataStore 1.1.x 与传递依赖会各自带入 libdatastore_shared_counter.so，
+        // 多个来源的同一 ABI 会在 mergeReleaseNativeLibs 阶段冲突。
+        // 采用 pickFirst：保留第一个即可（该文件只是多进程计数器，功能不受影响）。
+        jniLibs {
+            pickFirsts += listOf("**/libdatastore_shared_counter.so")
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
