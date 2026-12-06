@@ -1,37 +1,61 @@
 // ============================================================
 // Uno — LoginScreen.kt
-// 邮箱 / Token 两种登录方式，Material 3 Expressive 紫色深色主题。
-// 设计取舍：左对齐、无渐变、无光效、无装饰图形，只留品牌、表单、动作。
+// 版式参考 Yhchat_MD3 的登录页，按 Uno 的两处能力（邮箱 / Token）微调：
+//   logo → 欢迎语 → 胶囊分段器（滑块指示）→ 表单横向切换 → 错误条 → 登录按钮
+// 配色沿用 Uno 的 Material 3 Expressive 紫色深色主题，不引入第三方组件库。
 // ============================================================
 package com.uno.yhchat.ui.login
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,24 +67,33 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uno.yhchat.BuildConfig
+import com.uno.yhchat.R
 import com.uno.yhchat.UnoApplication
 
 /**
  * 登录界面。
  * @param onLoginSuccess 登录成功回调，携带 userId
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     onLoginSuccess: (userId: String) -> Unit,
@@ -78,8 +111,8 @@ fun LoginScreen(
     val state by viewModel.uiState.collectAsState()
 
     val focusManager = LocalFocusManager.current
+    val clipboardManager = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
-    val typography = MaterialTheme.typography
 
     // 0 = 邮箱，1 = Token
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -92,218 +125,403 @@ fun LoginScreen(
         if (state.loginSuccess) onLoginSuccess(state.userId)
     }
 
-    val canSubmit = when (selectedTab) {
+    val isFormValid = when (selectedTab) {
         0 -> email.isNotBlank() && password.isNotBlank()
         else -> tokenInput.isNotBlank()
-    } && !state.isLoading
-
-    val submit: () -> Unit = {
-        focusManager.clearFocus()
-        if (selectedTab == 0) {
-            viewModel.loginWithEmail(email, password)
-        } else {
-            viewModel.loginWithToken(tokenInput)
-        }
     }
 
-    Column(
+    val scrollState = rememberScrollState()
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .background(colors.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Spacer(Modifier.height(80.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 460.dp)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(24.dp))
 
-        // ---------- 品牌 ----------
-        Text(
-            text = "Uno",
-            style = typography.displaySmall,
-            color = colors.onBackground
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "for Yhchat",
-            style = typography.bodyMedium,
-            color = colors.onSurfaceVariant
-        )
-
-        Spacer(Modifier.height(48.dp))
-
-        // ---------- 登录方式 ----------
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = selectedTab == 0,
-                onClick = {
-                    if (selectedTab != 0) {
-                        selectedTab = 0
-                        viewModel.clearError()
-                    }
-                },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = colors.secondaryContainer,
-                    activeContentColor = colors.onSecondaryContainer,
-                    inactiveContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    inactiveContentColor = colors.onSurfaceVariant
-                )
+            // ---------- 品牌与欢迎语 ----------
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.Start
             ) {
-                Text("邮箱", style = typography.labelLarge)
-            }
-            SegmentedButton(
-                selected = selectedTab == 1,
-                onClick = {
-                    if (selectedTab != 1) {
-                        selectedTab = 1
-                        viewModel.clearError()
-                    }
-                },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = colors.secondaryContainer,
-                    activeContentColor = colors.onSecondaryContainer,
-                    inactiveContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    inactiveContentColor = colors.onSurfaceVariant
+                Image(
+                    painter = painterResource(R.mipmap.ic_launcher),
+                    contentDescription = "Uno",
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(14.dp)),
+                    contentScale = ContentScale.Crop
                 )
-            ) {
-                Text("Token", style = typography.labelLarge)
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "欢迎登录",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onBackground
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "选择适合你的方式登录云湖账号",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
             }
-        }
 
-        Spacer(Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
-        // ---------- 表单 ----------
-        if (selectedTab == 0) {
-            OutlinedTextField(
-                value = email,
-                onValueChange = {
-                    email = it
-                    viewModel.clearError()
-                },
-                label = { Text("邮箱") },
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraSmall,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email,
-                    imeAction = ImeAction.Next
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    viewModel.clearError()
-                },
-                label = { Text("密码") },
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraSmall,
-                visualTransformation = if (passwordVisible) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                trailingIcon = {
-                    TextButton(
-                        onClick = { passwordVisible = !passwordVisible },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.width(56.dp)
+            // ---------- 胶囊分段器 ----------
+            val loginTabs = listOf("邮箱登录", "Token")
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp)
+                ) {
+                    val tabSpacing = 4.dp
+                    val tabWidth = (maxWidth - tabSpacing * (loginTabs.size - 1)) / loginTabs.size
+                    val indicatorOffset by animateDpAsState(
+                        targetValue = (tabWidth + tabSpacing) * selectedTab,
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        label = "loginTabIndicator"
+                    )
+
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(modifier = Modifier.matchParentSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = indicatorOffset)
+                                    .width(tabWidth)
+                                    .fillMaxHeight()
+                                    .shadow(elevation = 2.dp, shape = RoundedCornerShape(12.dp), clip = false)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.surface)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(tabSpacing)
+                        ) {
+                            loginTabs.forEachIndexed { index, label ->
+                                val isSelected = selectedTab == index
+                                val contentColor by animateColorAsState(
+                                    targetValue = if (isSelected) colors.primary else colors.onSurfaceVariant,
+                                    animationSpec = tween(durationMillis = 220),
+                                    label = "loginTabColor"
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            selectedTab = index
+                                            viewModel.clearError()
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = if (index == 0) Icons.Default.Email else Icons.Default.Lock,
+                                            contentDescription = null,
+                                            tint = contentColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = contentColor,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // ---------- 表单 ----------
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        if (targetState > initialState) {
+                            (slideInHorizontally(animationSpec = tween(260, easing = FastOutSlowInEasing)) { w -> w } +
+                                    fadeIn(animationSpec = tween(220))) togetherWith
+                                    (slideOutHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { w -> -w } +
+                                            fadeOut(animationSpec = tween(180)))
+                        } else {
+                            (slideInHorizontally(animationSpec = tween(260, easing = FastOutSlowInEasing)) { w -> -w } +
+                                    fadeIn(animationSpec = tween(220))) togetherWith
+                                    (slideOutHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { w -> w } +
+                                            fadeOut(animationSpec = tween(180)))
+                        }
+                    },
+                    label = "LoginFormTransition"
+                ) { targetTab ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        if (targetTab == 0) {
+                            OutlinedTextField(
+                                value = email,
+                                onValueChange = {
+                                    email = it
+                                    viewModel.clearError()
+                                },
+                                label = { Text("邮箱地址") },
+                                placeholder = { Text("请输入你的邮箱") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Email,
+                                        contentDescription = null,
+                                        tint = colors.onSurfaceVariant
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (email.isNotEmpty()) {
+                                        IconButton(onClick = { email = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Default.Clear,
+                                                contentDescription = "清除"
+                                            )
+                                        }
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = {
+                                    password = it
+                                    viewModel.clearError()
+                                },
+                                label = { Text("登录密码") },
+                                placeholder = { Text("请输入密码") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = colors.onSurfaceVariant
+                                    )
+                                },
+                                visualTransformation = if (passwordVisible) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                trailingIcon = {
+                                    TextButton(onClick = { passwordVisible = !passwordVisible }) {
+                                        Text(
+                                            text = if (passwordVisible) "隐藏" else "显示",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        if (isFormValid && !state.isLoading) {
+                                            focusManager.clearFocus()
+                                            viewModel.loginWithEmail(email.trim(), password)
+                                        }
+                                    }
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        } else {
+                            OutlinedTextField(
+                                value = tokenInput,
+                                onValueChange = {
+                                    tokenInput = it
+                                    viewModel.clearError()
+                                },
+                                label = { Text("账号 Token") },
+                                placeholder = { Text("粘贴已有的用户 Token 凭证…") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = colors.onSurfaceVariant
+                                    )
+                                },
+                                trailingIcon = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (tokenInput.isEmpty()) {
+                                            TextButton(onClick = {
+                                                val clip = clipboardManager.getText()?.text
+                                                if (!clip.isNullOrBlank()) {
+                                                    tokenInput = clip.trim()
+                                                    viewModel.clearError()
+                                                }
+                                            }) {
+                                                Text("粘贴", style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        } else {
+                                            IconButton(onClick = { tokenInput = "" }) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Clear,
+                                                    contentDescription = "清除"
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Text,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        if (isFormValid && !state.isLoading) {
+                                            focusManager.clearFocus()
+                                            viewModel.loginWithToken(tokenInput.trim())
+                                        }
+                                    }
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                maxLines = 3,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Text(
+                                text = "可通过粘贴旧设备或授权提取的 Token 快速登入账号",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                // ---------- 错误条 ----------
+                AnimatedVisibility(
+                    visible = !state.error.isNullOrBlank(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        color = colors.errorContainer.copy(alpha = 0.8f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = colors.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = state.error.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onErrorContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // ---------- 登录按钮 ----------
+                Button(
+                    onClick = {
+                        focusManager.clearFocus()
+                        if (selectedTab == 0) {
+                            viewModel.loginWithEmail(email.trim(), password)
+                        } else {
+                            viewModel.loginWithToken(tokenInput.trim())
+                        }
+                    },
+                    enabled = !state.isLoading && isFormValid,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(
+                            color = colors.onPrimary,
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.5.dp
+                        )
+                    } else {
                         Text(
-                            text = if (passwordVisible) "隐藏" else "显示",
-                            style = typography.labelMedium
+                            text = "登 录",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(onDone = { if (canSubmit) submit() }),
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else {
-            OutlinedTextField(
-                value = tokenInput,
-                onValueChange = {
-                    tokenInput = it
-                    viewModel.clearError()
-                },
-                label = { Text("Token") },
-                shape = MaterialTheme.shapes.extraSmall,
-                minLines = 3,
-                maxLines = 5,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (canSubmit) submit() }),
-                supportingText = {
-                    Text(
-                        text = "在已登录的设备上导出 Token，粘贴到这里即可进入账号",
-                        style = typography.bodySmall
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        // ---------- 错误 ----------
-        state.error?.let { message ->
-            Spacer(Modifier.height(16.dp))
-            Surface(
-                color = colors.errorContainer,
-                contentColor = colors.onErrorContainer,
-                shape = MaterialTheme.shapes.extraSmall,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = message,
-                    style = typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                )
+                }
             }
-        }
 
-        Spacer(Modifier.height(28.dp))
+            Spacer(modifier = Modifier.weight(1f, fill = false))
+            Spacer(modifier = Modifier.height(36.dp))
 
-        // ---------- 提交 ----------
-        Button(
-            onClick = submit,
-            enabled = canSubmit,
-            shape = MaterialTheme.shapes.extraSmall,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = colors.primary,
-                contentColor = colors.onPrimary
-            ),
-            contentPadding = PaddingValues(vertical = 14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            if (state.isLoading) {
-                CircularProgressIndicator(
-                    color = colors.onPrimary,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(18.dp)
-                )
-            } else {
-                Text(
-                    text = if (selectedTab == 0) "登录" else "使用 Token 登录",
-                    style = typography.labelLarge
-                )
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "版本 ${BuildConfig.VERSION_NAME}",
-                style = typography.bodySmall,
-                color = colors.onSurfaceVariant
+                text = "Uno for Yhchat · v${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant.copy(alpha = 0.75f),
+                textAlign = TextAlign.Center
             )
-        }
 
-        Spacer(Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+        }
     }
 }

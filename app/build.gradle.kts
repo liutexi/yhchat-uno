@@ -161,6 +161,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.animation)   // 登录页表单切换动画
+    implementation(libs.androidx.compose.material.icons.core) // 登录页输入框/错误条图标
 
     // ---- Navigation ----
     implementation(libs.androidx.navigation.compose)
