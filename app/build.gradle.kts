@@ -38,7 +38,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = 1
-        versionName = "0.1.0-uno"
+        versionName = "0.0.1"   // CI 会拼成 0.0.1-<提交哈希>
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -149,6 +149,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.animation)   // 登录页 Tab 指示器 / 表单切换动画
     implementation(libs.androidx.compose.material.icons.extended)
 
     // ---- Navigation ----

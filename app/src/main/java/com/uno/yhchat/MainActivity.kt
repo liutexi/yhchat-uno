@@ -25,9 +25,10 @@ class MainActivity : ComponentActivity() {
                 NavHost(navController = navController, startDestination = "login") {
                     composable("login") {
                         LoginScreen(
-                            onLoginSuccess = {
+                            onLoginSuccess = { userId ->
+                                // 登录成功：清空返回栈跳转到聊天页
+                                // userId 供后续建立 WebSocket 连接使用
                                 navController.navigate("chat") {
-                                    // 登录成功后清空返回栈，避免返回键回到登录页
                                     popUpTo("login") { inclusive = true }
                                 }
                             }
