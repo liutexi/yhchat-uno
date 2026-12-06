@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ============================================================
+     Uno — network_security_config.xml
+     默认只允许 HTTPS；例外：云湖图片 CDN 可能返回 http 链接，
+     对 *.jwzhd.com / *.jwznb.com 放开明文，仅用于图片拉取。
+     ============================================================ -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">jwzhd.com</domain>
+        <domain includeSubdomains="true">jwznb.com</domain>
+        <domain includeSubdomains="true">jwznb.cn</domain>
+    </domain-config>
+</network-security-config>

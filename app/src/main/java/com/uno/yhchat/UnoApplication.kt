@@ -1,14 +1,20 @@
 // ============================================================
 // Uno — UnoApplication.kt
-// 全局 Application：集中持有 TokenDataStore 等单例依赖。
-// 任务 1 骨架范围；后续可用依赖注入框架替换。
+// 全局 Application：持有 TokenDataStore，并自定义 Coil ImageLoader。
+//
+// 为什么要自定义 ImageLoader：
+// 云湖头像走 CDN，带防盗链，不带 Referer 的请求会被拒（403），
+// 表现就是头像永远显示不出来、只剩首字占位。这里统一补 Referer / UA。
 // ============================================================
 package com.uno.yhchat
 
 import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
 import com.uno.yhchat.data.local.TokenDataStore
+import okhttp3.OkHttpClient
 
-class UnoApplication : Application() {
+class UnoApplication : Application(), ImageLoaderFactory {
 
     // lazy：Application 创建时不立即初始化 DataStore，用到时再构建
     val tokenDataStore: TokenDataStore by lazy { TokenDataStore(this) }
@@ -17,6 +23,31 @@ class UnoApplication : Application() {
         super.onCreate()
         instance = this
     }
+
+    /**
+     * Coil 全局图片加载器。
+     * 关键点：给每个图片请求补上 Referer，否则云湖 CDN 会直接拒绝。
+     */
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .okHttpClient {
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val request = chain.request().newBuilder()
+                        // 云湖官方客户端的来源页，CDN 白名单里认这个
+                        .header("Referer", "https://myapp.jwznb.com")
+                        // 部分节点会按 UA 拦截脚本型客户端，伪装成普通浏览器
+                        .header(
+                            "User-Agent",
+                            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
+                                    "(KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36"
+                        )
+                        .build()
+                    chain.proceed(request)
+                }
+                .build()
+        }
+        .crossfade(true)
+        .build()
 
     companion object {
         lateinit var instance: UnoApplication
