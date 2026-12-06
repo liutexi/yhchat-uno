@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -101,6 +102,18 @@ private const val BUBBLE_INNER_CORNER_DP = 4.5f
 private val AvatarSize = 36.dp
 private val BubbleMaxWidth = 272.dp
 
+/** 云湖消息类型，对应 proto 里的 ContentType 枚举 */
+private object MessageType {
+    const val TEXT = 1
+    const val IMAGE = 2
+    const val MARKDOWN = 3
+    const val EXPRESSION = 7
+    const val TIP = 9
+
+    /** 能按纯文本渲染的类型；其余走「暂不支持」气泡 */
+    fun isTextual(type: Int): Boolean = type == TEXT || type == MARKDOWN || type == TIP
+}
+
 @Composable
 fun ChatScreen(
     conversation: Conversation,
@@ -129,6 +142,8 @@ fun ChatScreen(
     val isGroup = conversation.chatType == 2
 
     var input by rememberSaveable { mutableStateOf("") }
+    // 点开的图片地址（null = 没在看图）
+    var viewerUrl by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.loadMessages()
@@ -159,7 +174,8 @@ fun ChatScreen(
                 state.messages.isNotEmpty() -> MessageList(
                     messages = state.messages,
                     isGroup = isGroup,
-                    onResend = viewModel::resend
+                    onResend = viewModel::resend,
+                    onImageClick = { viewerUrl = it }
                 )
 
                 state.error != null && !state.isLoading -> ChatHint(
@@ -281,7 +297,8 @@ private fun ChatTopBar(
 private fun MessageList(
     messages: List<ChatMessage>,
     isGroup: Boolean,
-    onResend: (ChatMessage) -> Unit
+    onResend: (ChatMessage) -> Unit,
+    onImageClick: (String) -> Unit
 ) {
     // reverseLayout：index 0 贴在底部
     val ordered = remember(messages) { messages.asReversed() }
@@ -305,7 +322,8 @@ private fun MessageList(
                 message = message,
                 isGroupTop = isGroupTop,
                 showSenderName = isGroup && !message.isOutgoing && isGroupTop,
-                onResend = { onResend(message) }
+                onResend = { onResend(message) },
+                onImageClick = onImageClick
             )
         }
     }
@@ -325,7 +343,8 @@ private fun MessageRow(
     message: ChatMessage,
     isGroupTop: Boolean,
     showSenderName: Boolean,
-    onResend: () -> Unit
+    onResend: () -> Unit,
+    onImageClick: (String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -374,7 +393,8 @@ private fun MessageRow(
         MessageBubble(
             message = message,
             isGroupTop = isGroupTop,
-            showSenderName = showSenderName
+            showSenderName = showSenderName,
+            onImageClick = onImageClick
         )
 
         if (outgoing) Spacer(Modifier.width(28.dp)) else Spacer(Modifier.width(24.dp))
@@ -385,7 +405,8 @@ private fun MessageRow(
 private fun MessageBubble(
     message: ChatMessage,
     isGroupTop: Boolean,
-    showSenderName: Boolean
+    showSenderName: Boolean,
+    onImageClick: (String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -412,8 +433,19 @@ private fun MessageBubble(
             shape = bubbleShape,
             modifier = Modifier.widthIn(max = BubbleMaxWidth)
         ) {
-            if (message.contentType == 2) {
-                ImageBubble(message = message, shape = bubbleShape)
+            // 表情（7）也带图，按图片渲染；图片和表情都能点开看大图
+            val isImage = message.contentType == MessageType.IMAGE ||
+                    (message.contentType == MessageType.EXPRESSION &&
+                            message.content.imageUrl.isNotBlank())
+
+            if (isImage) {
+                ImageBubble(
+                    message = message,
+                    shape = bubbleShape,
+                    onImageClick = onImageClick
+                )
+            } else if (!MessageType.isTextual(message.contentType)) {
+                UnsupportedBubble()
             } else {
                 TextBubble(
                     message = message,
@@ -507,10 +539,13 @@ private fun TextBubble(
 }
 
 @Composable
-private fun ImageBubble(message: ChatMessage, shape: RoundedCornerShape) {
-    val url = remember(message.content.imageUrl) {
-        avatarImageUrl(message.content.imageUrl, sizePx = 480)
-    }
+private fun ImageBubble(
+    message: ChatMessage,
+    shape: RoundedCornerShape,
+    onImageClick: (String) -> Unit
+) {
+    val raw = message.content.imageUrl
+    val url = remember(raw) { avatarImageUrl(raw, sizePx = 480) }
     if (url != null) {
         AsyncImage(
             model = url,
@@ -519,6 +554,7 @@ private fun ImageBubble(message: ChatMessage, shape: RoundedCornerShape) {
             modifier = Modifier
                 .widthIn(max = 210.dp)
                 .clip(shape)
+                .clickable { onImageClick(raw) }
         )
     } else {
         Text(
@@ -526,6 +562,29 @@ private fun ImageBubble(message: ChatMessage, shape: RoundedCornerShape) {
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+        )
+    }
+}
+
+/** 暂不支持的消息：文件、HTML、视频、语音、表单等 */
+@Composable
+private fun UnsupportedBubble() {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.Info,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "抱歉，暂不支持本消息",
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+            color = colors.onSurfaceVariant
         )
     }
 }
