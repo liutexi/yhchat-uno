@@ -1,28 +1,59 @@
 // ============================================================
 // Uno — MainActivity.kt
 // 应用入口：Compose Navigation
-//  - 未登录：LoginScreen
-//  - 登录成功：ChatListScreen（真实会话列表，来自 /v1/conversation/list）
+//  - 启动时先读本地 Token：有则直接进会话列表（清后台重进不会掉登录态）
+//  - 无 Token：登录页
 // ============================================================
 package com.uno.yhchat
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.uno.yhchat.ui.chatlist.ChatListScreen
 import com.uno.yhchat.ui.login.LoginScreen
 import com.uno.yhchat.ui.theme.UnoTheme
+import kotlinx.coroutines.flow.firstOrNull
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val store = (application as UnoApplication).tokenDataStore
+
         setContent {
             UnoTheme {
+                // null = 还在读本地 Token，先不渲染导航，避免登录页闪一下
+                var startDestination by remember { mutableStateOf<String?>(null) }
+
+                LaunchedEffect(Unit) {
+                    val token = store.tokenFlow.firstOrNull()
+                    startDestination = if (token.isNullOrBlank()) "login" else "chats"
+                }
+
+                val destination = startDestination
+                if (destination == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                    )
+                    return@UnoTheme
+                }
+
                 val navController = rememberNavController()
-                NavHost(navController = navController, startDestination = "login") {
+                NavHost(navController = navController, startDestination = destination) {
                     composable("login") {
                         LoginScreen(
                             onLoginSuccess = { _ ->
@@ -33,7 +64,13 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable("chats") {
-                        ChatListScreen()
+                        ChatListScreen(
+                            onSessionExpired = {
+                                navController.navigate("login") {
+                                    popUpTo("chats") { inclusive = true }
+                                }
+                            }
+                        )
                     }
                 }
             }

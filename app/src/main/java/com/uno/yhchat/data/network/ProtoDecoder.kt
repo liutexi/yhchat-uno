@@ -76,6 +76,7 @@ object ProtoDecoder {
     fun decodeConversationList(bytes: ByteArray): Result<List<Conversation>> = runCatching {
         val response = ConversationListResponse.parseFrom(bytes)
         val header = response.header
+        if (header.codeValue == 2) throw SessionExpiredException()
         if (header.codeValue != 1) {
             throw IllegalStateException(
                 header.message.takeIf { it.isNotBlank() } ?: "获取会话列表失败（code=${header.codeValue}）"

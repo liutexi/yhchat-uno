@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,6 +58,7 @@ import java.util.Calendar
 
 @Composable
 fun ChatListScreen(
+    onSessionExpired: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val factory = remember {
@@ -70,6 +72,11 @@ fun ChatListScreen(
     val viewModel: ChatListViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
+
+    // Token 失效：清完本地凭证后回到登录页
+    LaunchedEffect(state.sessionExpired) {
+        if (state.sessionExpired) onSessionExpired()
+    }
 
     Column(
         modifier = modifier
@@ -147,7 +154,7 @@ fun ChatListScreen(
             }
 
             else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(state.items, key = { it.chatId }) { conversation ->
+                items(state.items) { conversation ->
                     ConversationRow(conversation)
                     HorizontalDivider(
                         color = colors.outlineVariant.copy(alpha = 0.4f),

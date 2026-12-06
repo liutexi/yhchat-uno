@@ -11,6 +11,7 @@ import com.uno.yhchat.data.local.TokenDataStore
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.ProtoDecoder
+import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.proto.ConversationListRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +29,8 @@ class ChatListViewModel(
     data class UiState(
         val isLoading: Boolean = false,
         val items: List<Conversation> = emptyList(),
-        val error: String? = null
+        val error: String? = null,
+        val sessionExpired: Boolean = false
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -46,7 +48,7 @@ class ChatListViewModel(
             try {
                 val token = tokenDataStore.tokenFlow.firstOrNull()
                 if (token.isNullOrBlank()) {
-                    _uiState.value = UiState(error = "登录状态已失效，请重新登录")
+                    _uiState.value = UiState(sessionExpired = true)
                     return@launch
                 }
 
@@ -57,6 +59,9 @@ class ChatListViewModel(
                     .toRequestBody("application/x-protobuf".toMediaType())
 
                 val response = ApiClient.apiService.getConversationList(token, body)
+                if (response.code() == 401 || response.code() == 403) {
+                    throw SessionExpiredException()
+                }
                 if (!response.isSuccessful) {
                     _uiState.value = UiState(error = "获取会话失败（HTTP ${response.code()}）")
                     return@launch
@@ -66,6 +71,10 @@ class ChatListViewModel(
 
                 val conversations = ProtoDecoder.decodeConversationList(bytes).getOrThrow()
                 _uiState.value = UiState(items = conversations)
+            } catch (e: SessionExpiredException) {
+                // Token 失效：清掉本地凭证，交给 UI 跳回登录页
+                tokenDataStore.clear()
+                _uiState.value = UiState(sessionExpired = true)
             } catch (e: IOException) {
                 _uiState.value = UiState(error = "网络连接失败，请检查网络后重试")
             } catch (e: Exception) {
