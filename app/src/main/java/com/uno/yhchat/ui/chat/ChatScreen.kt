@@ -290,7 +290,7 @@ private fun MessageList(
             val older = ordered.getOrNull(index + 1)   // 更早的一条
 
             // 组内第一条（时间最早、视觉最上）：出头像与昵称
-            val isGroupTop = older == null || !sameSender(older, message)
+            val isGroupTop = older == null || !sameGroup(older, message)
 
             MessageRow(
                 message = message,
@@ -302,10 +302,14 @@ private fun MessageList(
     }
 }
 
-private fun sameSender(a: ChatMessage, b: ChatMessage): Boolean =
+/** 同一个人的消息，且间隔不超过 3 分钟，才算同一条气泡组 */
+private const val GROUP_WINDOW_MS = 3 * 60 * 1000L
+
+private fun sameGroup(a: ChatMessage, b: ChatMessage): Boolean =
     a.isOutgoing == b.isOutgoing &&
             a.sender.id == b.sender.id &&
-            a.sender.name == b.sender.name
+            a.sender.name == b.sender.name &&
+            kotlin.math.abs(a.sendTimestampMs - b.sendTimestampMs) <= GROUP_WINDOW_MS
 
 @Composable
 private fun MessageRow(
