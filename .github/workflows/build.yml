@@ -135,6 +135,23 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
+      # ---------- 8.5 编译失败时导出错误（供手机端查看 + 诊断） ----------
+      - name: 导出编译错误
+        if: failure()
+        continue-on-error: true
+        run: |
+          if [ -f build-output.log ]; then
+            {
+              echo "## 构建失败日志（关键行）"
+              echo '```text'
+              grep -E "^e: |error:|FAILURE:|What went wrong|> Task .* FAILED|Execution failed for task|Caused by:" build-output.log | head -n 60 || tail -n 60 build-output.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            grep -E "^e: |error:|FAILURE:|What went wrong|> Task .* FAILED|Execution failed for task|Caused by:" build-output.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+
       # ---------- 9. 准备发往云湖的构建消息（Markdown） ----------
       - name: 生成构建通知正文
         run: |
