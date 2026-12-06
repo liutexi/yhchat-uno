@@ -51,6 +51,8 @@ fun ImageViewerDialog(
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var loading by remember { mutableStateOf(true) }
+    // 打开瞬间手指还没抬起，避免这一下把刚弹出的窗口又关掉
+    val openedAt = remember { System.currentTimeMillis() }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -65,7 +67,9 @@ fun ImageViewerDialog(
                 .background(Color.Black)
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onTap = { onDismiss() },
+                        onTap = {
+                            if (System.currentTimeMillis() - openedAt > 250) onDismiss()
+                        },
                         onDoubleTap = {
                             if (scale > 1f) {
                                 scale = 1f

@@ -214,6 +214,14 @@ fun ChatScreen(
             }
         )
     }
+
+    // 全屏看图：放在 Column 之外，铺满整个窗口
+    viewerUrl?.let { url ->
+        ImageViewerDialog(
+            rawUrl = url,
+            onDismiss = { viewerUrl = null }
+        )
+    }
 }
 
 // ------------------------------------------------------------
