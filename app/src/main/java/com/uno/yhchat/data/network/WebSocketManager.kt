@@ -93,7 +93,10 @@ class WebSocketManager(
                 runCatching { ProtoDecoder.decodeMessageList(bytes.toByteArray()) }
                     .onSuccess { result ->
                         result.onSuccess { list ->
-                            list.forEach { scope.launch { _messages.emit(WsEvent.NewMessages(it)) } }
+                            // 一帧可能包含多条消息，整批一次性投递（NewMessages 接收的是 List）
+                            if (list.isNotEmpty()) {
+                                scope.launch { _messages.emit(WsEvent.NewMessages(list)) }
+                            }
                         }
                     }
             }
