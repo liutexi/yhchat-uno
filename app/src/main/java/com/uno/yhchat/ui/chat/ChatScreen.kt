@@ -8,7 +8,6 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,12 +64,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.Placeholder
@@ -108,8 +103,6 @@ private const val BUBBLE_INNER_CORNER_DP = 4.5f
 
 private val AvatarSize = 36.dp
 private val BubbleMaxWidth = 272.dp
-private val TailWidth = 8.dp
-private val TailHeight = 16.dp
 
 @Composable
 fun ChatScreen(
@@ -302,17 +295,13 @@ private fun MessageList(
             key = { _, message -> message.msgId }
         ) { index, message ->
             val older = ordered.getOrNull(index + 1)   // 更早的一条
-            val newer = ordered.getOrNull(index - 1)   // 更新的一条
 
             // 组内第一条（时间最早、视觉最上）：出头像与昵称
             val isGroupTop = older == null || !sameSender(older, message)
-            // 组内最后一条（时间最晚、视觉最下）：切角并接尾巴
-            val isGroupBottom = newer == null || !sameSender(newer, message)
 
             MessageRow(
                 message = message,
                 isGroupTop = isGroupTop,
-                isGroupBottom = isGroupBottom,
                 showSenderName = isGroup && !message.isOutgoing && isGroupTop,
                 onResend = { onResend(message) }
             )
@@ -329,7 +318,6 @@ private fun sameSender(a: ChatMessage, b: ChatMessage): Boolean =
 private fun MessageRow(
     message: ChatMessage,
     isGroupTop: Boolean,
-    isGroupBottom: Boolean,
     showSenderName: Boolean,
     onResend: () -> Unit
 ) {
@@ -339,7 +327,7 @@ private fun MessageRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = if (isGroupTop) 6.dp else 0.dp),
+            .padding(top = if (isGroupTop) 8.dp else 2.dp),
         horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Bottom
     ) {
@@ -359,6 +347,7 @@ private fun MessageRow(
                     color = colors.onSurfaceVariant.copy(alpha = 0.6f),
                     strokeWidth = 1.2.dp,
                     modifier = Modifier
+                        .align(Alignment.CenterVertically)
                         .padding(end = 6.dp)
                         .size(11.dp)
                 )
@@ -368,6 +357,7 @@ private fun MessageRow(
                     contentDescription = "重发",
                     tint = colors.error,
                     modifier = Modifier
+                        .align(Alignment.CenterVertically)
                         .padding(end = 6.dp)
                         .size(15.dp)
                         .clickable(onClick = onResend)
@@ -378,7 +368,6 @@ private fun MessageRow(
         MessageBubble(
             message = message,
             isGroupTop = isGroupTop,
-            isGroupBottom = isGroupBottom,
             showSenderName = showSenderName
         )
 
@@ -390,7 +379,6 @@ private fun MessageRow(
 private fun MessageBubble(
     message: ChatMessage,
     isGroupTop: Boolean,
-    isGroupBottom: Boolean,
     showSenderName: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
@@ -402,21 +390,17 @@ private fun MessageBubble(
     }
     val textColor = if (outgoing) colors.onPrimaryContainer else colors.onSurface
 
-    // 靠近头像的一侧窄角、组底一切到底，其余全圆
+    // 同一发送者的相邻消息把相接的两个角压扁，形成粘连的气泡组
     val full = BUBBLE_CORNER_DP.dp
     val inner = BUBBLE_INNER_CORNER_DP.dp
     val bubbleShape = RoundedCornerShape(
         topStart = if (outgoing) full else if (isGroupTop) full else inner,
         topEnd = if (!outgoing) full else if (isGroupTop) full else inner,
-        bottomStart = if (outgoing) full else if (isGroupBottom) 0.dp else inner,
-        bottomEnd = if (!outgoing) full else if (isGroupBottom) 0.dp else inner
+        bottomStart = if (outgoing) full else inner,
+        bottomEnd = if (!outgoing) full else inner
     )
 
     Row(verticalAlignment = Alignment.Bottom) {
-        if (!outgoing && isGroupBottom) {
-            BubbleTail(color = bubbleColor, isMine = false)
-        }
-
         Surface(
             color = bubbleColor,
             shape = bubbleShape,
@@ -440,10 +424,6 @@ private fun MessageBubble(
                     showSenderName = showSenderName
                 )
             }
-        }
-
-        if (outgoing && isGroupBottom) {
-            BubbleTail(color = bubbleColor, isMine = true)
         }
     }
 }
@@ -485,7 +465,7 @@ private fun TextBubble(
         )
     }
 
-    Box(modifier = Modifier.padding(8.dp)) {
+    Box(modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
         Column {
             if (showSenderName) {
                 Text(
@@ -540,28 +520,6 @@ private fun ImageBubble(message: ChatMessage, shape: RoundedCornerShape) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
         )
-    }
-}
-
-/**
- * 气泡底部的四分之一圆弧，把切平的角补成一段过渡。
- * 与气泡同色，紧贴在气泡外侧。
- */
-@Composable
-private fun BubbleTail(color: Color, isMine: Boolean) {
-    Canvas(modifier = Modifier.size(width = TailWidth, height = TailHeight)) {
-        val w = size.width
-        val h = size.height
-        val cx = if (isMine) w else 0f
-        val rect = Rect(cx - w, -h, cx + w, h)
-
-        val rectPath = Path().apply { addRect(rect) }
-        val ovalPath = Path().apply { addOval(rect) }
-        val diff = Path().apply { op(rectPath, ovalPath, PathOperation.Difference) }
-
-        clipRect(left = 0f, top = 0f, right = w, bottom = h) {
-            drawPath(path = diff, color = color)
-        }
     }
 }
 
