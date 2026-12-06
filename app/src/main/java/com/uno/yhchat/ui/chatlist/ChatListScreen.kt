@@ -5,6 +5,7 @@
 // ============================================================
 package com.uno.yhchat.ui.chatlist
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +30,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,9 +57,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
+import com.uno.yhchat.ui.common.SkeletonCircle
 import com.uno.yhchat.ui.common.avatarImageUrl
 import java.util.Calendar
 
@@ -271,31 +273,27 @@ private fun Avatar(
     val colors = MaterialTheme.colorScheme
     val model = remember(url) { avatarImageUrl(url) }
 
-    Box(modifier = Modifier.size(52.dp)) {
-        // 兜底：加载中/失败只留纯色圆 + 人形图标，不显示首字占位
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceContainerHighest),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Person,
-                contentDescription = null,
-                tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(28.dp)
-            )
-        }
+    val painter = rememberAsyncImagePainter(model = model)
 
-        if (model != null) {
-            AsyncImage(
-                model = model,
+    Box(modifier = Modifier.size(52.dp)) {
+        // 加载中显示骨架圆，成功后换成图片；无头像/加载失败则是纯灰圆
+        when (painter.state) {
+            is AsyncImagePainter.State.Success -> Image(
+                painter = painter,
                 contentDescription = name.takeIf { it.isNotBlank() },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(52.dp)
                     .clip(CircleShape)
+            )
+
+            is AsyncImagePainter.State.Loading -> SkeletonCircle(size = 52.dp)
+
+            else -> Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceContainerHighest)
             )
         }
 
