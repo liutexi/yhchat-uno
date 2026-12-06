@@ -111,7 +111,10 @@ android {
         // 多个来源的同一 ABI 会在 mergeReleaseNativeLibs 阶段冲突。
         // 采用 pickFirst：保留第一个即可（该文件只是多进程计数器，功能不受影响）。
         jniLibs {
+            // 多来源重复时保留第一个
             pickFirsts += listOf("**/libdatastore_shared_counter.so")
+            // 该库无法被 strip（AGP 会报 "Unable to strip"），显式跳过 strip，避免 merge 阶段失败
+            keepDebugSymbols += listOf("**/libdatastore_shared_counter.so")
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
