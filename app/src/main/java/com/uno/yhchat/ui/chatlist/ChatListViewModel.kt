@@ -40,6 +40,14 @@ class ChatListViewModel(
         refresh()
     }
 
+    /** 退出登录：清掉本地凭证，UI 收到 sessionExpired 后回登录页 */
+    fun logout() {
+        viewModelScope.launch {
+            tokenDataStore.clear()
+            _uiState.value = UiState(sessionExpired = true)
+        }
+    }
+
     /** 拉取会话列表（首次进入、下拉刷新、失败重试都走这里） */
     fun refresh() {
         if (_uiState.value.isLoading) return

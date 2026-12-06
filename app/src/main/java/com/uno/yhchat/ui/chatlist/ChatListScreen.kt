@@ -26,7 +26,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,7 +41,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,10 +76,35 @@ fun ChatListScreen(
     val viewModel: ChatListViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
+    var showLogoutDialog by remember { mutableStateOf(false) }
 
     // Token 失效：清完本地凭证后回到登录页
     LaunchedEffect(state.sessionExpired) {
         if (state.sessionExpired) onSessionExpired()
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("退出登录") },
+            text = { Text("将清除本机登录凭证，下次打开需要重新登录。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutDialog = false
+                        viewModel.logout()
+                    }
+                ) {
+                    Text("退出", color = colors.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("取消")
+                }
+            },
+            containerColor = colors.surfaceContainerHigh
+        )
     }
 
     Column(
@@ -103,6 +132,13 @@ fun ChatListScreen(
                 Icon(
                     imageVector = Icons.Default.Refresh,
                     contentDescription = "刷新",
+                    tint = colors.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = { showLogoutDialog = true }) {
+                Icon(
+                    imageVector = Icons.Default.ExitToApp,
+                    contentDescription = "退出登录",
                     tint = colors.onSurfaceVariant
                 )
             }
