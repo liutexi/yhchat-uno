@@ -1,8 +1,7 @@
 // ============================================================
 // Uno — ChatScreen.kt
 // 单会话聊天页。版式参考 Murexide：
-// · 气泡 18dp 圆角，同一发送者的连续消息把内侧圆角压到 4.5dp，
-//   组底再切一个 0dp 的角并接一段 8×16 的四分之一圆弧，形成"粘连"。
+// · 气泡 18dp 圆角，同一发送者的连续消息把相接的两个角压到 4.5dp，形成粘连。
 // · 时间戳不占行，叠在气泡右下角，正文末尾用 inline 占位让出宽度。
 // · 顶栏 40dp 头像 + 16sp 粗标题；输入栏无边框，只有纯文本区与 36dp 圆按钮。
 // ============================================================
@@ -46,7 +45,6 @@ import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -205,69 +203,64 @@ private fun ChatTopBar(
 ) {
     val colors = MaterialTheme.colorScheme
 
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 54.dp)
-                .padding(start = 2.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(start = 2.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier.size(46.dp)
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(46.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            RemoteAvatar(
-                url = avatarUrl,
-                size = 40.dp,
-                contentDescription = name.takeIf { it.isNotBlank() }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回",
+                tint = colors.onSurface,
+                modifier = Modifier.size(22.dp)
             )
-
-            Spacer(Modifier.width(10.dp))
-
-            Text(
-                text = name.ifBlank { "会话" },
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 6.dp)
-            )
-
-            // TODO: 会话设置（免打扰 / 成员），先占位
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .clickable { /* 会话设置 */ },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = "更多",
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
         }
 
-        HorizontalDivider(
-            color = colors.outlineVariant.copy(alpha = 0.22f),
-            thickness = 0.5.dp
+        Spacer(Modifier.width(2.dp))
+
+        RemoteAvatar(
+            url = avatarUrl,
+            size = 38.dp,
+            contentDescription = name.takeIf { it.isNotBlank() }
         )
+
+        Spacer(Modifier.width(10.dp))
+
+        Text(
+            text = name.ifBlank { "会话" },
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 4.dp)
+        )
+
+        // TODO: 会话设置（免打扰 / 成员），先占位
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .clickable { /* 会话设置 */ },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = "更多",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 }
 
@@ -287,7 +280,7 @@ private fun MessageList(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         reverseLayout = true,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         itemsIndexed(
@@ -384,9 +377,9 @@ private fun MessageBubble(
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
     val bubbleColor = if (outgoing) {
-        colors.primaryContainer.copy(alpha = 0.9f)
+        colors.primaryContainer
     } else {
-        colors.surfaceContainerHigh.copy(alpha = 0.9f)
+        colors.surfaceContainerHigh
     }
     val textColor = if (outgoing) colors.onPrimaryContainer else colors.onSurface
 
@@ -444,7 +437,8 @@ private fun TextBubble(
     val reserveWidth = remember(timeText) {
         measurer.measure(timeText, timeStyle).size.width
     }
-    val reserveSp = with(density) { reserveWidth.toSp() }
+    // 转成 sp 数值再做加法，避免 TextUnit 与 Float 混算
+    val reserveSp = with(density) { reserveWidth.toSp().value }
     val reserveId = "bubble_time_reserve"
 
     val annotated = remember(message.content.text) {
@@ -457,7 +451,7 @@ private fun TextBubble(
         mapOf(
             reserveId to InlineTextContent(
                 Placeholder(
-                    width = reserveSp + 5.sp,
+                    width = (reserveSp + 5).sp,
                     height = 1.em,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom
                 )
@@ -536,95 +530,88 @@ private fun ChatInputBar(
     val colors = MaterialTheme.colorScheme
     val hasText = value.isNotEmpty()
 
-    Column(modifier = Modifier.background(colors.background)) {
-        HorizontalDivider(
-            color = colors.outlineVariant.copy(alpha = 0.22f),
-            thickness = 0.5.dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        // TODO: 表情面板（功能待接入，先占位）
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .clickable { /* 表情 */ },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Face,
+                contentDescription = "表情",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+                color = colors.onSurface
+            ),
+            cursorBrush = SolidColor(colors.primary),
+            maxLines = 5,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(max = 132.dp)
+                .padding(horizontal = 4.dp, vertical = 15.dp),
+            decorationBox = { innerTextField ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = "输入消息…",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                            color = colors.onSurfaceVariant.copy(alpha = 0.6f)
+                        )
+                    }
+                    innerTextField()
+                }
+            }
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 50.dp)
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // TODO: 表情面板（功能待接入，先占位）
+        if (hasText) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .clickable { /* 表情 */ },
+                    .background(colors.primaryContainer)
+                    .clickable(onClick = onSend),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Face,
-                    contentDescription = "表情",
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = "发送",
+                    tint = colors.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else {
+            // TODO: 附件 / 更多（功能待接入，先占位）
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable { /* 附件 */ },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "更多",
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
                 )
-            }
-
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = colors.onSurface
-                ),
-                cursorBrush = SolidColor(colors.primary),
-                maxLines = 5,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(max = 132.dp)
-                    .padding(horizontal = 6.dp, vertical = 9.dp),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isEmpty()) {
-                            Text(
-                                text = "输入消息…",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                                color = colors.onSurfaceVariant.copy(alpha = 0.65f)
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
-            )
-
-            if (hasText) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(colors.primaryContainer)
-                        .clickable(onClick = onSend),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "发送",
-                        tint = colors.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            } else {
-                // TODO: 附件 / 更多（功能待接入，先占位）
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable { /* 附件 */ },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "更多",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
             }
         }
     }
