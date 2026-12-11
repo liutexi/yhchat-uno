@@ -9,8 +9,12 @@
 package com.uno.yhchat
 
 import android.app.Application
+import android.os.Build
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
+import coil.decode.VideoFrameDecoder
 import com.uno.yhchat.data.local.SettingsDataStore
 import com.uno.yhchat.data.local.TokenDataStore
 import com.uno.yhchat.data.network.RealtimeController
@@ -56,6 +60,17 @@ class UnoApplication : Application(), ImageLoaderFactory {
                     chain.proceed(request)
                 }
                 .build()
+        }
+        // 动态头像：GIF / Animated WebP / 视频首帧。
+        // ImageDecoderDecoder（API 28+）能播 GIF + Animated WebP，低版本退回 GifDecoder；
+        // VideoFrameDecoder 让 mp4 类动态头像至少显示出首帧，而不是一片空白。
+        .components {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                add(ImageDecoderDecoder.Factory())
+            } else {
+                add(GifDecoder.Factory())
+            }
+            add(VideoFrameDecoder.Factory())
         }
         .crossfade(true)
         .build()

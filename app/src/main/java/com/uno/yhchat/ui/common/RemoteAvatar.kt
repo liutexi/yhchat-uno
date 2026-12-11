@@ -36,7 +36,8 @@ fun RemoteAvatar(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val model = remember(url) { avatarImageUrl(url, sizePx = (size.value * 3).toInt()) }
+    // 头像取原始文件：GIF / Animated WebP 才能动起来（imageView2 会压成静态首帧）
+    val model = remember(url) { avatarOriginalUrl(url) }
 
     var loaded by remember(url) { mutableStateOf(false) }
     var failed by remember(url) { mutableStateOf(false) }

@@ -180,8 +180,10 @@ dependencies {
     // ---- DataStore：本地存储 Token ----
     implementation(libs.androidx.datastore.preferences)
 
-    // ---- Coil：会话头像 ----
+    // ---- Coil：会话头像 + 动态头像（GIF / 视频首帧 / Animated WebP）----
     implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
+    implementation(libs.coil.video)
 
     // ---- 调试工具 ----
     debugImplementation(libs.androidx.compose.ui.tooling)

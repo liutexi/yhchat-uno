@@ -64,8 +64,10 @@ protobuf-kotlin-lite = { group = "com.google.protobuf", name = "protobuf-kotlin-
 # ---- DataStore（存储 Token）----
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 
-# ---- Coil：会话列表头像 ----
+# ---- Coil：会话列表头像 / 动态头像（GIF + 视频首帧）----
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
+coil-gif = { group = "io.coil-kt", name = "coil-gif", version.ref = "coil" }
+coil-video = { group = "io.coil-kt", name = "coil-video", version.ref = "coil" }
 
 # ---- 测试 ----
 junit = { group = "junit", name = "junit", version.ref = "junit" }
