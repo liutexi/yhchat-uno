@@ -6,4 +6,14 @@
         <item name="android:statusBarColor">@color/uno_background</item>
         <item name="android:navigationBarColor">@color/uno_background</item>
     </style>
+
+    <!-- 桌面图标启动中转用的透明主题：Activity 一闪而过，不能有可见界面 -->
+    <style name="Theme.Uno.Transparent" parent="Theme.Uno">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

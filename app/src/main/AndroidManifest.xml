@@ -2,6 +2,8 @@
 <!-- ============================================================
      Uno — AndroidManifest.xml
      权限：网络访问（Retrofit / WebSocket 必需）
+     桌面图标：MainActivity 作为 target 常驻，6 个 activity-alias 是桌面入口。
+     设置里切换图标配色 = 只启用一个 alias、禁用其余（target 自身不能被禁用）。
      ============================================================ -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -11,23 +13,102 @@
     <application
         android:name=".UnoApplication"
         android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_launcher_system"
         android:label="Uno"
-        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Uno"
         android:networkSecurityConfig="@xml/network_security_config">
 
+        <!-- 透明启动中转：alias 都指向它，它立刻拉起 MainActivity 后结束自己，
+             使运行时的任务根是 MainActivity 而非 alias，切图标不再杀进程 -->
+        <activity
+            android:name=".LaunchActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Uno.Transparent"
+            android:noHistory="true" />
+
+        <!-- 主 Activity 只作为 alias 的 target，不直接进桌面 -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="Uno"
             android:theme="@style/Theme.Uno"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- 默认紫：带 monochrome 层，Android 13+ 系统主题图标开启时随壁纸取色 -->
+        <activity-alias
+            android:name=".AliasSystem"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_system">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".AliasBlue"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_blue">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasCyan"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_cyan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasGreen"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_green">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOrange"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_orange">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasRed"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_red">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
     </application>
 </manifest>
