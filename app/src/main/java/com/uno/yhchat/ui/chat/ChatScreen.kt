@@ -191,6 +191,7 @@ fun ChatScreen(
                 state.messages.isNotEmpty() -> MessageList(
                     messages = state.messages,
                     isGroup = isGroup,
+                    myAvatarUrl = state.myAvatarUrl,
                     onResend = viewModel::resend,
                     onImageClick = { viewerUrl = it }
                 )
@@ -322,6 +323,7 @@ private fun ChatTopBar(
 private fun MessageList(
     messages: List<ChatMessage>,
     isGroup: Boolean,
+    myAvatarUrl: String,
     onResend: (ChatMessage) -> Unit,
     onImageClick: (String) -> Unit
 ) {
@@ -365,6 +367,7 @@ private fun MessageList(
             listState = listState,
             items = ordered,
             listHeightPx = listHeightPx,
+            myAvatarUrl = myAvatarUrl,
             modifier = Modifier.matchParentSize()
         )
     }
@@ -389,6 +392,7 @@ private fun sameGroup(a: ChatMessage, b: ChatMessage): Boolean =
 private data class AvatarPlacement(
     val msgId: String,
     val avatarUrl: String,
+    val isMine: Boolean,
     val yPx: Float
 )
 
@@ -397,6 +401,7 @@ private fun FloatingAvatarsLayer(
     listState: LazyListState,
     items: List<ChatMessage>,
     listHeightPx: Int,
+    myAvatarUrl: String,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -406,7 +411,7 @@ private fun FloatingAvatarsLayer(
     // 头像底部与列表底边的安全间距，防止压到下方输入栏
     val bottomGuardPx = with(density) { 4.dp.toPx() }
 
-    val placements by remember(items, listHeightPx, avatarSizePx, bubbleInsetPx, bottomGuardPx) {
+    val placements by remember(items, listHeightPx, avatarSizePx, bubbleInsetPx, bottomGuardPx, myAvatarUrl) {
         derivedStateOf {
             computeAvatarPlacements(
                 layoutInfo = listState.layoutInfo,
@@ -414,7 +419,8 @@ private fun FloatingAvatarsLayer(
                 listHeightPx = listHeightPx,
                 avatarSizePx = avatarSizePx,
                 bubbleInsetPx = bubbleInsetPx,
-                bottomGuardPx = bottomGuardPx
+                bottomGuardPx = bottomGuardPx,
+                myAvatarUrl = myAvatarUrl
             )
         }
     }
@@ -424,9 +430,9 @@ private fun FloatingAvatarsLayer(
             key(placement.msgId) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .align(if (placement.isMine) Alignment.TopEnd else Alignment.TopStart)
                         .graphicsLayer { translationY = placement.yPx }
-                        .padding(start = 8.dp)
+                        .padding(horizontal = 8.dp)
                 ) {
                     RemoteAvatar(url = placement.avatarUrl, size = AvatarSize)
                 }
@@ -441,7 +447,8 @@ private fun computeAvatarPlacements(
     listHeightPx: Int,
     avatarSizePx: Float,
     bubbleInsetPx: Float,
-    bottomGuardPx: Float
+    bottomGuardPx: Float,
+    myAvatarUrl: String
 ): List<AvatarPlacement> {
     val visible = layoutInfo.visibleItemsInfo
     if (visible.isEmpty() || listHeightPx <= 0) return emptyList()
@@ -450,6 +457,7 @@ private fun computeAvatarPlacements(
     // minCellTop / maxCellBottom 用可见区域内该组覆盖的纵向范围来定头像位置。
     data class Group(
         val senderId: String,
+        val isMine: Boolean,
         val messages: MutableList<ChatMessage> = mutableListOf(),
         var minCellTop: Float = Float.MAX_VALUE,
         var maxCellBottom: Float = Float.MIN_VALUE
@@ -481,15 +489,12 @@ private fun computeAvatarPlacements(
         val cellBottom = rawBottom - bottomInset
         val cellTop = rawTop + topInset
 
-        // 只画对方（incoming）头像，自己的消息不画（Uno 无「显示自己头像」设置）
-        if (message.isOutgoing) {
-            current = null
-            continue
-        }
-
-        val sameSender = current != null && current.senderId == message.sender.id
+        // 自己 / 对方的消息都画头像，但分属不同的组（左 / 右两列）
+        val sameSender = current != null &&
+                current.senderId == message.sender.id &&
+                current.isMine == message.isOutgoing
         if (!sameSender) {
-            current = Group(senderId = message.sender.id)
+            current = Group(senderId = message.sender.id, isMine = message.isOutgoing)
             groups.add(current)
         }
         current.messages.add(message)
@@ -526,10 +531,18 @@ private fun computeAvatarPlacements(
 
         if (avatarTop + avatarSizePx <= 0f) continue
 
+        // 自己的消息优先用 myAvatarUrl（本地构造时 sender 头像可能为空），
+        // 对方消息用 sender.avatarUrl。
+        val url = if (group.isMine) {
+            myAvatarUrl.ifBlank { message.sender.avatarUrl }
+        } else {
+            message.sender.avatarUrl
+        }
         result.add(
             AvatarPlacement(
                 msgId = message.msgId,
-                avatarUrl = message.sender.avatarUrl,
+                avatarUrl = url,
+                isMine = group.isMine,
                 yPx = avatarTop
             )
         )
@@ -594,7 +607,8 @@ private fun MessageRow(
             onImageClick = onImageClick
         )
 
-        if (outgoing) Spacer(Modifier.width(28.dp)) else Spacer(Modifier.width(24.dp))
+        // 左右对称留出头像列（悬浮头像浮在这一列里），避免气泡与头像重叠
+        Spacer(Modifier.width(AvatarSize + 4.dp))
     }
 }
 

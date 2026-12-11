@@ -40,7 +40,9 @@ class ChatViewModel(
         val isLoading: Boolean = true,
         val messages: List<ChatMessage> = emptyList(),
         val error: String? = null,
-        val sessionExpired: Boolean = false
+        val sessionExpired: Boolean = false,
+        /** 当前登录用户头像，用于自己发出的消息的悬浮头像 */
+        val myAvatarUrl: String = ""
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -48,6 +50,34 @@ class ChatViewModel(
 
     init {
         observeRealtime()
+        loadMyAvatar()
+    }
+
+    /** 拉取自己的头像：自己发出的消息本地构造时没有 sender 头像，用它兜底。 */
+    private fun loadMyAvatar() {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull() ?: return@launch
+                val response = ApiClient.apiService.getUserInfo(token)
+                if (!response.isSuccessful) return@launch
+                val bytes = response.body()?.bytes() ?: return@launch
+                val avatar = ProtoDecoder.decodeUserInfo(bytes).getOrThrow().avatarUrl
+                if (avatar.isBlank()) return@launch
+                _uiState.update { state ->
+                    // 顺手把已加载 / 待发送的空头像 outgoing 消息回填上
+                    state.copy(
+                        myAvatarUrl = avatar,
+                        messages = state.messages.map { msg ->
+                            if (msg.isOutgoing && msg.sender.avatarUrl.isBlank()) {
+                                msg.copy(sender = msg.sender.copy(avatarUrl = avatar))
+                            } else msg
+                        }
+                    )
+                }
+            } catch (_: Exception) {
+                // 头像拉取失败不影响聊天主流程，悬浮头像会用空图兜底
+            }
+        }
     }
 
     // ------------------------------------------------------------
@@ -161,9 +191,16 @@ class ChatViewModel(
                         it.msgId !in loadedIds &&
                                 (it.isSending || it.isFailed || it.msgSeq > maxSeq)
                     }
+                    val avatar = state.myAvatarUrl
                     state.copy(
                         isLoading = false,
-                        messages = (messages + extra).distinctBy { m -> m.msgId }
+                        messages = (messages + extra)
+                            .distinctBy { m -> m.msgId }
+                            .map { msg ->
+                                if (avatar.isNotBlank() && msg.isOutgoing && msg.sender.avatarUrl.isBlank()) {
+                                    msg.copy(sender = msg.sender.copy(avatarUrl = avatar))
+                                } else msg
+                            }
                             .sortedBy { m -> m.msgSeq },
                         error = null
                     )
@@ -191,7 +228,7 @@ class ChatViewModel(
         val pending = ChatMessage(
             msgId = msgId,
             chatId = chatId,
-            sender = Sender(type = 1),
+            sender = Sender(type = 1, avatarUrl = _uiState.value.myAvatarUrl),
             direction = "right",
             contentType = CONTENT_TYPE_TEXT,
             content = MessageContent(text = body),
