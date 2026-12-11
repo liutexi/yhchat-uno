@@ -75,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -382,6 +383,9 @@ private fun MessageList(
         }
     }
 
+    // Uno 原创风格用行内头像，不再叠加悬浮头像层（悬浮层是 Murexide 的做法）
+    val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
+
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -409,6 +413,7 @@ private fun MessageList(
                     isGroupTop = isGroupTop,
                     isGroupBottom = isGroupBottom,
                     showSenderName = isGroup && !message.isOutgoing && isGroupTop,
+                    myAvatarUrl = myAvatarUrl,
                     onResend = { onResend(message) },
                     onImageClick = onImageClick
                 )
@@ -447,15 +452,17 @@ private fun MessageList(
             }
         }
 
-        // 悬浮头像：独立叠加层，按发送者分组浮在每组气泡底部，
-        // 滚动时跟随可见项移动并避让相邻组（移植自 Murexide）。
-        FloatingAvatarsLayer(
-            listState = listState,
-            items = ordered,
-            listHeightPx = listHeightPx,
-            myAvatarUrl = myAvatarUrl,
-            modifier = Modifier.matchParentSize()
-        )
+        // 悬浮头像：Murexide 的经典做法，仅经典风格启用；
+        // Uno 原创风格改用行内头像（见 MessageRow），不再叠加此层。
+        if (!isUno) {
+            FloatingAvatarsLayer(
+                listState = listState,
+                items = ordered,
+                listHeightPx = listHeightPx,
+                myAvatarUrl = myAvatarUrl,
+                modifier = Modifier.matchParentSize()
+            )
+        }
     }
 }
 
@@ -643,23 +650,35 @@ private fun MessageRow(
     isGroupTop: Boolean,
     isGroupBottom: Boolean,
     showSenderName: Boolean,
+    myAvatarUrl: String,
     onResend: () -> Unit,
     onImageClick: (String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
+    val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = if (isGroupTop) 8.dp else 2.dp),
         horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.Bottom
+        // 经典风格头像交给悬浮层，气泡贴底对齐；Uno 行内头像与气泡顶部对齐
+        verticalAlignment = if (isUno) Alignment.Top else Alignment.Bottom
     ) {
         if (!outgoing) {
-            // 头像交给 FloatingAvatarsLayer 统一悬浮绘制，这里只留 36dp 等宽占位；
-            // 之后 MessageBubble 用固定 12dp 过渡区（尾巴或空位），气泡边缘恒定。
-            Spacer(Modifier.width(AvatarSize))
+            if (isUno) {
+                // Uno 原创：行内头像，与气泡顶部对齐；无地址时用名字首字兜底
+                InlineAvatar(
+                    url = message.sender.avatarUrl,
+                    label = message.sender.name,
+                    isMine = false,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+            } else {
+                // 经典：头像交给 FloatingAvatarsLayer 悬浮绘制，这里只留等宽占位
+                Spacer(Modifier.width(AvatarSize))
+            }
         }
 
         // 自己消息的处理中 / 失败标记，贴在气泡左侧
@@ -695,8 +714,50 @@ private fun MessageRow(
             onImageClick = onImageClick
         )
 
-        // 左右对称留出头像列（悬浮头像浮在这一列里），避免气泡与头像重叠
-        Spacer(Modifier.width(AvatarSize))
+        if (outgoing && isUno) {
+            // Uno 原创：自己的行内头像
+            InlineAvatar(
+                url = myAvatarUrl.takeIf { it.isNotBlank() }
+                    ?: message.sender.avatarUrl,
+                label = "我",
+                isMine = true,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        } else if (!isUno) {
+            // 经典：左右对称留出头像列（悬浮头像浮在这一列里）
+            Spacer(Modifier.width(AvatarSize))
+        }
+    }
+}
+
+/**
+ * Uno 原创行内头像：有地址显示真实头像（保留动态头像能力），
+ * 无地址时用「珊瑚红（对方）/ 紫色（自己）+ 名字首字」兜底。
+ */
+@Composable
+private fun InlineAvatar(
+    url: String,
+    label: String,
+    isMine: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .size(AvatarSize)
+            .clip(CircleShape)
+            .background(if (isMine) colors.primary else Color(0xFFFF7A7A)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (url.isNotBlank()) {
+            RemoteAvatar(url = url, size = AvatarSize)
+        } else {
+            Text(
+                text = label.take(1).ifBlank { if (isMine) "我" else "?" },
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            )
+        }
     }
 }
 
@@ -728,29 +789,52 @@ private fun MessageBubble(
             (message.contentType == MessageType.EXPRESSION &&
                     message.content.imageUrl.isNotBlank())
 
-    // 经典（Murexide）：18dp 大圆角 + 组内粘连 + 组底收直角画尾巴。
-    // Uno 原创：全局统一的 4dp 小圆角，每条消息独立、无粘连、无尾巴——延续 App 的 M3E 语言。
-    val full = if (isUno) 4.dp else BUBBLE_CORNER_DP.dp
-    val inner = if (isUno) 4.dp else BUBBLE_INNER_CORNER_DP.dp
-    val hasTail = !isUno && isGroupBottom && !isImage
-    val bubbleShape = RoundedCornerShape(
-        topStart = if (outgoing) full else if (isGroupTop) full else inner,
-        topEnd = if (!outgoing) full else if (isGroupTop) full else inner,
-        bottomStart = if (outgoing) full else if (hasTail) 0.dp else inner,
-        bottomEnd = if (!outgoing) full else if (hasTail) 0.dp else inner
-    )
+    // 经典（Murexide）：18dp 大圆角 + 组内粘连 + 仅组底收直角画四分之一圆尾巴。
+    // Uno 原创：单侧收角的卡片式气泡（左下/右下 4dp），每条独立、带三角尾巴与柔和阴影——
+    // 造型来自 DeepSeek 建议，颜色改用 Uno 主题语义色以自适应深浅色。
+    // RoundedCornerShape 参数顺序：(topStart, topEnd, bottomEnd, bottomStart)
+    val bubbleShape = if (isUno) {
+        if (outgoing) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
+        else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
+    } else {
+        val full = BUBBLE_CORNER_DP.dp
+        val inner = BUBBLE_INNER_CORNER_DP.dp
+        RoundedCornerShape(
+            topStart = if (outgoing) full else if (isGroupTop) full else inner,
+            topEnd = if (!outgoing) full else if (isGroupTop) full else inner,
+            bottomStart = if (outgoing) full else if (isGroupBottom && !isImage) 0.dp else inner,
+            bottomEnd = if (!outgoing) full else if (isGroupBottom && !isImage) 0.dp else inner
+        )
+    }
+    // Uno 每条非图片消息都带三角尾巴；经典只有组底才有尾巴
+    val hasTail = !isImage && (isUno || isGroupBottom)
+    // Uno 柔和阴影：对方淡黑、自己主色调，对应 0dp/1dp/3dp 的轻投影
+    val shadowColor = if (outgoing) colors.primary.copy(alpha = 0.30f)
+    else Color.Black.copy(alpha = 0.08f)
 
     Row(verticalAlignment = Alignment.Bottom) {
-        // 靠头像一侧的小尾巴：组底且非图片才有，否则用 12dp 空位对齐气泡边缘
+        // 靠头像一侧的尾巴：Uno 为三角、经典为四分之一圆；没有尾巴时用 12dp 空位对齐
         if (!outgoing) {
-            if (hasTail) BubbleTail(color = bubbleColor, isMine = false)
-            else Spacer(Modifier.width(12.dp))
+            when {
+                !hasTail -> Spacer(Modifier.width(12.dp))
+                isUno -> TriangleTail(color = bubbleColor, isMine = false)
+                else -> BubbleTail(color = bubbleColor, isMine = false)
+            }
         }
 
         Surface(
             color = bubbleColor,
             shape = bubbleShape,
-            modifier = Modifier.widthIn(max = BubbleMaxWidth)
+            modifier = Modifier
+                .then(
+                    if (isUno) Modifier.shadow(
+                        elevation = 3.dp,
+                        shape = bubbleShape,
+                        ambientColor = shadowColor,
+                        spotColor = shadowColor
+                    ) else Modifier
+                )
+                .widthIn(max = BubbleMaxWidth)
         ) {
             Column {
                 // 引用卡片：有引用文本或引用图片时才显示，贴着气泡顶部
@@ -792,9 +876,40 @@ private fun MessageBubble(
 
         // outgoing：头像在右，尾巴画在气泡右侧
         if (outgoing) {
-            if (hasTail) BubbleTail(color = bubbleColor, isMine = true)
-            else Spacer(Modifier.width(12.dp))
+            when {
+                !hasTail -> Spacer(Modifier.width(12.dp))
+                isUno -> TriangleTail(color = bubbleColor, isMine = true)
+                else -> BubbleTail(color = bubbleColor, isMine = true)
+            }
         }
+    }
+}
+
+/**
+ * Uno 原创气泡的三角尾巴：一个贴在气泡底部、尖端朝向头像的小三角形。
+ * 用 Canvas 直接填充，不影响气泡本身的圆角（DeepSeek 建议的 drawBehind/Canvas 思路）。
+ * isMine=false 尖朝左（对方气泡在右侧绘制端），isMine=true 尖朝右。
+ */
+@Composable
+private fun TriangleTail(color: Color, isMine: Boolean) {
+    Canvas(modifier = Modifier.size(width = 8.dp, height = 14.dp)) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            if (isMine) {
+                // 尖朝右：竖边贴在左侧（靠气泡），顶点在右侧中部偏下
+                moveTo(0f, h * 0.15f)
+                lineTo(w, h * 0.55f)
+                lineTo(0f, h * 0.95f)
+            } else {
+                // 尖朝左：竖边贴在右侧（靠气泡），顶点在左侧中部偏下
+                moveTo(w, h * 0.15f)
+                lineTo(0f, h * 0.55f)
+                lineTo(w, h * 0.95f)
+            }
+            close()
+        }
+        drawPath(path = path, color = color)
     }
 }
 

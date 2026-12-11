@@ -241,14 +241,14 @@ fun SettingsScreen(
             text = {
                 Column {
                     Text(
-                        text = "切换后进入任意会话即可看到效果。经典为圆润大圆角带尾巴；Uno 原创为方正小圆角、实心主色气泡。",
+                        text = "切换后进入任意会话即可看到效果。经典为圆润大圆角 + 悬浮头像；Uno 原创为单侧收角卡片 + 三角尾巴 + 行内头像。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(12.dp))
                     BubbleStyleOption(
                         label = "Uno 原创",
-                        description = "4dp 小圆角 · 实心气泡 · 无尾巴",
+                        description = "单侧收角卡片 · 三角尾巴 · 行内头像",
                         selected = bubbleStyle == BubbleStyle.UNO,
                         onSelect = {
                             showBubbleDialog = false
