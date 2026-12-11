@@ -81,14 +81,21 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -115,6 +122,12 @@ private const val BUBBLE_INNER_CORNER_DP = 4.5f
 
 private val AvatarSize = 36.dp
 private val BubbleMaxWidth = 272.dp
+
+/** 匹配 http/https 与 www. 开头的网址（照抄 Murexide） */
+private val URL_PATTERN = Regex(
+    pattern = "(https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|www\\.[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+)",
+    option = RegexOption.IGNORE_CASE
+)
 
 /** 云湖消息类型，对应 proto 里的 ContentType 枚举 */
 /** buttons 是 JSON 字符串，空串和 "[]" 都算没有按钮 */
@@ -787,6 +800,35 @@ private fun BubbleTail(
     }
 }
 
+/** 把纯文本里的网址转成可点击的链接注解，其余文本原样追加（照抄 Murexide） */
+private fun AnnotatedString.Builder.appendWithLinks(text: String, linkColor: Color) {
+    var lastIndex = 0
+    URL_PATTERN.findAll(text).forEach { match ->
+        if (match.range.first > lastIndex) {
+            append(text.substring(lastIndex, match.range.first))
+        }
+        val url = match.value
+        val fullUrl = if (url.startsWith("www.", ignoreCase = true)) "https://$url" else url
+        withLink(
+            LinkAnnotation.Url(
+                url = fullUrl,
+                styles = TextLinkStyles(
+                    style = SpanStyle(
+                        color = linkColor,
+                        textDecoration = TextDecoration.Underline
+                    )
+                )
+            )
+        ) {
+            append(url)
+        }
+        lastIndex = match.range.last + 1
+    }
+    if (lastIndex < text.length) {
+        append(text.substring(lastIndex))
+    }
+}
+
 @Composable
 private fun TextBubble(
     message: ChatMessage,
@@ -807,9 +849,10 @@ private fun TextBubble(
     val reserveSp = with(density) { reserveWidth.toSp().value }
     val reserveId = "bubble_time_reserve"
 
-    val annotated = remember(message.content.text) {
+    val linkColor = MaterialTheme.colorScheme.primary
+    val annotated = remember(message.content.text, linkColor) {
         buildAnnotatedString {
-            append(message.content.text)
+            appendWithLinks(message.content.text, linkColor)
             appendInlineContent(reserveId, "\u00A0")
         }
     }
@@ -839,11 +882,21 @@ private fun TextBubble(
                 )
             }
 
+            val uriHandler = LocalUriHandler.current
             SelectionContainer {
                 BasicText(
                     text = annotated,
                     style = textStyle.copy(color = textColor),
-                    inlineContent = inlineContent
+                    inlineContent = inlineContent,
+                    linkInteractionListener = { link ->
+                        if (link is LinkAnnotation.Url) {
+                            try {
+                                uriHandler.openUri(link.url)
+                            } catch (_: Exception) {
+                                // 没有可处理该链接的应用时忽略
+                            }
+                        }
+                    }
                 )
             }
 
