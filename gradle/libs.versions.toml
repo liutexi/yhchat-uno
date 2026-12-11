@@ -25,6 +25,9 @@ okhttp = "4.12.0"
 serialization = "1.8.0"
 datastore = "1.1.1"
 coil = "2.7.0"
+# Markdown 渲染：0.39.0 依赖 Kotlin 2.3.0，与本项目 Kotlin 版本一致
+# （0.40+ 需要 Kotlin 2.3.2x / 2.4，版本不匹配会导致元数据编译失败）
+markdownRenderer = "0.39.0"
 
 # 测试
 junit = "4.13.2"
@@ -68,6 +71,9 @@ androidx-datastore-preferences = { group = "androidx.datastore", name = "datasto
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 coil-gif = { group = "io.coil-kt", name = "coil-gif", version.ref = "coil" }
 coil-video = { group = "io.coil-kt", name = "coil-video", version.ref = "coil" }
+
+# ---- Markdown 渲染（m3 模块已传递依赖 core，Gradle 按 module metadata 自动选 Android 变体）----
+markdown-renderer-m3 = { group = "com.mikepenz", name = "multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 
 # ---- 测试 ----
 junit = { group = "junit", name = "junit", version.ref = "junit" }

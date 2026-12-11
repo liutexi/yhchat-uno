@@ -185,6 +185,9 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.coil.video)
 
+    // ---- Markdown 渲染：富文本消息（m3 主题，0.39.0 匹配 Kotlin 2.3.0）----
+    implementation(libs.markdown.renderer.m3)
+
     // ---- 调试工具 ----
     debugImplementation(libs.androidx.compose.ui.tooling)
 

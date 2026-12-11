@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
@@ -94,6 +95,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -108,6 +111,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
@@ -788,6 +794,7 @@ private fun MessageBubble(
     val isImage = message.contentType == MessageType.IMAGE ||
             (message.contentType == MessageType.EXPRESSION &&
                     message.content.imageUrl.isNotBlank())
+    val isMarkdown = message.contentType == MessageType.MARKDOWN
 
     // 经典（Murexide）：18dp 大圆角 + 组内粘连 + 仅组底收直角画四分之一圆尾巴。
     // Uno 原创：单侧收角的卡片式气泡（左下/右下 4dp），每条独立、带三角尾巴与柔和阴影——
@@ -854,6 +861,13 @@ private fun MessageBubble(
                         contentColor = textColor,
                         onImageClick = onImageClick
                     )
+                } else if (isMarkdown) {
+                    MarkdownBubble(
+                        text = message.content.text,
+                        textColor = textColor,
+                        linkColor = if (outgoing) textColor else colors.primary,
+                        contentColor = textColor
+                    )
                 } else if (!MessageType.isTextual(message.contentType)) {
                     UnsupportedBubble(contentColor = textColor)
                 } else {
@@ -872,6 +886,25 @@ private fun MessageBubble(
                         },
                         showSenderName = showSenderName
                     )
+                }
+
+                // md 角标：markdown 消息在气泡右下角标出「MD」，对方和自己发的都显示
+                if (isMarkdown) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            text = "MD",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            ),
+                            color = textColor.copy(alpha = 0.55f),
+                            modifier = Modifier.padding(end = 10.dp, bottom = 6.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1166,6 +1199,58 @@ private fun ImageBubble(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
         )
     }
+}
+
+/**
+ * Markdown 富文本气泡：用 mikepenz multiplatform-markdown-renderer 渲染。
+ * 颜色全部走参数派生（气泡正文色），深浅色、两种气泡风格都能自适应；
+ * 字号压缩到气泡友好尺寸，避免默认 bodyLarge/display 撑破窄气泡。
+ */
+@Composable
+private fun MarkdownBubble(
+    text: String,
+    textColor: Color,
+    linkColor: Color,
+    contentColor: Color
+) {
+    val bodyStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
+    val typography = markdownTypography(
+        h1 = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
+        h2 = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold),
+        h3 = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
+        h4 = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold),
+        h5 = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
+        h6 = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
+        text = bodyStyle,
+        paragraph = bodyStyle,
+        bullet = bodyStyle,
+        ordered = bodyStyle,
+        list = bodyStyle,
+        quote = bodyStyle.copy(fontStyle = FontStyle.Italic),
+        code = bodyStyle.copy(fontFamily = FontFamily.Monospace),
+        inlineCode = bodyStyle.copy(fontFamily = FontFamily.Monospace),
+        table = bodyStyle.copy(fontSize = 13.sp),
+        textLink = TextLinkStyles(
+            style = SpanStyle(
+                color = linkColor,
+                textDecoration = TextDecoration.Underline
+            )
+        )
+    )
+    Markdown(
+        content = text,
+        colors = markdownColor(
+            text = textColor,
+            codeBackground = contentColor.copy(alpha = 0.10f),
+            inlineCodeBackground = contentColor.copy(alpha = 0.10f),
+            dividerColor = contentColor.copy(alpha = 0.25f),
+            tableBackground = contentColor.copy(alpha = 0.04f)
+        ),
+        typography = typography,
+        modifier = Modifier
+            .wrapContentSize()
+            .padding(horizontal = 11.dp, vertical = 8.dp)
+    )
 }
 
 /** 暂不支持的消息：文件、HTML、视频、语音、表单等 */
