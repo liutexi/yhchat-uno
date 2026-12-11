@@ -81,7 +81,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -882,21 +881,13 @@ private fun TextBubble(
                 )
             }
 
-            val uriHandler = LocalUriHandler.current
+            // LinkAnnotation.Url 在 Compose 1.7+ 内置点击即走 LocalUriHandler 打开浏览器，
+            // 与 SelectionContainer 的长按选择共存（照抄 Murexide）。
             SelectionContainer {
                 BasicText(
                     text = annotated,
                     style = textStyle.copy(color = textColor),
-                    inlineContent = inlineContent,
-                    linkInteractionListener = { link ->
-                        if (link is LinkAnnotation.Url) {
-                            try {
-                                uriHandler.openUri(link.url)
-                            } catch (_: Exception) {
-                                // 没有可处理该链接的应用时忽略
-                            }
-                        }
-                    }
+                    inlineContent = inlineContent
                 )
             }
 
