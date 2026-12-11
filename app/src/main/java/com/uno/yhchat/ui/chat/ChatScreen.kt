@@ -837,7 +837,7 @@ private fun QuoteCard(
 
     Row(
         modifier = Modifier
-            .padding(horizontal = 11.dp, top = 9.dp)
+            .padding(start = 11.dp, end = 11.dp, top = 9.dp)
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(4.dp))
