@@ -23,7 +23,6 @@ class SettingsDataStore(private val context: Context) {
     companion object {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_WS_ENABLED = booleanPreferencesKey("ws_enabled")
-        private val KEY_ICON_COLOR = stringPreferencesKey("icon_color")
     }
 
     /** 主题模式流；没设置过时默认深色（Uno 原本就是深色优先） */
@@ -42,14 +41,5 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setWsEnabled(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_WS_ENABLED] = enabled }
-    }
-
-    /** 桌面图标配色；默认 system（跟随系统动态取色） */
-    val iconColorFlow: Flow<String> = context.settingsStore.data.map {
-        it[KEY_ICON_COLOR] ?: "system"
-    }
-
-    suspend fun setIconColor(key: String) {
-        context.settingsStore.edit { it[KEY_ICON_COLOR] = key }
     }
 }

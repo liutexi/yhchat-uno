@@ -9,7 +9,6 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,11 +76,9 @@ fun SettingsScreen(
     val settings = remember { UnoApplication.instance.settingsDataStore }
     val themeMode by settings.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
-    val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
     // 连接状态直接读单例的 StateFlow，开关一改这里立刻能看到「正在连接 / 已连接」
     val wsState by WebSocketManager.getInstance().state.collectAsState()
     var showThemeDialog by remember { mutableStateOf(false) }
-    var showIconDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -127,12 +124,6 @@ fun SettingsScreen(
                     title = "主题",
                     value = themeModeLabel(themeMode),
                     onClick = { showThemeDialog = true }
-                )
-                RowSeparator()
-                SettingRow(
-                    title = "图标配色",
-                    value = iconColorLabel(iconColor),
-                    onClick = { showIconDialog = true }
                 )
                 RowSeparator()
                 SettingRow(title = "字体大小", value = "跟随系统")
@@ -222,95 +213,6 @@ fun SettingsScreen(
                 TextButton(onClick = { showThemeDialog = false }) { Text("取消") }
             },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        )
-    }
-
-    if (showIconDialog) {
-        AlertDialog(
-            onDismissRequest = { showIconDialog = false },
-            title = { Text("图标配色") },
-            text = {
-                Text(
-                    text = "「跟随系统」会随壁纸取色（需系统开启主题图标）；其余为固定配色。切换后桌面图标会短暂刷新。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Column {
-                    ICON_COLORS.forEach { (key, label, argb) ->
-                        IconColorOption(
-                            label = label,
-                            argb = argb,
-                            selected = iconColor == key,
-                            onSelect = {
-                                showIconDialog = false
-                                IconSwitcher.switch(context, key)
-                                scope.launch { settings.setIconColor(key) }
-                            }
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showIconDialog = false }) { Text("取消") }
-            },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        )
-    }
-}
-
-/** 图标配色候选项：key、名称、色值（ARGB 长整型）。system 用主色紫表示。 */
-private val ICON_COLORS = listOf(
-    Triple(IconSwitcher.SYSTEM, "跟随系统（动态取色）", 0xFF6750A4.toInt()),
-    Triple(IconSwitcher.BLUE, "蓝色", 0xFF3B6EA8.toInt()),
-    Triple(IconSwitcher.CYAN, "青色", 0xFF007B83.toInt()),
-    Triple(IconSwitcher.GREEN, "绿色", 0xFF4A7C3F.toInt()),
-    Triple(IconSwitcher.ORANGE, "橙色", 0xFFB2651A.toInt()),
-    Triple(IconSwitcher.RED, "红色", 0xFFB3261E.toInt())
-)
-
-private fun iconColorLabel(key: String): String = when (key) {
-    IconSwitcher.BLUE -> "蓝色"
-    IconSwitcher.CYAN -> "青色"
-    IconSwitcher.GREEN -> "绿色"
-    IconSwitcher.ORANGE -> "橙色"
-    IconSwitcher.RED -> "红色"
-    else -> "跟随系统"
-}
-
-@Composable
-private fun IconColorOption(
-    label: String,
-    argb: Int,
-    selected: Boolean,
-    onSelect: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onSelect)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(selected = selected, onClick = onSelect)
-        Spacer(Modifier.size(10.dp))
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .background(androidx.compose.ui.graphics.Color(argb), androidx.compose.foundation.shape.CircleShape)
-                .then(
-                    if (selected) Modifier.border(
-                        2.dp,
-                        colors.primary,
-                        androidx.compose.foundation.shape.CircleShape
-                    ) else Modifier
-                )
-        )
-        Spacer(Modifier.size(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.onSurface
         )
     }
 }

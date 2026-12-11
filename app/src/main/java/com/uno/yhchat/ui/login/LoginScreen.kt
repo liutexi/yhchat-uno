@@ -155,7 +155,7 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.Start
             ) {
                 Image(
-                    painter = painterResource(R.mipmap.uno_logo),
+                    painter = painterResource(R.mipmap.ic_launcher),
                     contentDescription = "Uno",
                     modifier = Modifier
                         .size(56.dp)
