@@ -161,7 +161,7 @@ class ChatViewModel(
                         it.msgId !in loadedIds &&
                                 (it.isSending || it.isFailed || it.msgSeq > maxSeq)
                     }
-                    it.copy(
+                    state.copy(
                         isLoading = false,
                         messages = (messages + extra).distinctBy { m -> m.msgId }
                             .sortedBy { m -> m.msgSeq },
