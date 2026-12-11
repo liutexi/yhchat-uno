@@ -116,9 +116,6 @@ private const val BUBBLE_INNER_CORNER_DP = 4.5f
 private val AvatarSize = 36.dp
 private val BubbleMaxWidth = 272.dp
 
-/** 距列表最顶部还剩多少条可见项时，提前触发加载更多历史消息 */
-private const val LOAD_MORE_VISIBLE_THRESHOLD = 4
-
 /** 云湖消息类型，对应 proto 里的 ContentType 枚举 */
 /** buttons 是 JSON 字符串，空串和 "[]" 都算没有按钮 */
 private fun hasButtons(raw: String): Boolean {
@@ -347,17 +344,18 @@ private fun MessageList(
     val listState = rememberLazyListState()
     var listHeightPx by remember { mutableIntStateOf(0) }
 
-    // 滚到最顶部（最旧那条可见）时触发加载更多历史消息。
-    // reverseLayout 下 index 0 在底部、最旧消息在末尾，firstVisibleItemIndex 越大越接近顶部。
-    val reachTop by remember {
-        derivedStateOf {
-            listState.layoutInfo.totalItemsCount > 0 &&
-                    listState.firstVisibleItemIndex >=
-                    (listState.layoutInfo.totalItemsCount - LOAD_MORE_VISIBLE_THRESHOLD)
+    // 加载更多前的可视锚点（msgId + offset），加载后按 msgId 找回并恢复，避免列表跳动
+    // （Yhchat_MD3 思路：插入头部消息后保持用户当前停留位置）
+    var restoreAnchor by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    LaunchedEffect(ordered.size) {
+        val anchor = restoreAnchor
+        if (anchor != null) {
+            val restoredIndex = ordered.indexOfFirst { it.msgId == anchor.first }
+            if (restoredIndex >= 0) {
+                listState.scrollToItem(index = restoredIndex, scrollOffset = anchor.second)
+            }
+            restoreAnchor = null
         }
-    }
-    LaunchedEffect(reachTop, hasMore) {
-        if (reachTop && hasMore && !isLoadingMore) onLoadMore()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -391,18 +389,38 @@ private fun MessageList(
                     onImageClick = onImageClick
                 )
             }
-        }
 
-        // 加载更早消息时的顶部细进度条（最旧那端在物理上方）
-        if (isLoadingMore) {
-            LinearProgressIndicator(
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = Color.Transparent,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .align(Alignment.TopCenter)
-            )
+            // 加载更多触发器：reverseLayout 下这个 item 位于列表物理最顶部（最旧端）。
+            // 仅当用户真正滚到顶部看到它时才进入组合并触发加载（Yhchat_MD3 思路）。
+            if (hasMore) {
+                item(key = "load_more_trigger") {
+                    LaunchedEffect(Unit) {
+                        // 加载前记录可视锚点：第一个可见消息 + 其滚动偏移
+                        val firstVisible = listState.firstVisibleItemIndex
+                            .coerceAtMost(ordered.lastIndex.coerceAtLeast(0))
+                        ordered.getOrNull(firstVisible)?.let { anchorMsg ->
+                            restoreAnchor = anchorMsg.msgId to listState.firstVisibleItemScrollOffset
+                        }
+                        onLoadMore()
+                    }
+                    if (isLoadingMore) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
         }
 
         // 悬浮头像：独立叠加层，按发送者分组浮在每组气泡底部，
