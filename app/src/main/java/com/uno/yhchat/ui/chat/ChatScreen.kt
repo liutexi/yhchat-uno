@@ -7,6 +7,7 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,9 +71,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -84,6 +89,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -347,13 +353,17 @@ private fun MessageList(
                 key = { _, message -> message.msgId }
             ) { index, message ->
                 val older = ordered.getOrNull(index + 1)   // 更早的一条（视觉更上）
+                val newer = ordered.getOrNull(index - 1)   // 更新的（时间更新、视觉更下）
 
-                // 组内第一条（时间最早、视觉最上）：决定昵称与粘连圆角
+                // 组内第一条（时间最早、视觉最上）：决定昵称与粘连圆角的顶边
                 val isGroupTop = older == null || !sameGroup(older, message)
+                // 组内最后一条（时间最新、视觉最下）：气泡在此收尾并长出朝向头像的小尾巴
+                val isGroupBottom = newer == null || !sameGroup(newer, message)
 
                 MessageRow(
                     message = message,
                     isGroupTop = isGroupTop,
+                    isGroupBottom = isGroupBottom,
                     showSenderName = isGroup && !message.isOutgoing && isGroupTop,
                     onResend = { onResend(message) },
                     onImageClick = onImageClick
@@ -555,6 +565,7 @@ private fun computeAvatarPlacements(
 private fun MessageRow(
     message: ChatMessage,
     isGroupTop: Boolean,
+    isGroupBottom: Boolean,
     showSenderName: Boolean,
     onResend: () -> Unit,
     onImageClick: (String) -> Unit
@@ -570,9 +581,9 @@ private fun MessageRow(
         verticalAlignment = Alignment.Bottom
     ) {
         if (!outgoing) {
-            // 头像交给 FloatingAvatarsLayer 统一悬浮绘制，这里只保留等宽占位，
-            // 保证气泡左边缘与悬浮头像之间留出一列空隙。
-            Spacer(Modifier.width(AvatarSize + 4.dp))
+            // 头像交给 FloatingAvatarsLayer 统一悬浮绘制，这里只留 36dp 等宽占位；
+            // 之后 MessageBubble 用固定 12dp 过渡区（尾巴或空位），气泡边缘恒定。
+            Spacer(Modifier.width(AvatarSize))
         }
 
         // 自己消息的处理中 / 失败标记，贴在气泡左侧
@@ -603,12 +614,13 @@ private fun MessageRow(
         MessageBubble(
             message = message,
             isGroupTop = isGroupTop,
+            isGroupBottom = isGroupBottom,
             showSenderName = showSenderName,
             onImageClick = onImageClick
         )
 
         // 左右对称留出头像列（悬浮头像浮在这一列里），避免气泡与头像重叠
-        Spacer(Modifier.width(AvatarSize + 4.dp))
+        Spacer(Modifier.width(AvatarSize))
     }
 }
 
@@ -616,6 +628,7 @@ private fun MessageRow(
 private fun MessageBubble(
     message: ChatMessage,
     isGroupTop: Boolean,
+    isGroupBottom: Boolean,
     showSenderName: Boolean,
     onImageClick: (String) -> Unit
 ) {
@@ -628,31 +641,40 @@ private fun MessageBubble(
     }
     val textColor = if (outgoing) colors.onPrimaryContainer else colors.onSurface
 
-    // 同一发送者的相邻消息把相接的两个角压扁，形成粘连的气泡组
+    // 表情（7）也带图，按图片渲染；图片和表情都能点开看大图
+    val isImage = message.contentType == MessageType.IMAGE ||
+            (message.contentType == MessageType.EXPRESSION &&
+                    message.content.imageUrl.isNotBlank())
+
+    // Murexide 的粘连规则：组底那条消息在靠头像一侧收成直角(0dp)，由小尾巴填补；
+    // 图片消息(hideCard)组底仍用完整圆角、不画尾巴。
     val full = BUBBLE_CORNER_DP.dp
     val inner = BUBBLE_INNER_CORNER_DP.dp
+    val hasTail = isGroupBottom && !isImage
     val bubbleShape = RoundedCornerShape(
         topStart = if (outgoing) full else if (isGroupTop) full else inner,
         topEnd = if (!outgoing) full else if (isGroupTop) full else inner,
-        bottomStart = if (outgoing) full else inner,
-        bottomEnd = if (!outgoing) full else inner
+        bottomStart = if (outgoing) full else if (hasTail) 0.dp else inner,
+        bottomEnd = if (!outgoing) full else if (hasTail) 0.dp else inner
     )
 
     Row(verticalAlignment = Alignment.Bottom) {
+        // 靠头像一侧的小尾巴：组底且非图片才有，否则用 12dp 空位对齐气泡边缘
+        if (!outgoing) {
+            if (hasTail) BubbleTail(color = bubbleColor, isMine = false)
+            else Spacer(Modifier.width(12.dp))
+        }
+
         Surface(
             color = bubbleColor,
             shape = bubbleShape,
             modifier = Modifier.widthIn(max = BubbleMaxWidth)
         ) {
-            // 表情（7）也带图，按图片渲染；图片和表情都能点开看大图
-            val isImage = message.contentType == MessageType.IMAGE ||
-                    (message.contentType == MessageType.EXPRESSION &&
-                            message.content.imageUrl.isNotBlank())
-
             if (isImage) {
                 ImageBubble(
                     message = message,
                     shape = bubbleShape,
+                    bubbleColor = bubbleColor,
                     onImageClick = onImageClick
                 )
             } else if (!MessageType.isTextual(message.contentType)) {
@@ -673,6 +695,42 @@ private fun MessageBubble(
                     showSenderName = showSenderName
                 )
             }
+        }
+
+        // outgoing：头像在右，尾巴画在气泡右侧
+        if (outgoing) {
+            if (hasTail) BubbleTail(color = bubbleColor, isMine = true)
+            else Spacer(Modifier.width(12.dp))
+        }
+    }
+}
+
+/**
+ * 气泡组底部朝向头像一侧的小尾巴：一个 8×16dp 的四分之一圆，颜色与气泡一致。
+ * 移植自 Murexide 的 QuarterCircleCorner —— 矩形减去椭圆后取靠气泡的那个角。
+ */
+@Composable
+private fun BubbleTail(
+    color: Color,
+    isMine: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 16.dp
+) {
+    val halfWidth = size / 2
+    Canvas(modifier = modifier.size(width = halfWidth, height = size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = if (isMine) w else 0f
+        val cy = 0f
+        val left = cx - w
+        val top = cy - h
+        val right = cx + w
+        val bottom = cy + h
+        val rectPath = Path().apply { addRect(Rect(left, top, right, bottom)) }
+        val ovalPath = Path().apply { addOval(Rect(left, top, right, bottom)) }
+        val diffPath = Path().apply { op(rectPath, ovalPath, PathOperation.Difference) }
+        clipRect(left = 0f, top = 0f, right = w, bottom = h) {
+            drawPath(path = diffPath, color = color)
         }
     }
 }
@@ -766,20 +824,35 @@ private fun TextBubble(
 private fun ImageBubble(
     message: ChatMessage,
     shape: RoundedCornerShape,
+    bubbleColor: Color,
     onImageClick: (String) -> Unit
 ) {
     val raw = message.content.imageUrl
     val url = remember(raw) { avatarImageUrl(raw, sizePx = 480) }
+    val timeText = remember(message.sendTimestampMs) { formatBubbleTime(message.sendTimestampMs) }
     if (url != null) {
-        AsyncImage(
-            model = url,
-            contentDescription = "图片",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .widthIn(max = 210.dp)
-                .clip(shape)
-                .clickable { onImageClick(raw) }
-        )
+        Box {
+            AsyncImage(
+                model = url,
+                contentDescription = "图片",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .widthIn(max = 210.dp)
+                    .clip(shape)
+                    .clickable { onImageClick(raw) }
+            )
+            // Murexide 图片消息的时间戳：右下角、半透明气泡底、24dp 圆角
+            Text(
+                text = timeText,
+                style = TextStyle(fontSize = 10.sp, lineHeight = 16.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+                    .background(bubbleColor.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        }
     } else {
         Text(
             text = "[图片]",
