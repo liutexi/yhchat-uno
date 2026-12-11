@@ -85,6 +85,12 @@ object ProtoDecoder {
         direction = direction,
         contentType = contentType.number,
         content = content.toMessageContent(),
+        // 引用：quote_msg_id 在 MsgData 字段 9；引用文本/图片在本协议 Content 里
+        // 被命名为 parent / parentImgUrl（字段号 8/16 与官方 quote_msg_text/
+        // quote_image_url 一致，wire 兼容，服务端下发的值就落在这两个字段）。
+        quoteMsgId = quoteMsgId,
+        quoteMsgText = content.parent,
+        quoteImageUrl = content.parentImgUrl,
         sendTimestampMs = sendTimestampMs,
         msgSeq = msgSeq
     )

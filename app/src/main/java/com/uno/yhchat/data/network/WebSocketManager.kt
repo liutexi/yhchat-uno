@@ -378,6 +378,10 @@ class WebSocketManager private constructor() {
                 audioUrl = body?.audioUrl.orEmpty(),
                 videoUrl = body?.videoUrl.orEmpty()
             ),
+            // 引用信息：WS 帧里字段名与官方一致，直接读取
+            quoteMsgId = quoteMsgId,
+            quoteMsgText = body?.quoteMsgText.orEmpty(),
+            quoteImageUrl = body?.quoteImageUrl.orEmpty(),
             sendTimestampMs = timestamp.takeIf { it > 0 } ?: System.currentTimeMillis(),
             msgSeq = msgSeq
         )

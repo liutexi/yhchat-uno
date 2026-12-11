@@ -94,6 +94,12 @@ data class ChatMessage(
     val direction: String = "left",     // "left" 接收 / "right" 发送
     val contentType: Int = 1,           // ContentType 枚举值，1=文本
     val content: MessageContent = MessageContent(),
+    /** 引用消息：被引用消息的 ID（用于点击定位，本客户端仅展示不跳转） */
+    val quoteMsgId: String = "",
+    /** 引用消息的文本预览（服务端在 content 字段 8 直接带上） */
+    val quoteMsgText: String = "",
+    /** 引用消息的缩略图直链（content 字段 16） */
+    val quoteImageUrl: String = "",
     val sendTimestampMs: Long = 0L,
     val msgSeq: Long = 0L,              // proto uint64 在 Java Lite 中映射为 Long
     val isSending: Boolean = false,     // 本地发送中的状态（UI 乐观更新用）

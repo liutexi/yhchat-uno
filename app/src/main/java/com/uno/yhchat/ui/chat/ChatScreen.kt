@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -734,30 +736,41 @@ private fun MessageBubble(
             shape = bubbleShape,
             modifier = Modifier.widthIn(max = BubbleMaxWidth)
         ) {
-            if (isImage) {
-                ImageBubble(
-                    message = message,
-                    shape = bubbleShape,
-                    bubbleColor = bubbleColor,
-                    onImageClick = onImageClick
-                )
-            } else if (!MessageType.isTextual(message.contentType)) {
-                UnsupportedBubble()
-            } else {
-                TextBubble(
-                    message = message,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
-                    ),
-                    textColor = textColor,
-                    timeColor = if (outgoing) {
-                        colors.onPrimaryContainer.copy(alpha = 0.6f)
-                    } else {
-                        colors.onSurfaceVariant.copy(alpha = 0.7f)
-                    },
-                    showSenderName = showSenderName
-                )
+            Column {
+                // 引用卡片：有引用文本或引用图片时才显示，贴着气泡顶部
+                if (message.quoteMsgText.isNotBlank() || message.quoteImageUrl.isNotBlank()) {
+                    QuoteCard(
+                        quoteText = message.quoteMsgText,
+                        quoteImageUrl = message.quoteImageUrl,
+                        isOutgoing = outgoing
+                    )
+                }
+
+                if (isImage) {
+                    ImageBubble(
+                        message = message,
+                        shape = bubbleShape,
+                        bubbleColor = bubbleColor,
+                        onImageClick = onImageClick
+                    )
+                } else if (!MessageType.isTextual(message.contentType)) {
+                    UnsupportedBubble()
+                } else {
+                    TextBubble(
+                        message = message,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        ),
+                        textColor = textColor,
+                        timeColor = if (outgoing) {
+                            colors.onPrimaryContainer.copy(alpha = 0.6f)
+                        } else {
+                            colors.onSurfaceVariant.copy(alpha = 0.7f)
+                        },
+                        showSenderName = showSenderName
+                    )
+                }
             }
         }
 
@@ -795,6 +808,72 @@ private fun BubbleTail(
         val diffPath = Path().apply { op(rectPath, ovalPath, PathOperation.Difference) }
         clipRect(left = 0f, top = 0f, right = w, bottom = h) {
             drawPath(path = diffPath, color = color)
+        }
+    }
+}
+
+/**
+ * 引用消息卡片（Uno 原创样式）：
+ * 左侧一条强调竖条 + 引用文本（最多两行）+ 可选的引用图片缩略图。
+ * 纯展示、不跳转，底色随气泡深浅自动协调，圆角与全局 4dp 语言一致。
+ */
+@Composable
+private fun QuoteCard(
+    quoteText: String,
+    quoteImageUrl: String,
+    isOutgoing: Boolean
+) {
+    val colors = MaterialTheme.colorScheme
+    val cardColor = if (isOutgoing) {
+        colors.onPrimaryContainer.copy(alpha = 0.10f)
+    } else {
+        colors.primary.copy(alpha = 0.07f)
+    }
+    val barColor = if (isOutgoing) colors.onPrimaryContainer else colors.primary
+    val contentColor = if (isOutgoing) colors.onPrimaryContainer else colors.onSurface
+    val thumb = remember(quoteImageUrl) {
+        quoteImageUrl.takeIf { it.isNotBlank() }?.let { avatarImageUrl(it, sizePx = 120) }
+    }
+
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 11.dp, top = 9.dp)
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(4.dp))
+            .background(cardColor)
+    ) {
+        // 左侧强调竖条
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(barColor)
+        )
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (thumb != null) {
+                AsyncImage(
+                    model = thumb,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                )
+                if (quoteText.isNotBlank()) Spacer(Modifier.width(8.dp))
+            }
+            if (quoteText.isNotBlank()) {
+                Text(
+                    text = quoteText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = contentColor.copy(alpha = 0.75f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
