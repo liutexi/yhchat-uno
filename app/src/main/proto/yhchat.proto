@@ -171,6 +171,14 @@ message ListMsgBySeqRequest {
   string chat_id = 5;
 }
 
+// 从指定消息 ID 往前拉取历史消息（字段编号与官方 list_message_send 一致）
+message ListMsgRequest {
+  int64 msg_count = 2;   // 拉取条数
+  string msg_id = 3;     // 从这条消息开始（空串表示从最新开始）
+  int64 chat_type = 4;
+  string chat_id = 5;
+}
+
 // 消息列表响应（含嵌套 MsgData）
 message ListMsgResponse {
   ResponseHeader header = 1;

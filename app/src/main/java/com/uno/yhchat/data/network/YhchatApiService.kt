@@ -58,6 +58,13 @@ interface YhchatApiService {
         @Body request: RequestBody
     ): Response<ResponseBody>
 
+    /** 从指定 msgId 往前拉历史消息：body 为 ListMsgRequest 序列化后的字节 */
+    @POST("v1/msg/list-message")
+    suspend fun listMessage(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
+
     /** 获取会话列表：body 为 ConversationListRequest 序列化后的字节 */
     @POST("v1/conversation/list")
     suspend fun getConversationList(

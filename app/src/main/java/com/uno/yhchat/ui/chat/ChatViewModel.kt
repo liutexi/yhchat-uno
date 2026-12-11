@@ -18,6 +18,7 @@ import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.data.network.WebSocketManager
 import com.uno.yhchat.proto.Content
 import com.uno.yhchat.proto.ListMsgBySeqRequest
+import com.uno.yhchat.proto.ListMsgRequest
 import com.uno.yhchat.proto.MsgSendRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +30,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ChatViewModel(
     private val tokenDataStore: TokenDataStore,
@@ -42,11 +44,18 @@ class ChatViewModel(
         val error: String? = null,
         val sessionExpired: Boolean = false,
         /** 当前登录用户头像，用于自己发出的消息的悬浮头像 */
-        val myAvatarUrl: String = ""
+        val myAvatarUrl: String = "",
+        /** 正在加载更早的历史消息 */
+        val isLoadingMore: Boolean = false,
+        /** 是否还有更早的消息可加载 */
+        val hasMore: Boolean = true
     )
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    /** 防止滚动到顶时重复触发加载更多 */
+    private val loadingMoreGuard = AtomicBoolean(false)
 
     init {
         observeRealtime()
@@ -219,6 +228,79 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * 加载更早的历史消息（向上滑到列表顶部时触发）。
+     * 以当前最旧一条的 msgId 为游标，从服务端拉取更早的一页，去重后 prepend 到列表头部。
+     * 移植自 Murexide 的 loadOlderMessages 游标推进思路。
+     */
+    fun loadOlderMessages() {
+        if (!loadingMoreGuard.compareAndSet(false, true)) return
+        val current = _uiState.value
+        if (!current.hasMore || current.messages.isEmpty()) {
+            loadingMoreGuard.set(false)
+            return
+        }
+        // messages 按 msgSeq 升序（老→新），最旧的一条在头部，作为拉取游标
+        val anchorId = current.messages.firstOrNull()?.msgId.orEmpty()
+        if (anchorId.isBlank()) {
+            loadingMoreGuard.set(false)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMore = true) }
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+
+                val payload = ListMsgRequest.newBuilder()
+                    .setMsgCount(PAGE_SIZE.toLong())
+                    .setMsgId(anchorId)
+                    .setChatType(chatType.toLong())
+                    .setChatId(chatId)
+                    .build()
+
+                val response = ApiClient.apiService.listMessage(
+                    token,
+                    payload.toByteArray().toRequestBody(PROTO_MEDIA_TYPE)
+                )
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+
+                val bytes = response.body()?.bytes() ?: throw IOException("消息响应为空")
+                val older = ProtoDecoder.decodeMessageList(bytes).getOrThrow()
+
+                _uiState.update { state ->
+                    val known = state.messages.mapTo(HashSet()) { it.msgId }
+                    val avatar = state.myAvatarUrl
+                    val newOnes = older
+                        .filter { it.msgId.isNotBlank() && it.msgId !in known }
+                        .map { msg ->
+                            if (avatar.isNotBlank() && msg.isOutgoing && msg.sender.avatarUrl.isBlank()) {
+                                msg.copy(sender = msg.sender.copy(avatarUrl = avatar))
+                            } else msg
+                        }
+                        .sortedBy { it.msgSeq }
+
+                    state.copy(
+                        messages = newOnes + state.messages,
+                        // 拉满一页且确实有新消息，才认为还有更多；否则停止，避免无效重复请求
+                        hasMore = older.size >= PAGE_SIZE && newOnes.isNotEmpty(),
+                        isLoadingMore = false,
+                        error = null
+                    )
+                }
+            } catch (e: SessionExpiredException) {
+                _uiState.update { it.copy(isLoadingMore = false) }
+                handleSessionExpired()
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoadingMore = false) }
+            } finally {
+                loadingMoreGuard.set(false)
+            }
+        }
+    }
+
     /** 发送文本消息 */
     fun sendText(text: String) {
         val body = text.trim()
@@ -309,6 +391,9 @@ class ChatViewModel(
 
         /** ContentType.CONTENT_TYPE_TIP —— 撤回后原地变成一条提示 */
         const val CONTENT_TYPE_TIP = 9
+
+        /** 每次加载更早历史消息的条数 */
+        const val PAGE_SIZE = 50
 
         val PROTO_MEDIA_TYPE = "application/x-protobuf".toMediaType()
     }

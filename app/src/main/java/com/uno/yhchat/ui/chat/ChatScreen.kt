@@ -116,6 +116,9 @@ private const val BUBBLE_INNER_CORNER_DP = 4.5f
 private val AvatarSize = 36.dp
 private val BubbleMaxWidth = 272.dp
 
+/** 距列表最顶部还剩多少条可见项时，提前触发加载更多历史消息 */
+private const val LOAD_MORE_VISIBLE_THRESHOLD = 4
+
 /** 云湖消息类型，对应 proto 里的 ContentType 枚举 */
 /** buttons 是 JSON 字符串，空串和 "[]" 都算没有按钮 */
 private fun hasButtons(raw: String): Boolean {
@@ -198,6 +201,9 @@ fun ChatScreen(
                     messages = state.messages,
                     isGroup = isGroup,
                     myAvatarUrl = state.myAvatarUrl,
+                    isLoadingMore = state.isLoadingMore,
+                    hasMore = state.hasMore,
+                    onLoadMore = viewModel::loadOlderMessages,
                     onResend = viewModel::resend,
                     onImageClick = { viewerUrl = it }
                 )
@@ -330,13 +336,29 @@ private fun MessageList(
     messages: List<ChatMessage>,
     isGroup: Boolean,
     myAvatarUrl: String,
+    isLoadingMore: Boolean,
+    hasMore: Boolean,
+    onLoadMore: () -> Unit,
     onResend: (ChatMessage) -> Unit,
     onImageClick: (String) -> Unit
 ) {
-    // reverseLayout：index 0 贴在底部
+    // reverseLayout：index 0 贴在底部；最旧的消息在 ordered 的最后一个
     val ordered = remember(messages) { messages.asReversed() }
     val listState = rememberLazyListState()
     var listHeightPx by remember { mutableIntStateOf(0) }
+
+    // 滚到最顶部（最旧那条可见）时触发加载更多历史消息。
+    // reverseLayout 下 index 0 在底部、最旧消息在末尾，firstVisibleItemIndex 越大越接近顶部。
+    val reachTop by remember {
+        derivedStateOf {
+            listState.layoutInfo.totalItemsCount > 0 &&
+                    listState.firstVisibleItemIndex >=
+                    (listState.layoutInfo.totalItemsCount - LOAD_MORE_VISIBLE_THRESHOLD)
+        }
+    }
+    LaunchedEffect(reachTop, hasMore) {
+        if (reachTop && hasMore && !isLoadingMore) onLoadMore()
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -369,6 +391,18 @@ private fun MessageList(
                     onImageClick = onImageClick
                 )
             }
+        }
+
+        // 加载更早消息时的顶部细进度条（最旧那端在物理上方）
+        if (isLoadingMore) {
+            LinearProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = Color.Transparent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .align(Alignment.TopCenter)
+            )
         }
 
         // 悬浮头像：独立叠加层，按发送者分组浮在每组气泡底部，
