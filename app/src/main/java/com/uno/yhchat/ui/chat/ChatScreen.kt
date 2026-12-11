@@ -103,6 +103,12 @@ private val AvatarSize = 36.dp
 private val BubbleMaxWidth = 272.dp
 
 /** 云湖消息类型，对应 proto 里的 ContentType 枚举 */
+/** buttons 是 JSON 字符串，空串和 "[]" 都算没有按钮 */
+private fun hasButtons(raw: String): Boolean {
+    val t = raw.trim()
+    return t.isNotEmpty() && t != "[]" && t != "{}" && t != "null"
+}
+
 private object MessageType {
     const val TEXT = 1
     const val IMAGE = 2
@@ -533,6 +539,19 @@ private fun TextBubble(
                     inlineContent = inlineContent
                 )
             }
+
+            // 云湖的按钮存在 content.buttons 里，本客户端不解析，只如实告知
+            if (hasButtons(message.content.buttons)) {
+                Text(
+                    text = "（本消息带有按钮，本客户端暂不支持显示按钮）",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    ),
+                    color = textColor.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(top = 4.dp, end = 44.dp)
+                )
+            }
         }
 
         Text(
@@ -590,7 +609,7 @@ private fun UnsupportedBubble() {
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            text = "抱歉，暂不支持本消息",
+            text = "抱歉，暂不支持渲染此消息",
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
             color = colors.onSurfaceVariant
         )

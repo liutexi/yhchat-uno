@@ -76,6 +76,8 @@ data class Sender(
 /** 消息内容：对应 full.proto 的 Content（只保留 Uno 常用字段） */
 data class MessageContent(
     val text: String = "",
+    /** 消息附带的按钮（JSON 字符串），本客户端暂不渲染，只用于提示 */
+    val buttons: String = "",
     val imageUrl: String = "",
     val fileName: String = "",
     val fileUrl: String = "",

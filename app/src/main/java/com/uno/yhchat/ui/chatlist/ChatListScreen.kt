@@ -37,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -62,8 +64,6 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.RemoteAvatar
-import com.uno.yhchat.ui.common.SkeletonBar
-import com.uno.yhchat.ui.common.SkeletonCircle
 import com.uno.yhchat.ui.common.formatConversationTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -168,7 +168,16 @@ fun ChatListScreen(
                 label = "chat-list-phase"
             ) { current ->
                 when (current) {
-                    ListPhase.Loading -> ConversationSkeletonList()
+                    ListPhase.Loading -> Box(modifier = Modifier.fillMaxSize()) {
+                        LinearProgressIndicator(
+                            color = colors.primary,
+                            trackColor = Color.Transparent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .align(Alignment.TopCenter)
+                        )
+                    }
 
                     ListPhase.Error -> Box(
                         modifier = Modifier.fillMaxSize(),
@@ -315,42 +324,6 @@ private fun Avatar(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                 )
-            }
-        }
-    }
-}
-
-/**
- * 首屏加载骨架：结构与真实会话行一致（头像 + 两行文字 + 时间），
- * 这样数据回来时不会发生高度跳变。
- */
-@Composable
-private fun ConversationSkeletonList() {
-    Column(modifier = Modifier.fillMaxSize()) {
-        repeat(8) { index ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                SkeletonCircle(size = 52.dp)
-
-                Spacer(Modifier.width(14.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SkeletonBar(width = 88.dp, height = 14.dp)
-                        Spacer(Modifier.weight(1f))
-                        SkeletonBar(width = 34.dp, height = 10.dp)
-                    }
-                    Spacer(Modifier.height(9.dp))
-                    // 每条预览宽度错开一点，避免整列看起来像表格
-                    SkeletonBar(
-                        width = (148 + (index * 31) % 78).dp,
-                        height = 11.dp
-                    )
-                }
             }
         }
     }

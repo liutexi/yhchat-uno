@@ -98,6 +98,7 @@ object ProtoDecoder {
 
     private fun Content.toMessageContent(): MessageContent = MessageContent(
         text = text,
+        buttons = buttons,
         imageUrl = imageUrl,
         fileName = fileName,
         fileUrl = fileUrl,

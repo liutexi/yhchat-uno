@@ -33,8 +33,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,11 +60,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.UserInfo
-import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.RemoteAvatar
-
-/** 「我的」的三种面貌，驱动 Crossfade */
-private enum class MinePhase { Loading, Profile, Error }
 
 @Composable
 fun MineScreen(
@@ -152,23 +146,13 @@ fun MineScreen(
             )
         }
 
-        // 三种面貌之间淡入淡出：转圈不会"啪"地一下被内容顶掉
-        Crossfade(
-            targetState = when {
-                state.profile != null -> MinePhase.Profile
-                state.isLoading -> MinePhase.Loading
-                else -> MinePhase.Error
-            },
-            animationSpec = tween(220, easing = Motion.EmphasizedDecelerate),
-            label = "mine-phase"
-        ) { phase ->
-        when (phase) {
-            MinePhase.Profile -> ProfileBody(
+        when {
+            state.profile != null -> ProfileBody(
                 profile = state.profile!!,
                 onLogout = { showLogoutDialog = true }
             )
 
-            MinePhase.Loading -> Box(
+            state.isLoading -> Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp),
@@ -181,7 +165,7 @@ fun MineScreen(
                 )
             }
 
-            MinePhase.Error -> Column(
+            else -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 32.dp, vertical = 60.dp),
@@ -195,7 +179,6 @@ fun MineScreen(
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = viewModel::load) { Text("重试") }
             }
-        }
         }
 
         Spacer(Modifier.height(28.dp))
