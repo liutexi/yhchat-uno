@@ -403,15 +403,18 @@ private fun FloatingAvatarsLayer(
     val avatarSizePx = with(density) { AvatarSize.toPx() }
     // 气泡粘连压扁的角，作为头像贴边时的内缩量
     val bubbleInsetPx = with(density) { BUBBLE_INNER_CORNER_DP.dp.toPx() }
+    // 头像底部与列表底边的安全间距，防止压到下方输入栏
+    val bottomGuardPx = with(density) { 4.dp.toPx() }
 
-    val placements by remember(items, listHeightPx, avatarSizePx, bubbleInsetPx) {
+    val placements by remember(items, listHeightPx, avatarSizePx, bubbleInsetPx, bottomGuardPx) {
         derivedStateOf {
             computeAvatarPlacements(
                 layoutInfo = listState.layoutInfo,
                 items = items,
                 listHeightPx = listHeightPx,
                 avatarSizePx = avatarSizePx,
-                bubbleInsetPx = bubbleInsetPx
+                bubbleInsetPx = bubbleInsetPx,
+                bottomGuardPx = bottomGuardPx
             )
         }
     }
@@ -437,7 +440,8 @@ private fun computeAvatarPlacements(
     items: List<ChatMessage>,
     listHeightPx: Int,
     avatarSizePx: Float,
-    bubbleInsetPx: Float
+    bubbleInsetPx: Float,
+    bottomGuardPx: Float
 ): List<AvatarPlacement> {
     val visible = layoutInfo.visibleItemsInfo
     if (visible.isEmpty() || listHeightPx <= 0) return emptyList()
@@ -500,19 +504,27 @@ private fun computeAvatarPlacements(
 
     val result = ArrayList<AvatarPlacement>(orderedGroups.size)
     var maxTopForNext = listHeightPx.toFloat()
+    // 头像底部与列表底边之间留一点安全间距，避免紧贴甚至越过下方的输入栏。
+    val bottomLimit = listHeightPx - avatarSizePx - bottomGuardPx
 
     for (group in orderedGroups) {
         val message = group.messages.first()
         var avatarTop = group.maxCellBottom - avatarSizePx
 
+        // 1) 不能高于本组顶部
         if (avatarTop < group.minCellTop) avatarTop = group.minCellTop
+        // 2) 不能盖住更靠上的下一组头像
         if (avatarTop + avatarSizePx > maxTopForNext) avatarTop = maxTopForNext - avatarSizePx
-        if (avatarTop < group.minCellTop) avatarTop = group.minCellTop
+        // 3) 硬边界：头像底部不得越过列表底边（否则会画到输入栏上）
+        if (avatarTop > bottomLimit) avatarTop = bottomLimit
+        // 4) 硬边界：头像顶部不得越过列表顶边
+        if (avatarTop < 0f) avatarTop = 0f
+        // 上面 3) 可能把头像推到组顶之上，这里再收一次，但绝不再突破底部硬边界
+        if (avatarTop < group.minCellTop) avatarTop = group.minCellTop.coerceAtMost(bottomLimit)
 
         maxTopForNext = avatarTop
 
         if (avatarTop + avatarSizePx <= 0f) continue
-        if (avatarTop >= listHeightPx) continue
 
         result.add(
             AvatarPlacement(
