@@ -29,7 +29,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -56,7 +59,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,7 +72,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -319,30 +327,46 @@ private fun MessageList(
 ) {
     // reverseLayout：index 0 贴在底部
     val ordered = remember(messages) { messages.asReversed() }
+    val listState = rememberLazyListState()
+    var listHeightPx by remember { mutableIntStateOf(0) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        reverseLayout = true,
-        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        itemsIndexed(
-            items = ordered,
-            key = { _, message -> message.msgId }
-        ) { index, message ->
-            val older = ordered.getOrNull(index + 1)   // 更早的一条
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { listHeightPx = it.height },
+            reverseLayout = true,
+            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            itemsIndexed(
+                items = ordered,
+                key = { _, message -> message.msgId }
+            ) { index, message ->
+                val older = ordered.getOrNull(index + 1)   // 更早的一条（视觉更上）
 
-            // 组内第一条（时间最早、视觉最上）：出头像与昵称
-            val isGroupTop = older == null || !sameGroup(older, message)
+                // 组内第一条（时间最早、视觉最上）：决定昵称与粘连圆角
+                val isGroupTop = older == null || !sameGroup(older, message)
 
-            MessageRow(
-                message = message,
-                isGroupTop = isGroupTop,
-                showSenderName = isGroup && !message.isOutgoing && isGroupTop,
-                onResend = { onResend(message) },
-                onImageClick = onImageClick
-            )
+                MessageRow(
+                    message = message,
+                    isGroupTop = isGroupTop,
+                    showSenderName = isGroup && !message.isOutgoing && isGroupTop,
+                    onResend = { onResend(message) },
+                    onImageClick = onImageClick
+                )
+            }
         }
+
+        // 悬浮头像：独立叠加层，按发送者分组浮在每组气泡底部，
+        // 滚动时跟随可见项移动并避让相邻组（移植自 Murexide）。
+        FloatingAvatarsLayer(
+            listState = listState,
+            items = ordered,
+            listHeightPx = listHeightPx,
+            modifier = Modifier.matchParentSize()
+        )
     }
 }
 
@@ -354,6 +378,153 @@ private fun sameGroup(a: ChatMessage, b: ChatMessage): Boolean =
             a.sender.id == b.sender.id &&
             a.sender.name == b.sender.name &&
             kotlin.math.abs(a.sendTimestampMs - b.sendTimestampMs) <= GROUP_WINDOW_MS
+
+// ------------------------------------------------------------
+// 悬浮头像层（移植自 Murexide）
+// 头像不放在消息行里，而是按「同一发送者的连续消息」分组，浮在每组气泡的
+// 底部。滚动时头像随可见项移动；当两组首尾相接时，靠 maxTopForNext 约束
+// 让上一组头像上移，避免与下一组头像重叠。
+// ------------------------------------------------------------
+
+private data class AvatarPlacement(
+    val msgId: String,
+    val avatarUrl: String,
+    val yPx: Float
+)
+
+@Composable
+private fun FloatingAvatarsLayer(
+    listState: LazyListState,
+    items: List<ChatMessage>,
+    listHeightPx: Int,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val avatarSizePx = with(density) { AvatarSize.toPx() }
+    // 气泡粘连压扁的角，作为头像贴边时的内缩量
+    val bubbleInsetPx = with(density) { BUBBLE_INNER_CORNER_DP.dp.toPx() }
+
+    val placements by remember(items, listHeightPx, avatarSizePx, bubbleInsetPx) {
+        derivedStateOf {
+            computeAvatarPlacements(
+                layoutInfo = listState.layoutInfo,
+                items = items,
+                listHeightPx = listHeightPx,
+                avatarSizePx = avatarSizePx,
+                bubbleInsetPx = bubbleInsetPx
+            )
+        }
+    }
+
+    Box(modifier = modifier) {
+        placements.forEach { placement ->
+            key(placement.msgId) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .graphicsLayer { translationY = placement.yPx }
+                        .padding(start = 8.dp)
+                ) {
+                    RemoteAvatar(url = placement.avatarUrl, size = AvatarSize)
+                }
+            }
+        }
+    }
+}
+
+private fun computeAvatarPlacements(
+    layoutInfo: LazyListLayoutInfo,
+    items: List<ChatMessage>,
+    listHeightPx: Int,
+    avatarSizePx: Float,
+    bubbleInsetPx: Float
+): List<AvatarPlacement> {
+    val visible = layoutInfo.visibleItemsInfo
+    if (visible.isEmpty() || listHeightPx <= 0) return emptyList()
+
+    // 一个「组」= 同一发送者（且同方向）在当前可见区里的连续消息。
+    // minCellTop / maxCellBottom 用可见区域内该组覆盖的纵向范围来定头像位置。
+    data class Group(
+        val senderId: String,
+        val messages: MutableList<ChatMessage> = mutableListOf(),
+        var minCellTop: Float = Float.MAX_VALUE,
+        var maxCellBottom: Float = Float.MIN_VALUE
+    )
+
+    val lastIndex = items.lastIndex
+    val groups = ArrayList<Group>()
+    var current: Group? = null
+
+    for (info in visible) {
+        val message = items.getOrNull(info.index) ?: continue
+        // 提示类消息打破分组
+        if (message.contentType == MessageType.TIP) {
+            current = null
+            continue
+        }
+
+        // 视觉最底那条（newer 不存在）吃底部内缩；视觉最顶那条吃顶部内缩。
+        val newer = items.getOrNull(info.index - 1)      // 更新的、视觉更下
+        val older = items.getOrNull(info.index + 1)      // 更早的、视觉更上
+        val isGroupBottom = newer == null || !sameGroup(newer, message)
+        val isGroupTop = older == null || !sameGroup(older, message)
+        val bottomInset = if (isGroupBottom) bubbleInsetPx else 0f
+        val topInset = if (isGroupTop) bubbleInsetPx else 0f
+
+        // reverseLayout：offset 是从列表底部往上累加的，转成从顶部算的 y。
+        val rawBottom = (listHeightPx - info.offset).toFloat()
+        val rawTop = rawBottom - info.size.toFloat()
+        val cellBottom = rawBottom - bottomInset
+        val cellTop = rawTop + topInset
+
+        // 只画对方（incoming）头像，自己的消息不画（Uno 无「显示自己头像」设置）
+        if (message.isOutgoing) {
+            current = null
+            continue
+        }
+
+        val sameSender = current != null && current.senderId == message.sender.id
+        if (!sameSender) {
+            current = Group(senderId = message.sender.id)
+            groups.add(current)
+        }
+        current.messages.add(message)
+        if (cellTop < current.minCellTop) current.minCellTop = cellTop
+        if (cellBottom > current.maxCellBottom) current.maxCellBottom = cellBottom
+    }
+
+    // 从最底部那组开始往上排，逐组约束头像不要盖住上一组。
+    val orderedGroups = groups
+        .filter { it.messages.isNotEmpty() }
+        .sortedByDescending { it.maxCellBottom }
+
+    val result = ArrayList<AvatarPlacement>(orderedGroups.size)
+    var maxTopForNext = listHeightPx.toFloat()
+
+    for (group in orderedGroups) {
+        val message = group.messages.first()
+        var avatarTop = group.maxCellBottom - avatarSizePx
+
+        if (avatarTop < group.minCellTop) avatarTop = group.minCellTop
+        if (avatarTop + avatarSizePx > maxTopForNext) avatarTop = maxTopForNext - avatarSizePx
+        if (avatarTop < group.minCellTop) avatarTop = group.minCellTop
+
+        maxTopForNext = avatarTop
+
+        if (avatarTop + avatarSizePx <= 0f) continue
+        if (avatarTop >= listHeightPx) continue
+
+        result.add(
+            AvatarPlacement(
+                msgId = message.msgId,
+                avatarUrl = message.sender.avatarUrl,
+                yPx = avatarTop
+            )
+        )
+    }
+
+    return result
+}
 
 @Composable
 private fun MessageRow(
@@ -374,12 +545,9 @@ private fun MessageRow(
         verticalAlignment = Alignment.Bottom
     ) {
         if (!outgoing) {
-            if (isGroupTop) {
-                RemoteAvatar(url = message.sender.avatarUrl, size = AvatarSize)
-            } else {
-                Spacer(Modifier.width(AvatarSize))
-            }
-            Spacer(Modifier.width(4.dp))
+            // 头像交给 FloatingAvatarsLayer 统一悬浮绘制，这里只保留等宽占位，
+            // 保证气泡左边缘与悬浮头像之间留出一列空隙。
+            Spacer(Modifier.width(AvatarSize + 4.dp))
         }
 
         // 自己消息的处理中 / 失败标记，贴在气泡左侧
