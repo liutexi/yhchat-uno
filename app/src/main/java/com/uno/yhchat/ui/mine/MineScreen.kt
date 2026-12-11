@@ -1,11 +1,14 @@
 // ============================================================
 // Uno — MineScreen.kt
-// 「我的」页：M3E 版式——大标题 + 实心资料卡 + 彩色统计块 + 分组信息卡。
+// 「我的」页：原创「身份名片」版式 —— 紫色封面 + 悬浮头像
+// + 账户数据条 + 图标信息列表。不参考第三方项目。
 // 数据来源：GET /v1/user/info（Protobuf）
 // ============================================================
 package com.uno.yhchat.ui.mine
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -28,15 +32,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,32 +127,12 @@ fun MineScreen(
             )
             .verticalScroll(rememberScrollState())
     ) {
-        // ---------- 大标题 + 圆形图标按钮 ----------
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "我的",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onBackground
-            )
-            Spacer(Modifier.weight(1f))
-            RoundIconButton(
-                icon = Icons.Default.Settings,
-                contentDescription = "设置",
-                onClick = onOpenSettings
-            )
-            Spacer(Modifier.width(4.dp))
-            RoundIconButton(
-                icon = Icons.Default.Refresh,
-                contentDescription = "刷新",
-                onClick = viewModel::load
-            )
-        }
+        // 封面 + 悬浮身份区（任何状态都在，加载时显示占位）
+        ProfileHero(
+            profile = state.profile,
+            onOpenSettings = onOpenSettings,
+            onRefresh = viewModel::load
+        )
 
         when {
             state.profile != null -> ProfileBody(
@@ -155,7 +143,7 @@ fun MineScreen(
             state.isLoading -> Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(220.dp),
+                    .height(180.dp),
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(
@@ -168,7 +156,7 @@ fun MineScreen(
             else -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 32.dp, vertical = 60.dp),
+                    .padding(horizontal = 32.dp, vertical = 44.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -185,61 +173,119 @@ fun MineScreen(
     }
 }
 
-/** 圆形 tonal 图标按钮：M3E 里最常见的次级操作样式 */
+// ------------------------------------------------------------
+// 封面 + 悬浮身份区：紫色实心底 + 克制同心圆装饰，头像骑在封面下沿。
+// ------------------------------------------------------------
 @Composable
-private fun RoundIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit
+private fun ProfileHero(
+    profile: UserInfo?,
+    onOpenSettings: () -> Unit,
+    onRefresh: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val coverColor = colors.primaryContainer
+    val onCover = colors.onPrimaryContainer
+
     Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(colors.surfaceContainerHigh)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = colors.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
-    }
-}
-
-/** 有数据时的主体：资料卡 + 统计块 + 信息卡 + 退出按钮 */
-@Composable
-private fun ProfileBody(profile: UserInfo, onLogout: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val cardShape = RoundedCornerShape(24.dp)
-
-    // ---------- 资料卡 ----------
-    Surface(
-        color = colors.surfaceContainerLow,
-        shape = cardShape,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // ---------- 封面 ----------
+        Surface(
+            color = coverColor,
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp)
         ) {
-            RemoteAvatar(
-                url = profile.avatarUrl,
-                size = 64.dp,
-                contentDescription = profile.name.takeIf { it.isNotBlank() }
-            )
+            Box {
+                // 同心圆装饰（描边圆，不用渐变/发光）
+                Box(
+                    modifier = Modifier
+                        .size(190.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, onCover.copy(alpha = 0.20f), CircleShape)
+                        .align(Alignment.TopEnd)
+                        .offset(x = 42.dp, y = -62.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(132.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, onCover.copy(alpha = 0.16f), CircleShape)
+                        .align(Alignment.TopEnd)
+                        .offset(x = 14.dp, y = -26.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(78.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, onCover.copy(alpha = 0.12f), CircleShape)
+                        .align(Alignment.TopEnd)
+                        .offset(x = -8.dp, y = 6.dp)
+                )
 
-            Spacer(Modifier.width(16.dp))
+                // 封面顶栏：标题 + 圆形图标按钮
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "我的",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = onCover
+                    )
+                    Spacer(Modifier.weight(1f))
+                    CoverIconButton(
+                        icon = Icons.Default.Settings,
+                        contentDescription = "设置",
+                        tint = onCover,
+                        onClick = onOpenSettings
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    CoverIconButton(
+                        icon = Icons.Default.Refresh,
+                        contentDescription = "刷新",
+                        tint = onCover,
+                        onClick = onRefresh
+                    )
+                }
+            }
+        }
 
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        // ---------- 悬浮身份区 ----------
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp)
+                .offset(y = 34.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            // 头像 + 背景色描边环
+            Box(
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(CircleShape)
+                    .background(colors.background),
+                contentAlignment = Alignment.Center
+            ) {
+                RemoteAvatar(
+                    url = profile?.avatarUrl.orEmpty(),
+                    size = 72.dp,
+                    contentDescription = profile?.name?.takeIf { it.isNotBlank() } ?: "头像"
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.padding(bottom = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = profile.name.ifBlank { "云湖用户" },
+                        text = profile?.name?.takeIf { it.isNotBlank() } ?: "云湖用户",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface,
@@ -247,91 +293,149 @@ private fun ProfileBody(profile: UserInfo, onLogout: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (profile.isVip) {
+                    if (profile?.isVip == true) {
                         Spacer(Modifier.width(8.dp))
                         Surface(
-                            color = colors.primaryContainer,
-                            contentColor = colors.onPrimaryContainer,
-                            shape = CircleShape
+                            color = colors.primary,
+                            contentColor = colors.onPrimary,
+                            shape = RoundedCornerShape(4.dp)
                         ) {
                             Text(
                                 text = if (profile.vipStatus == 2) "VIP 已过期" else "VIP",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.4.sp,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
                     }
                 }
-
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "ID ${profile.id}",
+                    text = profile?.id?.let { "ID $it" } ?: "正在加载资料…",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 
-    Spacer(Modifier.height(10.dp))
+    // 给悬浮出封面的头像留出空间
+    Spacer(Modifier.height(46.dp))
+}
 
-    // ---------- 统计块：金币 / 邀请码 ----------
-    Row(
+/** 封面上的半透明圆形图标按钮 */
+@Composable
+private fun CoverIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.16f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
+// ------------------------------------------------------------
+// 数据区：账户数据条 + 图标信息列表 + 弱化退出按钮。
+// ------------------------------------------------------------
+@Composable
+private fun ProfileBody(profile: UserInfo, onLogout: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+
+    // ---------- 账户数据条 ----------
+    Surface(
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(4.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 16.dp)
     ) {
-        StatCard(
-            label = "金币",
-            value = formatCoin(profile.coin),
-            container = colors.primaryContainer,
-            onContainer = colors.onPrimaryContainer,
-            modifier = Modifier.weight(1f)
-        )
-        StatCard(
-            label = "邀请码",
-            value = profile.invitationCode.ifBlank { "—" },
-            container = colors.secondaryContainer,
-            onContainer = colors.onSecondaryContainer,
-            modifier = Modifier.weight(1f)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StatCell(
+                label = "金币",
+                value = formatCoin(profile.coin),
+                valueColor = colors.primary,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(34.dp)
+                    .background(colors.outlineVariant.copy(alpha = 0.6f))
+            )
+            StatCell(
+                label = "邀请码",
+                value = profile.invitationCode.ifBlank { "—" },
+                valueColor = colors.tertiary,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 
     Spacer(Modifier.height(10.dp))
 
-    // ---------- 信息卡 ----------
+    // ---------- 图标信息列表 ----------
     Surface(
         color = colors.surfaceContainerLow,
-        shape = cardShape,
+        shape = RoundedCornerShape(4.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
     ) {
         Column {
-            InfoRow(title = "邮箱", value = profile.email.ifBlank { "未绑定" })
-            RowDivider()
-            InfoRow(title = "手机号", value = maskPhone(profile.phone).ifBlank { "未绑定" })
-            RowDivider()
-            InfoRow(title = "版本", value = BuildConfig.VERSION_NAME)
+            InfoRow(
+                icon = Icons.Default.Email,
+                title = "邮箱",
+                value = profile.email.ifBlank { "未绑定" }
+            )
+            InfoDivider()
+            InfoRow(
+                icon = Icons.Default.Lock,
+                title = "手机号",
+                value = maskPhone(profile.phone).ifBlank { "未绑定" }
+            )
+            InfoDivider()
+            InfoRow(
+                icon = Icons.Default.Info,
+                title = "版本",
+                value = BuildConfig.VERSION_NAME
+            )
         }
     }
 
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(18.dp))
 
-    // ---------- 退出登录 ----------
-    Button(
+    // ---------- 退出登录（描边弱化）----------
+    OutlinedButton(
         onClick = onLogout,
-        shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = colors.errorContainer,
-            contentColor = colors.onErrorContainer
-        ),
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.65f)),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
         modifier = Modifier
             .fillMaxWidth()
+            .height(46.dp)
             .padding(horizontal = 16.dp)
-            .height(48.dp)
     ) {
         Text(
             text = "退出登录",
@@ -342,55 +446,59 @@ private fun ProfileBody(profile: UserInfo, onLogout: () -> Unit) {
 }
 
 @Composable
-private fun StatCard(
+private fun StatCell(
     label: String,
     value: String,
-    container: androidx.compose.ui.graphics.Color,
-    onContainer: androidx.compose.ui.graphics.Color,
+    valueColor: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = container,
-        contentColor = onContainer,
-        shape = RoundedCornerShape(20.dp),
-        modifier = modifier
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = onContainer.copy(alpha = 0.75f)
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
 @Composable
-private fun InfoRow(title: String, value: String) {
+private fun InfoRow(icon: ImageVector, title: String, value: String) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(14.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurface
         )
         Spacer(Modifier.weight(1f))
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -399,10 +507,10 @@ private fun InfoRow(title: String, value: String) {
 }
 
 @Composable
-private fun RowDivider() {
+private fun InfoDivider() {
     HorizontalDivider(
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-        modifier = Modifier.padding(start = 18.dp)
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        modifier = Modifier.padding(start = 50.dp)
     )
 }
 
