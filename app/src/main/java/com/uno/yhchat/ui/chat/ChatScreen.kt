@@ -842,7 +842,7 @@ private fun MessageBubble(
                     QuoteCard(
                         quoteText = message.quoteMsgText,
                         quoteImageUrl = message.quoteImageUrl,
-                        isOutgoing = outgoing
+                        contentColor = textColor
                     )
                 }
 
@@ -851,10 +851,11 @@ private fun MessageBubble(
                         message = message,
                         shape = bubbleShape,
                         bubbleColor = bubbleColor,
+                        contentColor = textColor,
                         onImageClick = onImageClick
                     )
                 } else if (!MessageType.isTextual(message.contentType)) {
-                    UnsupportedBubble()
+                    UnsupportedBubble(contentColor = textColor)
                 } else {
                     TextBubble(
                         message = message,
@@ -863,6 +864,7 @@ private fun MessageBubble(
                             lineHeight = 20.sp
                         ),
                         textColor = textColor,
+                        linkColor = if (outgoing) textColor else colors.primary,
                         timeColor = when {
                             outgoing && isUno -> colors.onPrimary.copy(alpha = 0.7f)
                             outgoing -> colors.onPrimaryContainer.copy(alpha = 0.6f)
@@ -952,16 +954,12 @@ private fun BubbleTail(
 private fun QuoteCard(
     quoteText: String,
     quoteImageUrl: String,
-    isOutgoing: Boolean
+    contentColor: Color
 ) {
-    val colors = MaterialTheme.colorScheme
-    val cardColor = if (isOutgoing) {
-        colors.onPrimaryContainer.copy(alpha = 0.10f)
-    } else {
-        colors.primary.copy(alpha = 0.07f)
-    }
-    val barColor = if (isOutgoing) colors.onPrimaryContainer else colors.primary
-    val contentColor = if (isOutgoing) colors.onPrimaryContainer else colors.onSurface
+    // 卡片底/竖条/文字统一由气泡正文色派生，深浅色、两种气泡风格都能自适应，
+    // 避免 outgoing 实心紫气泡上出现浅字浅底的对比度问题。
+    val cardColor = contentColor.copy(alpha = 0.10f)
+    val barColor = contentColor
     val thumb = remember(quoteImageUrl) {
         quoteImageUrl.takeIf { it.isNotBlank() }?.let { avatarImageUrl(it, sizePx = 120) }
     }
@@ -1043,6 +1041,7 @@ private fun TextBubble(
     message: ChatMessage,
     textStyle: TextStyle,
     textColor: Color,
+    linkColor: Color,
     timeColor: Color,
     showSenderName: Boolean
 ) {
@@ -1058,7 +1057,6 @@ private fun TextBubble(
     val reserveSp = with(density) { reserveWidth.toSp().value }
     val reserveId = "bubble_time_reserve"
 
-    val linkColor = MaterialTheme.colorScheme.primary
     val annotated = remember(message.content.text, linkColor) {
         buildAnnotatedString {
             appendWithLinks(message.content.text, linkColor)
@@ -1131,6 +1129,7 @@ private fun ImageBubble(
     message: ChatMessage,
     shape: RoundedCornerShape,
     bubbleColor: Color,
+    contentColor: Color,
     onImageClick: (String) -> Unit
 ) {
     val raw = message.content.imageUrl
@@ -1151,7 +1150,7 @@ private fun ImageBubble(
             Text(
                 text = timeText,
                 style = TextStyle(fontSize = 10.sp, lineHeight = 16.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = contentColor.copy(alpha = 0.7f),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(4.dp)
@@ -1163,7 +1162,7 @@ private fun ImageBubble(
         Text(
             text = "[图片]",
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = contentColor,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
         )
     }
@@ -1171,8 +1170,7 @@ private fun ImageBubble(
 
 /** 暂不支持的消息：文件、HTML、视频、语音、表单等 */
 @Composable
-private fun UnsupportedBubble() {
-    val colors = MaterialTheme.colorScheme
+private fun UnsupportedBubble(contentColor: Color) {
     Row(
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1180,14 +1178,14 @@ private fun UnsupportedBubble() {
         Icon(
             imageVector = Icons.Default.Info,
             contentDescription = null,
-            tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
+            tint = contentColor.copy(alpha = 0.7f),
             modifier = Modifier.size(15.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = "抱歉，暂不支持渲染此消息",
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-            color = colors.onSurfaceVariant
+            color = contentColor
         )
     }
 }
