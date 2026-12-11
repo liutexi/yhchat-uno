@@ -88,6 +88,8 @@ data class MessageContent(
 /** 聊天消息：对应 ListMsgResponse.MsgData，供消息列表渲染 */
 data class ChatMessage(
     val msgId: String = "",
+    /** 所属会话 ID（WebSocket 推送按会话过滤用） */
+    val chatId: String = "",
     val sender: Sender = Sender(),
     val direction: String = "left",     // "left" 接收 / "right" 发送
     val contentType: Int = 1,           // ContentType 枚举值，1=文本

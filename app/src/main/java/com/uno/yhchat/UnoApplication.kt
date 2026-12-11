@@ -13,6 +13,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.uno.yhchat.data.local.SettingsDataStore
 import com.uno.yhchat.data.local.TokenDataStore
+import com.uno.yhchat.data.network.RealtimeController
 import okhttp3.OkHttpClient
 
 class UnoApplication : Application(), ImageLoaderFactory {
@@ -23,9 +24,15 @@ class UnoApplication : Application(), ImageLoaderFactory {
     // 外观等偏好（主题模式），与登录凭证分开存
     val settingsDataStore: SettingsDataStore by lazy { SettingsDataStore(this) }
 
+    // 实时消息：跟随进程常驻，设置里的开关直接控制它的连接
+    private val realtimeController: RealtimeController by lazy {
+        RealtimeController(tokenDataStore, settingsDataStore)
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
+        realtimeController.start()
     }
 
     /**

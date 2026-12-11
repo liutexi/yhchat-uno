@@ -1,6 +1,6 @@
 // ============================================================
 // Uno — SettingsDataStore.kt
-// 轻量偏好：目前只存主题模式（dark / light / system）。
+// 轻量偏好：主题模式（dark / light / system）、WebSocket 实时消息开关。
 // 与 auth 分开一个文件，退出登录清凭证时不会连带把外观设置清掉。
 // ============================================================
 package com.uno.yhchat.data.local
@@ -8,6 +8,7 @@ package com.uno.yhchat.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -21,6 +22,7 @@ class SettingsDataStore(private val context: Context) {
 
     companion object {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_WS_ENABLED = booleanPreferencesKey("ws_enabled")
     }
 
     /** 主题模式流；没设置过时默认深色（Uno 原本就是深色优先） */
@@ -30,5 +32,14 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setThemeMode(mode: String) {
         context.settingsStore.edit { it[KEY_THEME_MODE] = mode }
+    }
+
+    /** 实时消息开关；默认开启——Uno 的主要用途就是收消息 */
+    val wsEnabledFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_WS_ENABLED] ?: true
+    }
+
+    suspend fun setWsEnabled(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_WS_ENABLED] = enabled }
     }
 }

@@ -36,6 +36,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import coil.imageLoader
 import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.UnoApplication
+import com.uno.yhchat.data.network.WebSocketManager
 import com.uno.yhchat.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
@@ -72,6 +75,9 @@ fun SettingsScreen(
     val imageLoader = remember { context.imageLoader }
     val settings = remember { UnoApplication.instance.settingsDataStore }
     val themeMode by settings.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
+    val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
+    // 连接状态直接读单例的 StateFlow，开关一改这里立刻能看到「正在连接 / 已连接」
+    val wsState by WebSocketManager.getInstance().state.collectAsState()
     var showThemeDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -121,6 +127,18 @@ fun SettingsScreen(
                 )
                 RowSeparator()
                 SettingRow(title = "字体大小", value = "跟随系统")
+            }
+
+            SectionLabel("消息")
+            GroupCard {
+                SwitchRow(
+                    title = "实时消息",
+                    description = wsStatusText(wsEnabled, wsState),
+                    checked = wsEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch { settings.setWsEnabled(enabled) }
+                    }
+                )
             }
 
             SectionLabel("存储")
@@ -222,6 +240,62 @@ private fun themeModeLabel(mode: String): String = when (mode) {
     ThemeMode.LIGHT -> "浅色"
     ThemeMode.SYSTEM -> "跟随系统"
     else -> "深色"
+}
+
+/** 开关下面那行小字：把连接状态说清楚，不做「假开关」 */
+private fun wsStatusText(enabled: Boolean, state: WebSocketManager.WsState): String = when {
+    !enabled -> "已关闭，只在下拉刷新时更新"
+    state is WebSocketManager.WsState.Connected -> "已连接，新消息会自动推送"
+    state is WebSocketManager.WsState.Connecting -> "正在连接…"
+    state is WebSocketManager.WsState.Failed -> "未连接（${state.reason}）"
+    else -> "未连接"
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.onBackground
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.size(12.dp))
+        Switch(
+            checked = checked,
+            // 点击整行已经处理，Switch 只做视觉，避免一次点击触发两次
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onPrimary,
+                checkedTrackColor = colors.primary,
+                uncheckedThumbColor = colors.outline,
+                uncheckedTrackColor = colors.surfaceContainerHighest,
+                uncheckedBorderColor = colors.outlineVariant
+            )
+        )
+    }
 }
 
 @Composable

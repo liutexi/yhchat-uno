@@ -2,6 +2,7 @@
 // Uno — ChatViewModel.kt
 // 单会话消息：拉取历史（POST /v1/msg/list-message-by-seq）+ 发送（POST /v1/msg/send-message）
 // 都是 Protobuf 二进制。发送用乐观更新：先本地插入"发送中"，回执后补 msgSeq。
+// 实时：订阅 WebSocketManager 的推送，按 chatId 过滤后合并进当前会话。
 // ============================================================
 package com.uno.yhchat.ui.chat
 
@@ -14,6 +15,7 @@ import com.uno.yhchat.data.model.Sender
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.SessionExpiredException
+import com.uno.yhchat.data.network.WebSocketManager
 import com.uno.yhchat.proto.Content
 import com.uno.yhchat.proto.ListMsgBySeqRequest
 import com.uno.yhchat.proto.MsgSendRequest
@@ -44,6 +46,84 @@ class ChatViewModel(
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    init {
+        observeRealtime()
+    }
+
+    // ------------------------------------------------------------
+    // 实时推送
+    // ------------------------------------------------------------
+
+    private fun observeRealtime() {
+        viewModelScope.launch {
+            WebSocketManager.getInstance().events.collect { event ->
+                when (event) {
+                    is WebSocketManager.WsEvent.NewMessage ->
+                        if (event.message.chatId == chatId) upsert(event.message)
+
+                    is WebSocketManager.WsEvent.MessageEdited ->
+                        if (event.message.chatId == chatId) upsert(event.message)
+
+                    is WebSocketManager.WsEvent.StreamContent ->
+                        if (event.chatId == chatId) appendStream(event.msgId, event.content)
+
+                    is WebSocketManager.WsEvent.MessageRecalled ->
+                        if (event.chatId == chatId) markRecalled(event.msgId)
+
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    /** 新消息 / 编辑：同 msgId 覆盖（自己发出的消息会带回服务端 seq），否则追加 */
+    private fun upsert(message: ChatMessage) {
+        _uiState.update { state ->
+            val list = state.messages.toMutableList()
+            val index = list.indexOfFirst { it.msgId == message.msgId }
+            if (index >= 0) {
+                val old = list[index]
+                list[index] = message.copy(
+                    msgSeq = message.msgSeq.takeIf { it > 0 } ?: old.msgSeq,
+                    isSending = false,
+                    isFailed = false
+                )
+            } else {
+                list.add(message)
+            }
+            state.copy(messages = list.sortedBy { it.msgSeq })
+        }
+    }
+
+    private fun appendStream(msgId: String, content: String) {
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages.map {
+                    if (it.msgId == msgId) it.copy(content = it.content.copy(text = content)) else it
+                }
+            )
+        }
+    }
+
+    private fun markRecalled(msgId: String) {
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages.map {
+                    if (it.msgId == msgId) {
+                        it.copy(
+                            contentType = CONTENT_TYPE_TIP,
+                            content = it.content.copy(text = "该消息已被撤回", buttons = ""),
+                            isSending = false,
+                            isFailed = false
+                        )
+                    } else {
+                        it
+                    }
+                }
+            )
+        }
+    }
+
     /** 拉最近一页消息（msg_start = 0，服务端返回最新的一批） */
     fun loadMessages() {
         viewModelScope.launch {
@@ -73,8 +153,20 @@ class ChatViewModel(
                     // 服务端顺序不保证，按 seq 升序重排（老 → 新）
                     .sortedBy { it.msgSeq }
 
-                _uiState.update {
-                    it.copy(isLoading = false, messages = messages, error = null)
+                _uiState.update { state ->
+                    // 拉取期间 WS 可能已经推来更新的消息，别被这次快照冲掉
+                    val loadedIds = messages.mapTo(HashSet()) { it.msgId }
+                    val maxSeq = messages.maxOfOrNull { it.msgSeq } ?: 0L
+                    val extra = state.messages.filter {
+                        it.msgId !in loadedIds &&
+                                (it.isSending || it.isFailed || it.msgSeq > maxSeq)
+                    }
+                    it.copy(
+                        isLoading = false,
+                        messages = (messages + extra).distinctBy { m -> m.msgId }
+                            .sortedBy { m -> m.msgSeq },
+                        error = null
+                    )
                 }
             } catch (e: SessionExpiredException) {
                 handleSessionExpired()
@@ -98,6 +190,7 @@ class ChatViewModel(
         val msgId = UUID.randomUUID().toString().replace("-", "")
         val pending = ChatMessage(
             msgId = msgId,
+            chatId = chatId,
             sender = Sender(type = 1),
             direction = "right",
             contentType = CONTENT_TYPE_TEXT,
@@ -176,6 +269,9 @@ class ChatViewModel(
     companion object {
         /** ContentType.CONTENT_TYPE_TEXT */
         const val CONTENT_TYPE_TEXT = 1
+
+        /** ContentType.CONTENT_TYPE_TIP —— 撤回后原地变成一条提示 */
+        const val CONTENT_TYPE_TIP = 9
 
         val PROTO_MEDIA_TYPE = "application/x-protobuf".toMediaType()
     }

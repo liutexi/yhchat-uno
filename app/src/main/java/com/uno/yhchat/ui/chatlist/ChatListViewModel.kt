@@ -2,6 +2,7 @@
 // Uno — ChatListViewModel.kt
 // 会话列表：POST /v1/conversation/list（Protobuf）
 // 只做「拉一次、展示、下拉重试」，不做分页与增量 md5。
+// 实时：收到 WebSocket 新消息 / 撤回后，合并 300ms 内的多次推送再刷新。
 // ============================================================
 package com.uno.yhchat.ui.chatlist
 
@@ -12,7 +13,10 @@ import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.SessionExpiredException
+import com.uno.yhchat.data.network.WebSocketManager
 import com.uno.yhchat.proto.ConversationListRequest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,8 +40,34 @@ class ChatListViewModel(
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    private var refreshJob: Job? = null
+    private var refreshPending = false
+
     init {
         refresh()
+        observeRealtime()
+    }
+
+    /** 推送只用来触发刷新，列表内容仍以服务端为准（未读数、预览文案都在服务端算） */
+    private fun observeRealtime() {
+        viewModelScope.launch {
+            WebSocketManager.getInstance().events.collect { event ->
+                when (event) {
+                    is WebSocketManager.WsEvent.NewMessage,
+                    is WebSocketManager.WsEvent.MessageRecalled -> scheduleRefresh()
+
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun scheduleRefresh() {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            delay(300)
+            refresh()
+        }
     }
 
     /** 退出登录：清掉本地凭证，UI 收到 sessionExpired 后回登录页 */
@@ -50,7 +80,11 @@ class ChatListViewModel(
 
     /** 拉取会话列表（首次进入、下拉刷新、失败重试都走这里） */
     fun refresh() {
-        if (_uiState.value.isLoading) return
+        if (_uiState.value.isLoading) {
+            // 正在拉取时又来推送：记一笔，等这次结束再补一次，避免推送被吞
+            refreshPending = true
+            return
+        }
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             try {
@@ -97,6 +131,12 @@ class ChatListViewModel(
                     isLoading = false,
                     error = e.message ?: "获取会话列表失败"
                 )
+            } finally {
+                if (refreshPending) {
+                    refreshPending = false
+                    delay(200)
+                    refresh()
+                }
             }
         }
     }

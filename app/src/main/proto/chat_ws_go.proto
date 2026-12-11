@@ -1,0 +1,133 @@
+// ============================================================
+// Uno — chat_ws_go.proto
+// 云湖 WebSocket 网关（wss://chat-ws-go.jwzhd.com/ws）的帧定义。
+// 字段名与编号对齐官方协议，保证线上推送可直接解码：
+//   · 文本帧：登录 / 心跳的 JSON 控制帧
+//   · 二进制帧：统一以 INFO.cmd 区分 heartbeat_ack / push_message / edit_message / stream_message
+// ============================================================
+syntax = "proto3";
+
+package ws;
+
+option java_package = "com.uno.yhchat.proto.ws";
+option java_multiple_files = true;
+option java_outer_classname = "ChatWsProto";
+
+// 帧头：cmd 决定二进制帧的具体类型
+message Info {
+  string seq = 1;   // 请求标识（回执时原样带回）
+  string cmd = 2;   // 帧类型
+}
+
+message WsTag {
+  int64 id = 1;
+  string text = 3;
+  string color = 4;
+}
+
+message WsMsg {
+  string msg_id = 1;
+  WsSender sender = 2;
+  string recv_id = 3;               // 接收者 ID
+  string chat_id = 4;               // 会话 ID
+  int32 chat_type = 5;              // 1=私聊 2=群聊 3=机器人
+  WsContent content = 6;
+  int32 content_type = 7;
+  int64 timestamp = 8;              // 毫秒
+  WsCmd cmd = 9;
+  int64 delete_time = 10;           // >0 表示撤回
+  string quote_msg_id = 11;
+  int64 msg_seq = 12;
+  int64 edit_time = 14;             // >0 表示被编辑
+
+  message WsCmd {
+    int64 id = 1;
+    string name = 2;
+  }
+
+  message WsSender {
+    string chat_id = 1;             // 发送者 ID
+    int32 chat_type = 2;            // 发送者类型：1=用户 3=机器人
+    string name = 3;
+    string avatar_url = 4;
+    repeated string tag_old = 6;
+    repeated WsTag tag = 7;
+  }
+
+  message WsContent {
+    string text = 1;
+    string buttons = 2;
+    string image_url = 3;
+    string file_name = 4;
+    string file_url = 5;
+    string form = 7;
+    string quote_msg_text = 8;
+    string sticker_url = 9;
+    string post_id = 10;
+    string post_title = 11;
+    string post_content = 12;
+    string post_content_type = 13;
+    string expression_id = 15;
+    string quote_image_url = 16;
+    string quote_image_name = 17;
+    int64 file_size = 18;
+    string video_url = 19;
+    int64 video_time = 20;
+    string audio_url = 21;
+    int64 audio_time = 22;
+    string quote_video_url = 23;
+    int64 quote_video_time = 24;
+    int64 sticker_item_id = 25;
+    int64 sticker_pack_id = 26;
+    string call_text = 29;
+    string call_status_text = 32;
+    int64 width = 33;
+    int64 height = 34;
+    string tip = 37;
+  }
+}
+
+// 心跳回执
+message HeartbeatAck {
+  Info info = 1;
+}
+
+// 新消息推送
+message PushMessage {
+  Info info = 1;
+  PushData data = 2;
+
+  message PushData {
+    string any = 1;
+    WsMsg msg = 2;
+  }
+}
+
+// 编辑消息推送
+message EditMessage {
+  Info info = 1;
+  EditData data = 2;
+
+  message EditData {
+    string any = 1;
+    WsMsg msg = 2;
+  }
+}
+
+// 流式消息（机器人边生成边推）
+message StreamMessage {
+  Info info = 1;
+  StreamData data = 2;
+
+  message StreamData {
+    string any = 1;
+    StreamMsg msg = 2;
+
+    message StreamMsg {
+      string msg_id = 1;
+      string recv_id = 2;
+      string chat_id = 3;
+      string content = 4;
+    }
+  }
+}
