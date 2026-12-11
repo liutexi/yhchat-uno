@@ -116,8 +116,11 @@ private object MessageType {
     const val EXPRESSION = 7
     const val TIP = 9
 
-    /** 能按纯文本渲染的类型；其余走「暂不支持」气泡 */
-    fun isTextual(type: Int): Boolean = type == TEXT || type == MARKDOWN || type == TIP
+    /**
+     * 能按纯文本渲染的类型。
+     * Markdown(3) 需要富文本渲染，本客户端不做半成品解析，统一交给「暂不支持」气泡。
+     */
+    fun isTextual(type: Int): Boolean = type == TEXT || type == TIP
 }
 
 @Composable
