@@ -60,8 +60,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -110,6 +112,7 @@ import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.avatarImageUrl
+import com.uno.yhchat.ui.theme.BubbleStyle
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -123,6 +126,9 @@ private const val BUBBLE_INNER_CORNER_DP = 4.5f
 
 private val AvatarSize = 36.dp
 private val BubbleMaxWidth = 272.dp
+
+/** 当前气泡风格，由设置页驱动；默认 Uno 原创，与 DataStore 默认值一致 */
+private val LocalBubbleStyle = compositionLocalOf { BubbleStyle.UNO }
 
 /** 匹配 http/https 与 www. 开头的网址（照抄 Murexide） */
 private val URL_PATTERN = Regex(
@@ -177,6 +183,8 @@ fun ChatScreen(
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
     val isGroup = conversation.chatType == 2
+    val bubbleStyle by UnoApplication.instance.settingsDataStore.bubbleStyleFlow
+        .collectAsState(initial = BubbleStyle.UNO)
 
     var input by rememberSaveable { mutableStateOf("") }
     // 点开的图片地址（null = 没在看图）
@@ -190,6 +198,7 @@ fun ChatScreen(
         if (state.sessionExpired) onSessionExpired()
     }
 
+    CompositionLocalProvider(LocalBubbleStyle provides bubbleStyle) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -254,6 +263,7 @@ fun ChatScreen(
                 viewModel.sendText(text)
             }
         )
+    }
     }
 
     // 全屏看图：放在 Column 之外，铺满整个窗口
@@ -700,23 +710,29 @@ private fun MessageBubble(
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
-    val bubbleColor = if (outgoing) {
-        colors.primaryContainer
-    } else {
-        colors.surfaceContainerHigh
+    // 两种风格的核心差异：经典用淡紫容器色，Uno 原创用实心主色气泡
+    val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
+    val bubbleColor = when {
+        outgoing && isUno -> colors.primary
+        outgoing -> colors.primaryContainer
+        else -> colors.surfaceContainerHigh
     }
-    val textColor = if (outgoing) colors.onPrimaryContainer else colors.onSurface
+    val textColor = when {
+        outgoing && isUno -> colors.onPrimary
+        outgoing -> colors.onPrimaryContainer
+        else -> colors.onSurface
+    }
 
     // 表情（7）也带图，按图片渲染；图片和表情都能点开看大图
     val isImage = message.contentType == MessageType.IMAGE ||
             (message.contentType == MessageType.EXPRESSION &&
                     message.content.imageUrl.isNotBlank())
 
-    // Murexide 的粘连规则：组底那条消息在靠头像一侧收成直角(0dp)，由小尾巴填补；
-    // 图片消息(hideCard)组底仍用完整圆角、不画尾巴。
-    val full = BUBBLE_CORNER_DP.dp
-    val inner = BUBBLE_INNER_CORNER_DP.dp
-    val hasTail = isGroupBottom && !isImage
+    // 经典（Murexide）：18dp 大圆角 + 组内粘连 + 组底收直角画尾巴。
+    // Uno 原创：全局统一的 4dp 小圆角，每条消息独立、无粘连、无尾巴——延续 App 的 M3E 语言。
+    val full = if (isUno) 4.dp else BUBBLE_CORNER_DP.dp
+    val inner = if (isUno) 4.dp else BUBBLE_INNER_CORNER_DP.dp
+    val hasTail = !isUno && isGroupBottom && !isImage
     val bubbleShape = RoundedCornerShape(
         topStart = if (outgoing) full else if (isGroupTop) full else inner,
         topEnd = if (!outgoing) full else if (isGroupTop) full else inner,
@@ -763,10 +779,10 @@ private fun MessageBubble(
                             lineHeight = 20.sp
                         ),
                         textColor = textColor,
-                        timeColor = if (outgoing) {
-                            colors.onPrimaryContainer.copy(alpha = 0.6f)
-                        } else {
-                            colors.onSurfaceVariant.copy(alpha = 0.7f)
+                        timeColor = when {
+                            outgoing && isUno -> colors.onPrimary.copy(alpha = 0.7f)
+                            outgoing -> colors.onPrimaryContainer.copy(alpha = 0.6f)
+                            else -> colors.onSurfaceVariant.copy(alpha = 0.7f)
                         },
                         showSenderName = showSenderName
                     )

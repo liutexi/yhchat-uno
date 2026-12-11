@@ -155,3 +155,11 @@ object ThemeMode {
     const val LIGHT = "light"
     const val DARK = "dark"
 }
+
+/** 聊天气泡风格取值，设置页与聊天页共用 */
+object BubbleStyle {
+    /** 经典：照抄 Murexide 的 18dp 大圆角 + 粘连角 + 小尾巴 + 悬浮头像 */
+    const val CLASSIC = "classic"
+    /** Uno 原创：4dp 小圆角 + 实心主色气泡 + 无尾巴无粘连，延续全局 M3E 语言 */
+    const val UNO = "uno"
+}

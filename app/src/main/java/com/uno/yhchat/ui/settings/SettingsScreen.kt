@@ -60,6 +60,7 @@ import coil.imageLoader
 import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.network.WebSocketManager
+import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
@@ -78,10 +79,12 @@ fun SettingsScreen(
     val themeMode by settings.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
     val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
+    val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
     // 连接状态直接读单例的 StateFlow，开关一改这里立刻能看到「正在连接 / 已连接」
     val wsState by WebSocketManager.getInstance().state.collectAsState()
     var showThemeDialog by remember { mutableStateOf(false) }
     var showIconDialog by remember { mutableStateOf(false) }
+    var showBubbleDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -127,6 +130,12 @@ fun SettingsScreen(
                     title = "主题",
                     value = themeModeLabel(themeMode),
                     onClick = { showThemeDialog = true }
+                )
+                RowSeparator()
+                SettingRow(
+                    title = "气泡风格",
+                    value = bubbleStyleLabel(bubbleStyle),
+                    onClick = { showBubbleDialog = true }
                 )
                 RowSeparator()
                 SettingRow(
@@ -220,6 +229,45 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showThemeDialog = false }) { Text("取消") }
+            },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    }
+
+    if (showBubbleDialog) {
+        AlertDialog(
+            onDismissRequest = { showBubbleDialog = false },
+            title = { Text("气泡风格") },
+            text = {
+                Column {
+                    Text(
+                        text = "切换后进入任意会话即可看到效果。经典为圆润大圆角带尾巴；Uno 原创为方正小圆角、实心主色气泡。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    BubbleStyleOption(
+                        label = "Uno 原创",
+                        description = "4dp 小圆角 · 实心气泡 · 无尾巴",
+                        selected = bubbleStyle == BubbleStyle.UNO,
+                        onSelect = {
+                            showBubbleDialog = false
+                            scope.launch { settings.setBubbleStyle(BubbleStyle.UNO) }
+                        }
+                    )
+                    BubbleStyleOption(
+                        label = "经典",
+                        description = "大圆角 · 粘连 · 小尾巴（Murexide 风格）",
+                        selected = bubbleStyle == BubbleStyle.CLASSIC,
+                        onSelect = {
+                            showBubbleDialog = false
+                            scope.launch { settings.setBubbleStyle(BubbleStyle.CLASSIC) }
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBubbleDialog = false }) { Text("取消") }
             },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
@@ -341,6 +389,42 @@ private fun themeModeLabel(mode: String): String = when (mode) {
     ThemeMode.LIGHT -> "浅色"
     ThemeMode.SYSTEM -> "跟随系统"
     else -> "深色"
+}
+
+private fun bubbleStyleLabel(style: String): String = when (style) {
+    BubbleStyle.CLASSIC -> "经典"
+    else -> "Uno 原创"
+}
+
+@Composable
+private fun BubbleStyleOption(
+    label: String,
+    description: String,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Spacer(Modifier.size(10.dp))
+        Column {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 /** 开关下面那行小字：把连接状态说清楚，不做「假开关」 */

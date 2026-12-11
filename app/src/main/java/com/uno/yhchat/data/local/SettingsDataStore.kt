@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -24,6 +25,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_WS_ENABLED = booleanPreferencesKey("ws_enabled")
         private val KEY_ICON_COLOR = stringPreferencesKey("icon_color")
+        private val KEY_BUBBLE_STYLE = stringPreferencesKey("bubble_style")
     }
 
     /** 主题模式流；没设置过时默认深色（Uno 原本就是深色优先） */
@@ -51,5 +53,14 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setIconColor(key: String) {
         context.settingsStore.edit { it[KEY_ICON_COLOR] = key }
+    }
+
+    /** 聊天气泡风格；默认 Uno 原创风格 */
+    val bubbleStyleFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_BUBBLE_STYLE] ?: BubbleStyle.UNO
+    }
+
+    suspend fun setBubbleStyle(style: String) {
+        context.settingsStore.edit { it[KEY_BUBBLE_STYLE] = style }
     }
 }
