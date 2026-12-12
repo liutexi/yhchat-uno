@@ -10,16 +10,23 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,12 +92,20 @@ fun ChatBackgroundScreen(
     var deleteTarget by remember { mutableStateOf<ChatBackground?>(null) }
 
     Box(modifier = modifier.fillMaxSize().background(colors.background)) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                // 避开状态栏 / 手势区，标题不再被灵动岛与状态图标压住
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                )
+        ) {
             // 顶栏
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+                    .height(64.dp)
+                    .padding(start = 4.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
@@ -129,8 +144,8 @@ fun ChatBackgroundScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     val current = state.backgrounds.find { it.chatId == chatId }
                     val global = state.backgrounds.find { it.chatId == "all" }
@@ -139,7 +154,7 @@ fun ChatBackgroundScreen(
                     if (current != null) {
                         item {
                             SectionTitle("当前背景")
-                            BackgroundCard(current) { deleteTarget = it }
+                            BackgroundCard(current, isCurrent = true) { deleteTarget = it }
                         }
                     }
                     if (global != null && chatId != "all") {
@@ -205,59 +220,79 @@ fun ChatBackgroundScreen(
 private fun SectionTitle(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(bottom = 8.dp)
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp)
     )
 }
 
 @Composable
-private fun BackgroundCard(bg: ChatBackground, onDelete: (ChatBackground) -> Unit) {
+private fun BackgroundCard(
+    bg: ChatBackground,
+    isCurrent: Boolean = false,
+    onDelete: (ChatBackground) -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        color = colors.surfaceContainerLow,
-        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             AsyncImage(
                 model = bg.imgUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(colors.surfaceContainerHighest)
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (bg.chatId == "all") "全部聊天" else bg.chatId,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = formatTime(bg.createTime),
+                    text = buildString {
+                        if (isCurrent) append("使用中 · ")
+                        append(formatTime(bg.createTime))
+                    },
                     fontSize = 12.sp,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
+                    color = if (isCurrent) colors.primary else colors.onSurfaceVariant
                 )
             }
-            IconButton(onClick = { onDelete(bg) }) {
+            IconButton(
+                onClick = { onDelete(bg) },
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceContainerHighest)
+            ) {
                 Icon(
                     imageVector = Icons.Default.Delete,
                     contentDescription = "删除",
-                    tint = colors.onSurfaceVariant
+                    tint = colors.error.copy(alpha = 0.8f),
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
     }
 }
 
-private fun formatTime(ms: Long): String {
-    if (ms <= 0) return ""
+private fun formatTime(value: Long): String {
+    if (value <= 0) return ""
+    // 后端 createTime 是秒级时间戳（约 1.7e9）；早先误当毫秒解析成 1970 年。
+    // 小于 1e12 的一律视为秒，补成毫秒再格式化。
+    val ms = if (value < 1_000_000_000_000L) value * 1000L else value
     return try {
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ms))
     } catch (e: Exception) {
