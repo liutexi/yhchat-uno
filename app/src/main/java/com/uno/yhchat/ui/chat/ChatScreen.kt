@@ -7,6 +7,9 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,6 +58,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +79,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,6 +95,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -115,6 +121,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -200,6 +207,26 @@ fun ChatScreen(
     var input by rememberSaveable { mutableStateOf("") }
     // 点开的图片地址（null = 没在看图）
     var viewerUrl by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // 选图发送：系统图库选择器
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> if (uri != null) viewModel.sendImage(context, uri) }
+
+    // 编辑历史弹窗：正在查看的消息 msgId + 历史条目
+    var editHistoryMsgId by remember { mutableStateOf<String?>(null) }
+    var editHistory by remember { mutableStateOf<List<EditHistoryEntry>>(emptyList()) }
+    var editHistoryLoading by remember { mutableStateOf(false) }
+
+    // 一次性 toast（上传失败等）
+    LaunchedEffect(state.toast) {
+        state.toast?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            viewModel.consumeToast()
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.loadMessages()
@@ -237,7 +264,16 @@ fun ChatScreen(
                     lastSentMsgId = state.lastSentMsgId,
                     onLoadMore = viewModel::loadOlderMessages,
                     onResend = viewModel::resend,
-                    onImageClick = { viewerUrl = it }
+                    onImageClick = { viewerUrl = it },
+                    onEditClick = { msg ->
+                        editHistoryMsgId = msg.msgId
+                        editHistory = emptyList()
+                        editHistoryLoading = true
+                        scope.launch {
+                            editHistory = viewModel.loadEditHistory(msg.msgId)
+                            editHistoryLoading = false
+                        }
+                    }
                 )
 
                 state.error != null && !state.isLoading -> ChatHint(
@@ -273,9 +309,65 @@ fun ChatScreen(
                 val text = input
                 input = ""
                 viewModel.sendText(text)
-            }
+            },
+            onPickImage = { imagePicker.launch("image/*") },
+            isUploading = state.isUploadingImage,
+            uploadProgress = state.uploadProgress
         )
     }
+    }
+
+    // 图片上传进度条：贴在输入栏上方的轻量提示
+    if (state.isUploadingImage) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.surfaceContainerHigh.copy(alpha = 0.95f))
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = "正在发送图片… ${(state.uploadProgress * 100).toInt()}%",
+                fontSize = 12.sp,
+                color = colors.onSurfaceVariant
+            )
+        }
+    }
+
+    // 编辑历史弹窗：点击气泡「已编辑」后展示各次编辑前的文本与时间
+    editHistoryMsgId?.let { msgId ->
+        AlertDialog(
+            onDismissRequest = { editHistoryMsgId = null },
+            title = { Text("编辑历史") },
+            text = {
+                if (editHistoryLoading) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), Alignment.Center) {
+                        CircularProgressIndicator(color = colors.primary)
+                    }
+                } else if (editHistory.isEmpty()) {
+                    Text("暂无编辑历史", fontSize = 14.sp, color = colors.onSurfaceVariant)
+                } else {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        editHistory.forEachIndexed { index, entry ->
+                            Text(
+                                text = "第 ${index + 1} 版 · ${formatBubbleTime(entry.timeMs)}",
+                                fontSize = 12.sp,
+                                color = colors.primary
+                            )
+                            Text(
+                                text = entry.text,
+                                fontSize = 14.sp,
+                                color = colors.onSurface,
+                                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { editHistoryMsgId = null }) { Text("关闭") }
+            },
+            containerColor = colors.surfaceContainerHigh
+        )
     }
 
     // 全屏看图：放在 Column 之外，铺满整个窗口
@@ -374,7 +466,8 @@ private fun MessageList(
     lastSentMsgId: String?,
     onLoadMore: () -> Unit,
     onResend: (ChatMessage) -> Unit,
-    onImageClick: (String) -> Unit
+    onImageClick: (String) -> Unit,
+    onEditClick: (ChatMessage) -> Unit
 ) {
     // reverseLayout：index 0 贴在底部；最旧的消息在 ordered 的最后一个
     val ordered = remember(messages) { messages.asReversed() }
@@ -436,7 +529,8 @@ private fun MessageList(
                     myAvatarUrl = myAvatarUrl,
                     animateEntry = message.msgId == lastSentMsgId,
                     onResend = { onResend(message) },
-                    onImageClick = onImageClick
+                    onImageClick = onImageClick,
+                    onEditClick = { onEditClick(message) }
                 )
             }
 
@@ -674,7 +768,8 @@ private fun MessageRow(
     myAvatarUrl: String,
     animateEntry: Boolean,
     onResend: () -> Unit,
-    onImageClick: (String) -> Unit
+    onImageClick: (String) -> Unit,
+    onEditClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -750,7 +845,8 @@ private fun MessageRow(
             isGroupTop = isGroupTop,
             isGroupBottom = isGroupBottom,
             showSenderName = showSenderName,
-            onImageClick = onImageClick
+            onImageClick = onImageClick,
+            onEditClick = onEditClick
         )
 
         if (outgoing && isUno) {
@@ -807,7 +903,8 @@ private fun MessageBubble(
     isGroupTop: Boolean,
     isGroupBottom: Boolean,
     showSenderName: Boolean,
-    onImageClick: (String) -> Unit
+    onImageClick: (String) -> Unit,
+    onEditClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -937,6 +1034,23 @@ private fun MessageBubble(
                             ),
                             color = textColor.copy(alpha = 0.55f),
                             modifier = Modifier.padding(end = 10.dp, bottom = 6.dp)
+                        )
+                    }
+                }
+
+                // 已编辑标记：编辑过的消息显示「已编辑」，点击展开编辑历史
+                if (message.isEdited) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            text = "已编辑",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = textColor.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .padding(start = 8.dp, end = 10.dp, bottom = 4.dp)
+                                .clickable(onClick = onEditClick)
                         )
                     }
                 }
@@ -1317,7 +1431,10 @@ private fun UnsupportedBubble(contentColor: Color) {
 private fun ChatInputBar(
     value: String,
     onValueChange: (String) -> Unit,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    onPickImage: () -> Unit,
+    isUploading: Boolean,
+    uploadProgress: Float
 ) {
     val colors = MaterialTheme.colorScheme
     val hasText = value.isNotEmpty()
@@ -1390,20 +1507,28 @@ private fun ChatInputBar(
                 )
             }
         } else {
-            // TODO: 附件 / 更多（功能待接入，先占位）
+            // 图片按钮：从相册选图发送（上传中禁用）
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .clickable { /* 附件 */ },
+                    .clickable(enabled = !isUploading) { onPickImage() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "更多",
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
+                if (isUploading) {
+                    CircularProgressIndicator(
+                        color = colors.primary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(22.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "发送图片",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
     }

@@ -6,14 +6,18 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uno.yhchat.data.local.TokenDataStore
 import com.uno.yhchat.data.model.ChatMessage
+import com.uno.yhchat.data.model.EditRecordRequest
 import com.uno.yhchat.data.model.MessageContent
 import com.uno.yhchat.data.model.Sender
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.ProtoDecoder
+import com.uno.yhchat.data.network.QiniuUploader
 import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.data.network.WebSocketManager
 import com.uno.yhchat.proto.Content
@@ -26,6 +30,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
@@ -50,7 +57,13 @@ class ChatViewModel(
         /** 是否还有更早的消息可加载 */
         val hasMore: Boolean = true,
         /** 刚发出的消息 id，用于触发「顶上去」滚动 + 入场动画 */
-        val lastSentMsgId: String? = null
+        val lastSentMsgId: String? = null,
+        /** 正在上传图片 */
+        val isUploadingImage: Boolean = false,
+        /** 图片上传进度 0..1 */
+        val uploadProgress: Float = 0f,
+        /** 一次性提示（上传失败等） */
+        val toast: String? = null
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -328,6 +341,64 @@ class ChatViewModel(
         dispatch(msgId, body)
     }
 
+    /** 选图后发送：先上传七牛拿到 key，再作为图片消息发出 */
+    fun sendImage(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUploadingImage = true, uploadProgress = 0f, toast = null) }
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+
+                // 用 applicationContext，避免 ViewModel 持有 Activity
+                val result = QiniuUploader.uploadImage(
+                    context.applicationContext,
+                    uri,
+                    token
+                ) { p -> _uiState.update { it.copy(uploadProgress = p) } }
+
+                val msgId = UUID.randomUUID().toString().replace("-", "")
+                val pending = ChatMessage(
+                    msgId = msgId,
+                    chatId = chatId,
+                    sender = Sender(type = 1, avatarUrl = _uiState.value.myAvatarUrl),
+                    direction = "right",
+                    contentType = CONTENT_TYPE_IMAGE,
+                    content = MessageContent(imageUrl = result.url),
+                    sendTimestampMs = System.currentTimeMillis(),
+                    msgSeq = Long.MAX_VALUE,
+                    isSending = true
+                )
+                _uiState.update {
+                    it.copy(
+                        isUploadingImage = false,
+                        uploadProgress = 0f,
+                        messages = it.messages + pending,
+                        lastSentMsgId = msgId
+                    )
+                }
+                dispatchImage(msgId, result.key)
+            } catch (e: SessionExpiredException) {
+                _uiState.update {
+                    it.copy(isUploadingImage = false, uploadProgress = 0f, toast = "登录已过期")
+                }
+                handleSessionExpired()
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isUploadingImage = false,
+                        uploadProgress = 0f,
+                        toast = "图片发送失败：${e.message ?: "未知错误"}"
+                    )
+                }
+            }
+        }
+    }
+
+    /** 消费一次 toast（UI 显示后置空） */
+    fun consumeToast() {
+        _uiState.update { it.copy(toast = null) }
+    }
+
     /** 失败的自己消息重发 */
     fun resend(message: ChatMessage) {
         if (message.isSending) return
@@ -372,6 +443,40 @@ class ChatViewModel(
         }
     }
 
+    /** 发送图片消息：Content.image_name = 七牛 key，content_type = 2 */
+    private fun dispatchImage(msgId: String, imageKey: String) {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+
+                val payload = MsgSendRequest.newBuilder()
+                    .setMsgId(msgId)
+                    .setChatId(chatId)
+                    .setChatTypeValue(chatType)
+                    .setContentTypeValue(CONTENT_TYPE_IMAGE)
+                    .setContent(Content.newBuilder().setImageName(imageKey).build())
+                    .build()
+
+                val response = ApiClient.apiService.sendMessage(
+                    token,
+                    payload.toByteArray().toRequestBody(PROTO_MEDIA_TYPE)
+                )
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+
+                val bytes = response.body()?.bytes() ?: throw IOException("发送响应为空")
+                val seq = ProtoDecoder.decodeMsgSend(bytes).getOrThrow()
+                updateMessage(msgId) { it.copy(msgSeq = seq, isSending = false, isFailed = false) }
+            } catch (e: SessionExpiredException) {
+                updateMessage(msgId) { it.copy(isSending = false, isFailed = true) }
+                handleSessionExpired()
+            } catch (e: Exception) {
+                updateMessage(msgId) { it.copy(isSending = false, isFailed = true) }
+            }
+        }
+    }
+
     private fun updateMessage(msgId: String, block: (ChatMessage) -> ChatMessage) {
         _uiState.update { state ->
             state.copy(
@@ -389,9 +494,38 @@ class ChatViewModel(
         }
     }
 
+    // ------------------------------------------------------------
+    // 编辑历史：POST /v1/msg/list-message-edit-record（JSON）
+    // contentOld 是转义 JSON 字符串（如 {"text":"旧内容"}），二次解析取 text。
+    // ------------------------------------------------------------
+    suspend fun loadEditHistory(msgId: String): List<EditHistoryEntry> {
+        val token = tokenDataStore.tokenFlow.firstOrNull() ?: return emptyList()
+        return try {
+            val response = ApiClient.apiService.listMessageEditRecord(
+                token,
+                EditRecordRequest(msgId = msgId)
+            )
+            if (!response.isSuccessful) return emptyList()
+            val items = response.body()?.data?.list.orEmpty()
+            items.mapNotNull { item ->
+                val oldText = runCatching {
+                    Json.parseToJsonElement(item.contentOld)
+                        .jsonObject["text"]?.jsonPrimitive?.content
+                }.getOrNull().orEmpty()
+                if (oldText.isBlank()) null
+                else EditHistoryEntry(text = oldText, timeMs = item.msgTime)
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     companion object {
         /** ContentType.CONTENT_TYPE_TEXT */
         const val CONTENT_TYPE_TEXT = 1
+
+        /** ContentType.CONTENT_TYPE_IMAGE */
+        const val CONTENT_TYPE_IMAGE = 2
 
         /** ContentType.CONTENT_TYPE_TIP —— 撤回后原地变成一条提示 */
         const val CONTENT_TYPE_TIP = 9
@@ -402,3 +536,6 @@ class ChatViewModel(
         val PROTO_MEDIA_TYPE = "application/x-protobuf".toMediaType()
     }
 }
+
+/** 一条编辑历史：编辑前的文本 + 编辑时间（毫秒） */
+data class EditHistoryEntry(val text: String, val timeMs: Long)

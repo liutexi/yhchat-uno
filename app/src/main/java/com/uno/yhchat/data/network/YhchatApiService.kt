@@ -6,6 +6,8 @@
 package com.uno.yhchat.data.network
 
 import com.uno.yhchat.data.model.ApiResponse
+import com.uno.yhchat.data.model.EditRecordData
+import com.uno.yhchat.data.model.EditRecordRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
 import com.uno.yhchat.data.model.LoginData
 import com.uno.yhchat.data.model.VerificationLoginRequest
@@ -44,6 +46,13 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: RequestBody
     ): Response<ResponseBody>
+
+    /** 获取消息的历史编辑内容（JSON 接口） */
+    @POST("v1/msg/list-message-edit-record")
+    suspend fun listMessageEditRecord(
+        @Header("token") token: String,
+        @Body request: EditRecordRequest
+    ): Response<ApiResponse<EditRecordData>>
 
     /** 退出登录 */
     @POST("v1/user/logout")

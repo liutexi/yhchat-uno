@@ -1,0 +1,168 @@
+// ============================================================
+// Uno — QiniuUploader.kt
+// 图片上传：拿七牛 token → 查上传域名 → multipart 直传 → 返回 key。
+// 仅用 OkHttp + kotlinx.serialization（项目已有依赖），零新增依赖。
+// 参考 Murexide / Yhchat_MD3 的已验证流程，做了精简与容错。
+// ============================================================
+package com.uno.yhchat.data.network
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+object QiniuUploader {
+    private const val TOKEN_URL = "https://chat-go.jwzhd.com/v1/misc/qiniu-token"
+    private const val DEFAULT_HOST = "upload-z2.qiniup.com"
+    private const val BUCKET = "chat-68"
+    private const val IMAGE_BASE_URL = "https://chat-img.jwznb.com"
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    /** 上传结果：key 是七牛对象 key，url 是可直接显示的完整地址 */
+    data class UploadResult(val key: String, val url: String)
+
+    /**
+     * 从 Uri 读取图片并上传到七牛。
+     * @param onProgress 0..1 进度回调（拿不到精确进度时为 0 / 1）
+     */
+    suspend fun uploadImage(
+        context: Context,
+        uri: Uri,
+        userToken: String,
+        onProgress: (Float) -> Unit = {}
+    ): UploadResult = withContext(Dispatchers.IO) {
+        if (userToken.isBlank()) throw IOException("登录凭证为空")
+
+        // 1) 读取 Uri 字节 + 推断扩展名
+        val bytes = readBytes(context, uri)
+        if (bytes.isEmpty()) throw IOException("图片内容为空")
+        val ext = inferExtension(context, uri, bytes)
+        val key = md5Hex(bytes) + "." + ext
+
+        // 2) 拿 token
+        val uploadToken = getUploadToken(userToken)
+
+        // 3) 查上传域名（失败则用默认）
+        val host = queryUploadHost(uploadToken)
+        onProgress(0.1f)
+
+        // 4) multipart 直传
+        val mediaType = "application/octet-stream".toMediaTypeOrNull()
+            ?: throw IOException("媒体类型无效")
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("token", uploadToken)
+            .addFormDataPart("key", key)
+            .addFormDataPart(
+                "file",
+                "image_${UUID.randomUUID().toString().take(8)}.$ext",
+                bytes.toRequestBody(mediaType)
+            )
+            .build()
+
+        val uploadResp = post("https://$host", body)
+        // 域名不对时回退默认域名重试一次
+        val finalResp = if (!uploadResp.first && uploadResp.second.contains("no such domain", true)) {
+            post("https://$DEFAULT_HOST", body)
+        } else uploadResp
+
+        if (!finalResp.first) throw IOException("上传失败: ${finalResp.second.take(200)}")
+        onProgress(1f)
+
+        val url = if (key.startsWith("http")) key else "$IMAGE_BASE_URL/$key"
+        UploadResult(key = key, url = url)
+    }
+
+    private fun readBytes(context: Context, uri: Uri): ByteArray =
+        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IOException("无法读取图片")
+
+    private fun inferExtension(context: Context, uri: Uri, bytes: ByteArray): String {
+        // 优先从文件名取扩展名
+        var name: String? = null
+        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) name = c.getString(idx)
+            }
+        }
+        val fromName = name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
+        if (!fromName.isNullOrBlank() && fromName.matches(Regex("jpg|jpeg|png|gif|webp|bmp"))) {
+            return fromName
+        }
+        // 兜底：按魔数推断
+        if (bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) return "jpg"
+        if (bytes.size >= 8 && bytes[0] == 0x89.toByte() && bytes[1] == 'P'.code.toByte() && bytes[2] == 'N'.code.toByte()) return "png"
+        if (bytes.size >= 6 && String(bytes, 0, 6, Charsets.US_ASCII).let { it == "GIF87a" || it == "GIF89a" }) return "gif"
+        if (bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP") return "webp"
+        return "jpg"
+    }
+
+    private fun getUploadToken(userToken: String): String {
+        val request = Request.Builder().url(TOKEN_URL).header("token", userToken).get().build()
+        client.newCall(request).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("获取上传凭证失败: HTTP ${resp.code}")
+            return try {
+                json.parseToJsonElement(body).jsonObject["data"]
+                    ?.jsonObject?.get("token")?.jsonPrimitive?.content
+                    ?: throw IOException("上传凭证缺失")
+            } catch (e: IOException) {
+                throw e
+            } catch (e: Exception) {
+                throw IOException("解析上传凭证失败: ${e.message}")
+            }
+        }
+    }
+
+    private fun queryUploadHost(uploadToken: String): String {
+        val ak = uploadToken.substringBefore(":")
+        val url = "https://api.qiniu.com/v4/query?ak=$ak&bucket=$BUCKET"
+        return try {
+            client.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+                if (!resp.isSuccessful) return DEFAULT_HOST
+                val obj = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+                val domains = obj["hosts"]?.jsonArray?.firstOrNull()
+                    ?.jsonObject?.get("up")?.jsonObject?.get("domains")?.jsonArray
+                val host = domains?.firstOrNull()?.jsonPrimitive?.content
+                if (host.isNullOrBlank()) DEFAULT_HOST else host
+            }
+        } catch (_: Exception) {
+            DEFAULT_HOST
+        }
+    }
+
+    /** @return Pair(是否成功, 响应体) */
+    private fun post(url: String, body: okhttp3.RequestBody): Pair<Boolean, String> =
+        client.newCall(Request.Builder().url(url).post(body).build()).execute().use { resp ->
+            resp.isSuccessful to resp.body?.string().orEmpty()
+        }
+
+    private fun md5Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("MD5").digest(bytes)
+        val sb = StringBuilder(digest.size * 2)
+        for (b in digest) sb.append(String.format("%02x", b))
+        return sb.toString()
+    }
+}

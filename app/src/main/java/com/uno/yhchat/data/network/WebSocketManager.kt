@@ -383,7 +383,8 @@ class WebSocketManager private constructor() {
             quoteMsgText = body?.quoteMsgText.orEmpty(),
             quoteImageUrl = body?.quoteImageUrl.orEmpty(),
             sendTimestampMs = timestamp.takeIf { it > 0 } ?: System.currentTimeMillis(),
-            msgSeq = msgSeq
+            msgSeq = msgSeq,
+            editTimestampMs = editTime
         )
     }
 

@@ -37,6 +37,32 @@ data class LoginData(
     val token: String = ""
 )
 
+/** 编辑历史请求：POST /v1/msg/list-message-edit-record */
+@Serializable
+data class EditRecordRequest(
+    @SerialName("msgId") val msgId: String,
+    val size: Int = 20,
+    val page: Int = 1
+)
+
+/** 一条编辑历史记录：contentOld 是被覆盖前的消息内容（转义 JSON 字符串） */
+@Serializable
+data class EditRecordItem(
+    val id: Long = 0L,
+    @SerialName("msgId") val msgId: String = "",
+    @SerialName("contentType") val contentType: Int = 1,
+    @SerialName("contentOld") val contentOld: String = "",
+    @SerialName("createTime") val createTime: Long = 0L,
+    @SerialName("msgTime") val msgTime: Long = 0L
+)
+
+/** 编辑历史响应 data：{ list: [...], total: n } */
+@Serializable
+data class EditRecordData(
+    val list: List<EditRecordItem> = emptyList(),
+    val total: Int = 0
+)
+
 /** 通用 JSON 响应包装：兼容 code/msg/data 三段式 */
 @Serializable
 data class ApiResponse<T>(
@@ -106,11 +132,15 @@ data class ChatMessage(
     val quoteImageUrl: String = "",
     val sendTimestampMs: Long = 0L,
     val msgSeq: Long = 0L,              // proto uint64 在 Java Lite 中映射为 Long
+    /** 最后编辑时间（毫秒），>0 表示消息被编辑过；历史字段12 / WS字段14 */
+    val editTimestampMs: Long = 0L,
     val isSending: Boolean = false,     // 本地发送中的状态（UI 乐观更新用）
     val isFailed: Boolean = false       // 发送失败，等待重试
 ) {
     /** 是否为自己发出的消息（靠右、极光青气泡） */
     val isOutgoing: Boolean get() = direction == "right"
+    /** 是否被编辑过 */
+    val isEdited: Boolean get() = editTimestampMs > 0
 }
 
 /** 会话：对应 ConversationListResponse.Data（字段按官方协议映射） */
