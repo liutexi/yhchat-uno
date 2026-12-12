@@ -71,6 +71,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.drawscope.drawRect
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.uno.yhchat.ui.theme.LocalLiquidGlassBackdrop
+import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
+import com.uno.yhchat.ui.theme.liquidGlass
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
@@ -246,11 +252,27 @@ fun ChatScreen(
         if (state.sessionExpired) onSessionExpired()
     }
 
-    CompositionLocalProvider(LocalBubbleStyle provides bubbleStyle) {
+    // 液态玻璃：把整页内容录制成 backdrop，供顶栏 / 输入栏采样。
+    // 关闭时 backdrop 为 null，所有玻璃组件自动退化为普通背景，零额外开销。
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val liquidBackdrop = if (liquidGlassEnabled) {
+        rememberLayerBackdrop {
+            drawRect(colors.background)
+            drawContent()
+        }
+    } else {
+        null
+    }
+
+    CompositionLocalProvider(
+        LocalBubbleStyle provides bubbleStyle,
+        LocalLiquidGlassBackdrop provides liquidBackdrop
+    ) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
+            .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
@@ -1500,13 +1522,19 @@ private fun ChatInputBar(
 
         Spacer(Modifier.size(6.dp))
 
-        // 输入框容器：圆角软底，文本区内边距更舒展
+        // 输入框容器：圆角软底；开启液态玻璃时用玻璃质感，否则普通底色
+        val glassBackdrop = LocalLiquidGlassBackdrop.current
+        val glassEnabled = LocalLiquidGlassEnabled.current
         Box(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 44.dp, max = 132.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.surfaceContainerHigh),
+                .liquidGlass(
+                    enabled = glassEnabled,
+                    backdrop = glassBackdrop,
+                    shape = RoundedCornerShape(22.dp),
+                    surfaceColor = colors.surfaceContainerHigh.copy(alpha = 0.72f)
+                ),
             contentAlignment = Alignment.CenterStart
         ) {
             BasicTextField(

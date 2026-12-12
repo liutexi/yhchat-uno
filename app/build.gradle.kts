@@ -188,6 +188,10 @@ dependencies {
     // ---- Markdown 渲染：富文本消息（m3 主题，0.39.0 匹配 Kotlin 2.3.0）----
     implementation(libs.markdown.renderer.m3)
 
+    // ---- 液态玻璃：Kyant0 Backdrop（1.0.5 匹配 Kotlin 2.3.0 / Compose 1.10）----
+    implementation(libs.backdrop)
+    implementation(libs.kyant.shapes)
+
     // ---- 调试工具 ----
     debugImplementation(libs.androidx.compose.ui.tooling)
 

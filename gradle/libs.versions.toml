@@ -30,6 +30,10 @@ coil = "2.7.0"
 # Markdown 渲染：0.39.0 依赖 Kotlin 2.3.0，与本项目 Kotlin 版本一致
 # （0.40+ 需要 Kotlin 2.3.2x / 2.4，版本不匹配会导致元数据编译失败）
 markdownRenderer = "0.39.0"
+# 液态玻璃：1.0.5 由 Kotlin 2.3.0 + Compose 1.10.1 编译，与本项目工具链一致；
+# 更高版本（2.x）要求 Kotlin 2.4+ / Compose 1.13，会导致元数据版本不兼容。
+backdrop = "1.0.5"
+kyantShapes = "1.0.0"
 
 # 测试
 junit = "4.13.2"
@@ -76,6 +80,10 @@ coil-video = { group = "io.coil-kt", name = "coil-video", version.ref = "coil" }
 
 # ---- Markdown 渲染（m3 模块已传递依赖 core，Gradle 按 module metadata 自动选 Android 变体）----
 markdown-renderer-m3 = { group = "com.mikepenz", name = "multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
+
+# ---- 液态玻璃（Kyant0 Backdrop：Modifier.drawBackdrop + blur/lens/vibrancy）----
+backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
+kyant-shapes = { module = "io.github.kyant0:shapes", version.ref = "kyantShapes" }
 
 # ---- 测试 ----
 junit = { group = "junit", name = "junit", version.ref = "junit" }
