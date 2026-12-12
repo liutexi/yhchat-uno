@@ -44,23 +44,16 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      # ---------- 2.5 安装 Android SDK 37（compileSdk 37.2 必需） ----------
-      # 注意：ubuntu-latest 镜像已预装 Android SDK，不要再用 setup-android@v3——
-      # 该 action 会尝试安装 Google 已废弃的 "tools" 包，导致 sdkmanager 退出码 1。
-      # backdrop 2.0.2 / Compose 1.13.0 要求 API 37.1~37.2，装 SDK 37 让 AGP 自动解析到 37.2。
-      - name: 安装 SDK 37 与构建工具
-        run: |
-          export SDKROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          SDKMANAGER="$SDKROOT/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            # 兼容没有 latest 软链的镜像：取版本号最高的 sdkmanager
-            SDKMANAGER=$(find "$SDKROOT/cmdline-tools" -maxdepth 2 -name sdkmanager -type f | sort -V | tail -1)
-          fi
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "使用 sdkmanager: $SDKMANAGER"
-          # 自动接受许可协议（预装镜像通常已接受，这里兜底）
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
+      # ---------- 2.5 安装 Android SDK（对齐 murexide：setup-android 装最新 cmdline-tools） ----------
+      # compileSdk 用 AGP 9 的 minorApiLevel=2（即 android-37.2）；镜像预装的旧 cmdline-tools
+      # 识别不了 API 37（Failed to find package 'platforms;android-37'），必须先升级工具链。
+      - name: 设置 Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: 安装 compileSdk 37 平台与构建工具
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
 
       # ---------- 3. Gradle 缓存（PR 只读缓存） ----------
       - name: 配置 Gradle 构建环境
