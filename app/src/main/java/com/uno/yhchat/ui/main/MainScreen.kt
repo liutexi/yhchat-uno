@@ -13,11 +13,15 @@ package com.uno.yhchat.ui.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,10 +31,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +49,9 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -60,11 +69,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.UnoApplication
@@ -79,7 +90,6 @@ import com.uno.yhchat.ui.common.rememberPagePushPx
 import com.uno.yhchat.ui.mine.MineScreen
 import com.uno.yhchat.ui.settings.ChatBackgroundScreen
 import com.uno.yhchat.ui.settings.SettingsScreen
-import com.uno.yhchat.ui.theme.liquidGlass
 
 @Composable
 fun MainScreen(
@@ -200,9 +210,12 @@ private fun MainTabs(
         Triple(Icons.Default.Face, "我", 4)
     )
 
+    // 悬浮底栏开关：关闭后改用标准 Material3 底部导航，保证仍能切 Tab
+    val floatingNavEnabled by UnoApplication.instance.settingsDataStore.floatingNavEnabledFlow
+        .collectAsState(initial = true)
     // 液态玻璃开关：开启时悬浮底栏用玻璃材质，并录制内容区作为采样源
     val glassEnabled = LocalLiquidGlassEnabled.current
-    val navBackdrop = if (glassEnabled && !isLargeScreen) {
+    val navBackdrop = if (glassEnabled && floatingNavEnabled && !isLargeScreen) {
         rememberLayerBackdrop {
             drawRect(colors.background)
             drawContent()
@@ -243,7 +256,19 @@ private fun MainTabs(
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = colors.background,
-                bottomBar = { Spacer(Modifier.height(0.dp)) }   // 底栏悬浮，不占 Scaffold 槽位
+                bottomBar = {
+                    // 悬浮底栏开启时浮在内容之上，不占 Scaffold 槽位；
+                    // 关闭后换成标准底部导航，让内容区自动让出空间（大屏用侧边栏，不叠加）。
+                    if (!isLargeScreen && !floatingNavEnabled) {
+                        StandardNavBar(
+                            items = navItems,
+                            selectedTab = selectedTab,
+                            onSelect = { selectedTab = it }
+                        )
+                    } else {
+                        Spacer(Modifier.height(0.dp))
+                    }
+                }
             ) { innerPadding ->
                 Box(
                     modifier = Modifier
@@ -281,7 +306,7 @@ private fun MainTabs(
                 }
             }
 
-            if (!isLargeScreen) {
+            if (!isLargeScreen && floatingNavEnabled) {
                 if (glassEnabled && navBackdrop != null) {
                     LiquidBottomTabs(
                         selectedTabIndex = selectedTab,
@@ -307,8 +332,6 @@ private fun MainTabs(
                         items = navItems,
                         selectedTab = selectedTab,
                         onSelect = { selectedTab = it },
-                        backdrop = navBackdrop,
-                        glassEnabled = glassEnabled,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 16.dp)
@@ -350,63 +373,115 @@ private fun FloatingTabContent(
     }
 }
 
-/** 悬浮底部导航栏：圆角胶囊容器，开启液态玻璃时采样内容区 backdrop。 */
+/**
+ * 关闭液态玻璃时的悬浮底栏：悬浮胶囊 + 平滑滑动的选中指示器。
+ * 用主色容器做选中态，取代原来生硬的方块高亮，形态也和玻璃版保持一致。
+ */
 @Composable
 private fun FloatingNavBar(
     items: List<Triple<ImageVector, String, Int>>,
     selectedTab: Int,
     onSelect: (Int) -> Unit,
-    backdrop: Backdrop?,
-    glassEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(
+    val shape = RoundedCornerShape(28.dp)
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
-            .liquidGlass(
-                enabled = glassEnabled,
-                backdrop = backdrop,
-                shape = RoundedCornerShape(28.dp),
-                surfaceColor = colors.surfaceContainerHigh.copy(alpha = 0.92f),
-                blurRadius = 8.dp
-            ),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
+            .shadow(
+                elevation = 12.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.18f),
+                spotColor = Color.Black.copy(alpha = 0.14f)
+            )
+            .clip(shape)
+            .background(colors.surfaceContainer.copy(alpha = 0.96f))
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.45f), shape),
+        contentAlignment = Alignment.CenterStart
     ) {
-        items.forEach { (icon, label, index) ->
-            val selected = selectedTab == index
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = { onSelect(index) })
-                    .padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Box(
+        val density = LocalDensity.current
+        val tabWidthPx = constraints.maxWidth.toFloat() / items.size.coerceAtLeast(1)
+        val markerWidth = with(density) {
+            (tabWidthPx - 12.dp.toPx()).coerceAtLeast(0f).toDp()
+        }
+        val markerOffset by animateDpAsState(
+            targetValue = with(density) { (selectedTab * tabWidthPx + 6.dp.toPx()).toDp() },
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+            label = "floating-nav-marker"
+        )
+
+        // 选中态胶囊：跟随 Tab 平滑滑动
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = markerOffset)
+                .width(markerWidth)
+                .height(48.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(colors.primaryContainer)
+        )
+
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            items.forEach { (icon, label, index) ->
+                val selected = selectedTab == index
+                Column(
                     modifier = Modifier
-                        .size(width = 52.dp, height = 30.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(if (selected) colors.primaryContainer else Color.Transparent),
-                    contentAlignment = Alignment.Center
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(onClick = { onSelect(index) })
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = label,
                         tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+                        ),
+                        color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
                     )
                 }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) colors.onSurface else colors.onSurfaceVariant
-                )
             }
+        }
+    }
+}
+
+/** 悬浮底栏关闭后的标准 Material3 底部导航，固定在底部并占用 Scaffold 槽位。 */
+@Composable
+private fun StandardNavBar(
+    items: List<Triple<ImageVector, String, Int>>,
+    selectedTab: Int,
+    onSelect: (Int) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val itemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = colors.onPrimaryContainer,
+        selectedTextColor = colors.onSurface,
+        indicatorColor = colors.primaryContainer,
+        unselectedIconColor = colors.onSurfaceVariant,
+        unselectedTextColor = colors.onSurfaceVariant
+    )
+    NavigationBar(
+        containerColor = colors.surfaceContainer,
+        tonalElevation = 0.dp
+    ) {
+        items.forEach { (icon, label, index) ->
+            NavigationBarItem(
+                selected = selectedTab == index,
+                onClick = { onSelect(index) },
+                icon = { Icon(icon, contentDescription = null) },
+                label = { Text(label) },
+                colors = itemColors
+            )
         }
     }
 }

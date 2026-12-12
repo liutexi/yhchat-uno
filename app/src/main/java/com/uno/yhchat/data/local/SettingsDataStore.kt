@@ -28,6 +28,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_BUBBLE_STYLE = stringPreferencesKey("bubble_style")
         private val KEY_LARGE_SCREEN_MODE = stringPreferencesKey("large_screen_mode")
         private val KEY_LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
+        private val KEY_FLOATING_NAV = booleanPreferencesKey("floating_nav")
     }
 
     /** 液态玻璃效果开关；默认关闭，避免低端设备误开导致绘制负担 */
@@ -37,6 +38,15 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setLiquidGlassEnabled(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_LIQUID_GLASS] = enabled }
+    }
+
+    /** 悬浮底栏开关；默认开启，关闭后使用标准 Material3 底部导航 */
+    val floatingNavEnabledFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_FLOATING_NAV] ?: true
+    }
+
+    suspend fun setFloatingNavEnabled(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_FLOATING_NAV] = enabled }
     }
 
     /** 主题模式流；没设置过时默认深色（Uno 原本就是深色优先） */

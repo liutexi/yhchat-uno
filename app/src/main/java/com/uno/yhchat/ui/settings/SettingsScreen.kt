@@ -165,6 +165,7 @@ fun SettingsScreen(
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
     val largeScreenMode by settings.largeScreenModeFlow.collectAsState(initial = "auto")
     val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
+    val floatingNavEnabled by settings.floatingNavEnabledFlow.collectAsState(initial = true)
     val wsState by WebSocketManager.getInstance().state.collectAsState()
 
     var page by remember { mutableIntStateOf(PAGE_HOME) }
@@ -208,6 +209,7 @@ fun SettingsScreen(
                         iconColor = iconColor,
                         largeScreenMode = largeScreenMode,
                         liquidGlassEnabled = liquidGlassEnabled,
+                        floatingNavEnabled = floatingNavEnabled,
                         onTheme = { showThemeDialog = true },
                         onBubble = { page = PAGE_BUBBLE_PREVIEW },
                         onIcon = { showIconDialog = true },
@@ -219,6 +221,9 @@ fun SettingsScreen(
                         },
                         onLiquidGlass = { enabled ->
                             scope.launch { settings.setLiquidGlassEnabled(enabled) }
+                        },
+                        onFloatingNav = { enabled ->
+                            scope.launch { settings.setFloatingNavEnabled(enabled) }
                         },
                         onGlassPreview = { page = PAGE_GLASS_PREVIEW }
                     )
@@ -607,12 +612,14 @@ private fun AppearanceContent(
     iconColor: String,
     largeScreenMode: String,
     liquidGlassEnabled: Boolean,
+    floatingNavEnabled: Boolean,
     onTheme: () -> Unit,
     onBubble: () -> Unit,
     onIcon: () -> Unit,
     onBackground: () -> Unit,
     onLargeScreen: (Boolean) -> Unit,
     onLiquidGlass: (Boolean) -> Unit,
+    onFloatingNav: (Boolean) -> Unit,
     onGlassPreview: () -> Unit
 ) {
     SectionLabel("显示")
@@ -633,6 +640,13 @@ private fun AppearanceContent(
             description = if (liquidGlassEnabled) "导航与输入栏使用玻璃折射效果" else "关闭（使用普通纯色材质）",
             checked = liquidGlassEnabled,
             onCheckedChange = onLiquidGlass
+        )
+        RowSeparator()
+        SwitchRow(
+            title = "悬浮底栏",
+            description = if (floatingNavEnabled) "底栏悬浮于内容之上（带滑动指示器）" else "关闭（使用标准底部导航）",
+            checked = floatingNavEnabled,
+            onCheckedChange = onFloatingNav
         )
         RowSeparator()
         SettingRow(title = "预览效果", value = "实时查看", onClick = onGlassPreview)
@@ -1107,7 +1121,7 @@ private fun GlassPreviewContent(enabled: Boolean, onToggle: (Boolean) -> Unit) {
                     }
                 } else {
                     Text(
-                        text = "已关闭：底栏为普通纯色材质",
+                        text = "已关闭：底栏改为纯色胶囊 + 滑动指示器",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.Center)
