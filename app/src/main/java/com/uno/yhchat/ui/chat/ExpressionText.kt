@@ -1,0 +1,180 @@
+// ============================================================
+// Uno — ExpressionText.kt
+// 云湖内联表情：[.表情名] 形式的文本片段渲染为 assets/fengtwemoji 里的 SVG。
+// 思路参考 Yhchat_MD3 的 ExpressionText（表情正则 + Coil SvgDecoder）。
+// 表情包文件名里混有零宽字符（U+200B~U+200D、FE0E/FE0F），映射时统一规范化。
+// ============================================================
+package com.uno.yhchat.ui.chat
+
+import android.net.Uri
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.decode.SvgDecoder
+import coil.request.ImageRequest
+
+/** 表情代码：[.表情名]，例如 [.笑哭] */
+private val EXPRESSION_REGEX = Regex("\\[\\.[^\\]]+\\]")
+
+/** 网址：http/https 与 www.（与聊天页 URL_PATTERN 保持一致） */
+private val URL_REGEX = Regex(
+    pattern = "(https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|www\\.[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+)",
+    option = RegexOption.IGNORE_CASE
+)
+
+/** 表情包文件名里混入的零宽 / 变体字符 */
+private val ZERO_WIDTH_REGEX = Regex("[\\u200B-\\u200D\\uFEFF\\uFE0E\\uFE0F]")
+
+/** 规范化表情代码或文件名：去掉零宽字符并去首尾空白 */
+internal fun normalizeExpression(text: String): String =
+    text.replace(ZERO_WIDTH_REGEX, "").trim()
+
+/** 表情资源目录 */
+private const val EXPRESSION_ASSET_DIR = "fengtwemoji"
+
+/**
+ * 读取 assets 里的表情文件名，建立「规范化名称（不含 .svg）-> 真实文件名」映射。
+ * 真实文件名带零宽字符，加载时必须用它；匹配时用规范化名称。
+ */
+@Composable
+internal fun rememberExpressionAssets(): Map<String, String> {
+    val context = LocalContext.current
+    return remember(context) {
+        val files: List<String> = runCatching {
+            context.assets.list(EXPRESSION_ASSET_DIR)?.toList() ?: emptyList()
+        }.getOrDefault(emptyList())
+        files.filter { it.endsWith(".svg", ignoreCase = true) }
+            .associate { file -> normalizeExpression(file.removeSuffix(".svg")) to file }
+    }
+}
+
+/** 供表情面板与消息渲染共用的 Coil 请求：从 assets 加载 SVG */
+@Composable
+internal fun expressionImageRequest(code: String): ImageRequest {
+    val context = LocalContext.current
+    val assets = rememberExpressionAssets()
+    val fileName = assets[normalizeExpression(code)] ?: "$code.svg"
+    return remember(context, code, assets) {
+        ImageRequest.Builder(context)
+            .data("file:///android_asset/$EXPRESSION_ASSET_DIR/${Uri.encode(fileName)}")
+            .decoderFactory(SvgDecoder.Factory())
+            .crossfade(true)
+            .build()
+    }
+}
+
+/**
+ * 把消息文本构建成 AnnotatedString：表情代码替换为内联 SVG，网址变成可点击链接。
+ *
+ * @param reserveId 可选：末尾追加的时间戳占位 id
+ * @param reserveWidthSp 占位宽度（sp）
+ * @return annotated 与配套 inlineContent
+ */
+@Composable
+fun rememberMessageAnnotatedString(
+    text: String,
+    linkColor: Color,
+    reserveId: String? = null,
+    reserveWidthSp: Float = 0f,
+): Pair<AnnotatedString, Map<String, InlineTextContent>> {
+    val assets = rememberExpressionAssets()
+
+    return remember(text, linkColor, reserveId, reserveWidthSp, assets) {
+        val inline = mutableMapOf<String, InlineTextContent>()
+
+        val annotated = buildAnnotatedString {
+            var lastIndex = 0
+            // 表情与网址共用一次扫描，按出现位置顺序处理
+            val matches = buildList {
+                EXPRESSION_REGEX.findAll(text).forEach { add(it.range.first to it.value) }
+                URL_REGEX.findAll(text).forEach { add(it.range.first to it.value) }
+            }.sortedBy { it.first }
+
+            matches.forEach { (start, value) ->
+                if (start < lastIndex) return@forEach   // 跳过与已处理区间重叠的匹配
+                if (start > lastIndex) append(text.substring(lastIndex, start))
+
+                if (value.startsWith("[.")) {
+                    val id = "expr_$start"
+                    appendInlineContent(id, value)
+                    val fileName = assets[normalizeExpression(value)] ?: "$value.svg"
+                    inline[id] = InlineTextContent(
+                        Placeholder(
+                            width = 20.sp,
+                            height = 20.sp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.Center
+                        )
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(
+                                    "file:///android_asset/$EXPRESSION_ASSET_DIR/${
+                                        Uri.encode(fileName)
+                                    }"
+                                )
+                                .decoderFactory(SvgDecoder.Factory())
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = value,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                } else {
+                    val fullUrl = if (value.startsWith("www.", ignoreCase = true)) {
+                        "https://$value"
+                    } else {
+                        value
+                    }
+                    withLink(
+                        LinkAnnotation.Url(
+                            url = fullUrl,
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    color = linkColor,
+                                    textDecoration = TextDecoration.Underline
+                                )
+                            )
+                        )
+                    ) {
+                        append(value)
+                    }
+                }
+                lastIndex = start + value.length
+            }
+
+            if (lastIndex < text.length) append(text.substring(lastIndex))
+
+            if (reserveId != null) {
+                appendInlineContent(reserveId, "\u00A0")
+                inline[reserveId] = InlineTextContent(
+                    Placeholder(
+                        width = (reserveWidthSp + 5).sp,
+                        height = 1.em,
+                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom
+                    )
+                ) { }
+            }
+        }
+
+        annotated to inline.toMap()
+    }
+}

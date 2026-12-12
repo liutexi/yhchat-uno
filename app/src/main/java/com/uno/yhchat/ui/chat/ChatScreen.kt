@@ -215,6 +215,8 @@ fun ChatScreen(
         .collectAsState(initial = BubbleStyle.UNO)
 
     var input by rememberSaveable { mutableStateOf("") }
+    // 表情选择面板开关
+    var showExpressionPicker by remember { mutableStateOf(false) }
     // 点开的图片地址（null = 没在看图）
     var viewerUrl by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -267,7 +269,7 @@ fun ChatScreen(
         LocalBubbleStyle provides bubbleStyle,
         LocalLiquidGlassBackdrop provides liquidBackdrop
     ) {
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
@@ -277,78 +279,83 @@ fun ChatScreen(
                 )
             )
     ) {
-        ChatTopBar(
-            name = conversation.name,
-            avatarUrl = conversation.avatarUrl,
-            onBack = onBack,
-            onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
-        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            ChatTopBar(
+                name = conversation.name,
+                avatarUrl = conversation.avatarUrl,
+                onBack = onBack,
+                onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
+            )
 
-        // 消息区作为 backdrop 源层（背景图 + 列表）；玻璃输入栏在其外部采样，避免自引用递归。
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
-        ) {
-            // 聊天背景：底层铺云端设置的背景图（半透明保证气泡可读）
-            state.chatBackgroundUrl?.let { bgUrl ->
-                AsyncImage(
-                    model = bgUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize(),
-                    alpha = 0.25f
-                )
-            }
-            when {
-                state.messages.isNotEmpty() -> MessageList(
-                    messages = state.messages,
-                    isGroup = isGroup,
-                    myAvatarUrl = state.myAvatarUrl,
-                    isLoadingMore = state.isLoadingMore,
-                    hasMore = state.hasMore,
-                    lastSentMsgId = state.lastSentMsgId,
-                    onLoadMore = viewModel::loadOlderMessages,
-                    onResend = viewModel::resend,
-                    onImageClick = { viewerUrl = it },
-                    onEditClick = { msg ->
-                        editHistoryMsgId = msg.msgId
-                        editHistory = emptyList()
-                        editHistoryLoading = true
-                        scope.launch {
-                            editHistory = viewModel.loadEditHistory(msg.msgId)
-                            editHistoryLoading = false
-                        }
-                    }
-                )
+            // 消息区作为 backdrop 源层（背景图 + 列表）；玻璃输入栏在其外部采样，避免自引用递归。
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
+            ) {
+                // 聊天背景：底层铺云端设置的背景图（半透明保证气泡可读）
+                state.chatBackgroundUrl?.let { bgUrl ->
+                    AsyncImage(
+                        model = bgUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize(),
+                        alpha = 0.25f
+                    )
+                }
+                when {
+                    state.messages.isNotEmpty() -> MessageList(
+                        messages = state.messages,
+                        isGroup = isGroup,
+                        myAvatarUrl = state.myAvatarUrl,
+                        isLoadingMore = state.isLoadingMore,
+                        hasMore = state.hasMore,
+                        lastSentMsgId = state.lastSentMsgId,
+                        onLoadMore = viewModel::loadOlderMessages,
+                        onResend = viewModel::resend,
+                        onImageClick = { viewerUrl = it },
+                        onEditClick = { msg ->
+                            editHistoryMsgId = msg.msgId
+                            editHistory = emptyList()
+                            editHistoryLoading = true
+                            scope.launch {
+                                editHistory = viewModel.loadEditHistory(msg.msgId)
+                                editHistoryLoading = false
+                            }
+                        },
+                        bottomSpacing = 78.dp
+                    )
 
-                state.error != null && !state.isLoading -> ChatHint(
-                    text = state.error.orEmpty(),
-                    action = "重试",
-                    onAction = viewModel::loadMessages
-                )
+                    state.error != null && !state.isLoading -> ChatHint(
+                        text = state.error.orEmpty(),
+                        action = "重试",
+                        onAction = viewModel::loadMessages
+                    )
 
-                state.isLoading -> Unit   // 加载态只给顶部一条细进度条，不铺骨架
-                else -> ChatHint(
-                    text = "这里还没有消息",
-                    action = null,
-                    onAction = null
-                )
-            }
+                    state.isLoading -> Unit   // 加载态只给顶部一条细进度条，不铺骨架
+                    else -> ChatHint(
+                        text = "这里还没有消息",
+                        action = null,
+                        onAction = null
+                    )
+                }
 
-            if (state.isLoading && state.messages.isEmpty()) {
-                LinearProgressIndicator(
-                    color = colors.primary,
-                    trackColor = Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .align(Alignment.TopCenter)
-                )
+                if (state.isLoading && state.messages.isEmpty()) {
+                    LinearProgressIndicator(
+                        color = colors.primary,
+                        trackColor = Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .align(Alignment.TopCenter)
+                    )
+                }
             }
         }
 
+        // 悬浮输入栏：浮在消息之上，带液态玻璃质感（与悬浮底栏呼应）
         ChatInputBar(
+            modifier = Modifier.align(Alignment.BottomCenter),
             value = input,
             onValueChange = { input = it },
             onSend = {
@@ -357,11 +364,19 @@ fun ChatScreen(
                 viewModel.sendText(text)
             },
             onPickImage = { imagePicker.launch("image/*") },
+            onExpressionClick = { showExpressionPicker = true },
             isUploading = state.isUploadingImage,
             uploadProgress = state.uploadProgress,
             isLargeScreen = isLargeScreen
         )
     }
+    }
+
+    if (showExpressionPicker) {
+        ExpressionPickerDialog(
+            onPick = { code -> input = input + code },
+            onDismiss = { showExpressionPicker = false }
+        )
     }
 
     // 编辑历史弹窗：点击气泡「已编辑」后展示各次编辑前的文本与时间
@@ -499,8 +514,10 @@ private fun MessageList(
     onLoadMore: () -> Unit,
     onResend: (ChatMessage) -> Unit,
     onImageClick: (String) -> Unit,
-    onEditClick: (ChatMessage) -> Unit
+    onEditClick: (ChatMessage) -> Unit,
+    bottomSpacing: Dp = 10.dp
 ) {
+    // 悬浮输入栏占据底部空间，列表内容需要让出这段距离，避免最后一条被遮挡
     // reverseLayout：index 0 贴在底部；最旧的消息在 ordered 的最后一个
     val ordered = remember(messages) { messages.asReversed() }
     val listState = rememberLazyListState()
@@ -538,7 +555,7 @@ private fun MessageList(
                 .fillMaxSize()
                 .onSizeChanged { listHeightPx = it.height },
             reverseLayout = true,
-            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = bottomSpacing),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             itemsIndexed(
@@ -1297,23 +1314,13 @@ private fun TextBubble(
     val reserveSp = with(density) { reserveWidth.toSp().value }
     val reserveId = "bubble_time_reserve"
 
-    val annotated = remember(message.content.text, linkColor) {
-        buildAnnotatedString {
-            appendWithLinks(message.content.text, linkColor)
-            appendInlineContent(reserveId, "\u00A0")
-        }
-    }
-    val inlineContent = remember(reserveSp) {
-        mapOf(
-            reserveId to InlineTextContent(
-                Placeholder(
-                    width = (reserveSp + 5).sp,
-                    height = 1.em,
-                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom
-                )
-            ) { }
-        )
-    }
+    // 表情 [.xxx] 渲染为内联 SVG 表情，网址保持可点击；末尾追加时间戳占位
+    val (annotated, inlineContent) = rememberMessageAnnotatedString(
+        text = message.content.text,
+        linkColor = linkColor,
+        reserveId = reserveId,
+        reserveWidthSp = reserveSp
+    )
 
     Box(modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
         Column {
@@ -1488,23 +1495,35 @@ private fun UnsupportedBubble(contentColor: Color) {
 
 @Composable
 private fun ChatInputBar(
+    modifier: Modifier = Modifier,
     value: String,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
     onPickImage: () -> Unit,
+    onExpressionClick: () -> Unit,
     isUploading: Boolean,
     uploadProgress: Float,
     isLargeScreen: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val hasText = value.isNotEmpty()
+    val glassBackdrop = LocalLiquidGlassBackdrop.current
+    val glassEnabled = LocalLiquidGlassEnabled.current
 
+    // 整体悬浮胶囊：液态玻璃承载在容器上，采样源是外部的消息区，不会自引用。
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .liquidGlass(
+                enabled = glassEnabled,
+                backdrop = glassBackdrop,
+                shape = RoundedCornerShape(28.dp),
+                surfaceColor = colors.surfaceContainerHigh.copy(alpha = 0.85f),
+                blurRadius = 8.dp
+            )
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.Bottom
     ) {
         // 表情入口
@@ -1512,7 +1531,7 @@ private fun ChatInputBar(
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .clickable { /* 表情面板待接入 */ },
+                .clickable(onClick = onExpressionClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1523,21 +1542,15 @@ private fun ChatInputBar(
             )
         }
 
-        Spacer(Modifier.size(6.dp))
+        Spacer(Modifier.size(4.dp))
 
-        // 输入框容器：圆角软底；开启液态玻璃时用玻璃质感，否则普通底色
-        val glassBackdrop = LocalLiquidGlassBackdrop.current
-        val glassEnabled = LocalLiquidGlassEnabled.current
+        // 输入框：外层胶囊已承载玻璃，这里只给一点透明底色区分层次
         Box(
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 44.dp, max = 132.dp)
-                .liquidGlass(
-                    enabled = glassEnabled,
-                    backdrop = glassBackdrop,
-                    shape = RoundedCornerShape(22.dp),
-                    surfaceColor = colors.surfaceContainerHigh.copy(alpha = 0.72f)
-                ),
+                .heightIn(min = 40.dp, max = 132.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surfaceContainerHigh.copy(alpha = 0.4f)),
             contentAlignment = Alignment.CenterStart
         ) {
             BasicTextField(
@@ -1552,7 +1565,7 @@ private fun ChatInputBar(
                 maxLines = 5,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 decorationBox = { innerTextField ->
                     Box(contentAlignment = Alignment.TopStart) {
                         if (value.isEmpty()) {
@@ -1568,7 +1581,7 @@ private fun ChatInputBar(
             )
         }
 
-        Spacer(Modifier.size(6.dp))
+        Spacer(Modifier.size(4.dp))
 
         // 发送 / 图片按钮：未输入时弱化为图片入口，输入后高亮为发送
         Box(

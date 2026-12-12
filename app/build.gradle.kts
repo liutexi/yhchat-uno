@@ -180,10 +180,11 @@ dependencies {
     // ---- DataStore：本地存储 Token ----
     implementation(libs.androidx.datastore.preferences)
 
-    // ---- Coil：会话头像 + 动态头像（GIF / 视频首帧 / Animated WebP）----
+    // ---- Coil：会话头像 + 动态头像（GIF / 视频首帧 / Animated WebP）+ 表情 SVG ----
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
     implementation(libs.coil.video)
+    implementation(libs.coil.svg)
 
     // ---- Markdown 渲染：富文本消息（m3 主题，0.39.0 匹配 Kotlin 2.3.0）----
     implementation(libs.markdown.renderer.m3)
