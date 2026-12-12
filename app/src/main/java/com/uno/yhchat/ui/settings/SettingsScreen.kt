@@ -32,11 +32,15 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
@@ -44,18 +48,15 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import com.uno.yhchat.ui.common.MorphLoadingIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -70,7 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -291,16 +292,18 @@ fun SettingsScreen(
                     title = "存储",
                     onBack = { page = PAGE_HOME }
                 ) {
-                    GroupCard {
-                        SettingRow(
+                    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+                        MxSettingsItem(
                             title = "清除图片缓存",
+                            isTop = isTop, isBottom = isBottom,
                             onClick = {
                                 imageLoader.memoryCache?.clear()
                                 scope.launch {
                                     imageLoader.diskCache?.clear()
                                     Toast.makeText(context, "已清除图片缓存", Toast.LENGTH_SHORT).show()
                                 }
-                            }
+                            },
+                            showArrow = true
                         )
                     }
                 }
@@ -309,21 +312,29 @@ fun SettingsScreen(
                     title = "关于",
                     onBack = { page = PAGE_HOME }
                 ) {
-                    GroupCard {
-                        SettingRow(title = "版本", value = BuildConfig.VERSION_NAME)
-                        RowSeparator()
-                        SettingRow(
-                            title = "项目主页",
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
-                                    )
-                                }
-                            }
-                        )
-                        RowSeparator()
-                        SettingRow(title = "消息通知", value = "开发中")
+                    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+                        when (index) {
+                            0 -> MxSettingsItem(
+                                title = "版本", subtitle = BuildConfig.VERSION_NAME,
+                                isTop = isTop, isBottom = isBottom
+                            )
+                            1 -> MxSettingsItem(
+                                title = "项目主页", subtitle = PROJECT_URL,
+                                isTop = isTop, isBottom = isBottom,
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
+                                        )
+                                    }
+                                },
+                                showArrow = true
+                            )
+                            else -> MxSettingsItem(
+                                title = "消息通知", subtitle = "开发中",
+                                isTop = isTop, isBottom = isBottom
+                            )
+                        }
                     }
                 }
             }
@@ -399,7 +410,9 @@ private fun SettingsHomePage(
     onOpenBackground: (String, String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    var searchQuery by remember { mutableStateOf("") }
+    var searchActive by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -408,7 +421,21 @@ private fun SettingsHomePage(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
     ) {
-        SettingsTopBar(title = "设置", onBack = onBack)
+        // mx 风格顶栏：返回 + 标题 + 搜索图标（搜索图标展开搜索栏）
+        MxSettingsTopBar(
+            title = "设置",
+            onBack = onBack,
+            onSearch = { searchActive = true },
+            isSearching = searchActive
+        )
+
+        if (searchActive) {
+            MxSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                onClose = { query = ""; searchActive = false }
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -418,81 +445,33 @@ private fun SettingsHomePage(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                // 搜索框：实时过滤下方分类入口
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    placeholder = { Text("搜索设置") },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = null,
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(24.dp)
-                )
-
-                // 命中项：标题或副标题包含搜索词即显示；搜索词为空时全部显示
-                val q = searchQuery.trim()
+                val q = query.trim()
                 fun matches(title: String, subtitle: String): Boolean =
                     q.isEmpty() || title.contains(q, true) || subtitle.contains(q, true)
 
-                val showAppearance = matches("外观", "主题、气泡风格、图标配色、动效强度、玻璃模糊、大屏模式")
-                val showBackground = matches("聊天背景", "设置全局或单个会话的背景图")
-                val showMessage = matches("消息", "WebSocket 连接状态与连接测试")
-                val showStorage = matches("存储", "清除图片缓存")
-                val showAbout = matches("关于", "版本信息、项目主页")
-                val anyMatch = showAppearance || showBackground || showMessage || showStorage || showAbout
-
-                if (showAppearance || showBackground) {
-                    SectionLabel("个性化")
-                    if (showAppearance) CategoryCard(
-                        icon = Icons.Default.Create,
-                        title = "外观",
-                        subtitle = "主题、气泡风格、动效强度、玻璃模糊、大屏模式",
-                        onClick = { onOpenPage(PAGE_APPEARANCE) }
-                    )
-                    if (showBackground) CategoryCard(
-                        icon = Icons.Default.Star,
-                        title = "聊天背景",
-                        subtitle = "设置全局或单个会话的背景图",
-                        onClick = { onOpenBackground("all", "全局背景") }
-                    )
+                // 每段：标题 + 该段命中项（分段圆角列表）
+                val personal = buildList {
+                    if (matches("外观", "主题、气泡风格、图标配色、动效强度、玻璃模糊、大屏模式"))
+                        add(Triple(Icons.Default.Create, "外观", { onOpenPage(PAGE_APPEARANCE) }))
+                    if (matches("聊天背景", "设置全局或单个会话的背景图"))
+                        add(Triple(Icons.Default.Star, "聊天背景", { onOpenBackground("all", "全局背景") }))
+                }
+                val feature = buildList {
+                    if (matches("消息", "WebSocket 连接状态与连接测试"))
+                        add(Triple(Icons.Default.Email, "消息", { onOpenPage(PAGE_MESSAGE) }))
+                    if (matches("存储", "清除图片缓存"))
+                        add(Triple(Icons.Default.Build, "存储", { onOpenPage(PAGE_STORAGE) }))
+                }
+                val other = buildList {
+                    if (matches("关于", "版本信息、项目主页"))
+                        add(Triple(Icons.Default.Info, "关于", { onOpenPage(PAGE_ABOUT) }))
                 }
 
-                if (showMessage || showStorage) {
-                    SectionLabel("功能")
-                    if (showMessage) CategoryCard(
-                        icon = Icons.Default.Email,
-                        title = "消息",
-                        subtitle = "WebSocket 连接状态与连接测试",
-                        onClick = { onOpenPage(PAGE_MESSAGE) }
-                    )
-                    if (showStorage) CategoryCard(
-                        icon = Icons.Default.Build,
-                        title = "存储",
-                        subtitle = "清除图片缓存",
-                        onClick = { onOpenPage(PAGE_STORAGE) }
-                    )
-                }
+                MxHomeGroup("个性化", personal)
+                MxHomeGroup("功能", feature)
+                MxHomeGroup("其他", other)
 
-                if (showAbout) {
-                    SectionLabel("其他")
-                    CategoryCard(
-                        icon = Icons.Default.Info,
-                        title = "关于",
-                        subtitle = "版本信息、项目主页",
-                        onClick = { onOpenPage(PAGE_ABOUT) }
-                    )
-                }
-
-                if (!anyMatch) {
+                if (personal.isEmpty() && feature.isEmpty() && other.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxWidth().padding(32.dp),
                         contentAlignment = Alignment.Center
@@ -507,56 +486,105 @@ private fun SettingsHomePage(
     }
 }
 
+/** 主页分类段：组标题 + 分段圆角列表。 */
 @Composable
-private fun CategoryCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
+private fun MxHomeGroup(
+    header: String,
+    items: List<Triple<ImageVector, String, () -> Unit>>
 ) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        color = colors.surfaceContainerLow,
-        shape = RoundedCornerShape(20.dp),
+    if (items.isEmpty()) return
+    MxGroupHeader(header)
+    MxSettingsGroup(count = items.size) { index, isTop, isBottom ->
+        val (icon, title, onClick) = items[index]
+        MxSettingsItem(
+            title = title,
+            icon = icon,
+            isTop = isTop,
+            isBottom = isBottom,
+            onClick = onClick,
+            showArrow = true
+        )
+    }
+}
+
+/** mx 风格顶栏：返回 + 标题；右侧搜索按钮点击后展开搜索。 */
+@Composable
+private fun MxSettingsTopBar(
+    title: String,
+    onBack: () -> Unit,
+    onSearch: () -> Unit,
+    isSearching: Boolean
+) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clickable(onClick = onClick)
+            .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.primaryContainer.copy(alpha = 0.5f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.size(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp)
+        IconButton(onClick = onBack) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(Modifier.size(4.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        if (!isSearching) {
+            IconButton(onClick = onSearch) {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = "搜索",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(18.dp)
-            )
         }
     }
 }
+
+/** mx 风格搜索栏：圆角胶囊输入框，实时过滤下方列表。 */
+@Composable
+private fun MxSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(28.dp)),
+        placeholder = { Text("搜索设置") },
+        leadingIcon = {
+            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+        },
+        trailingIcon = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, contentDescription = "关闭搜索", modifier = Modifier.size(20.dp))
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { })
+    )
+}
+
+
 
 // ------------------------------------------------------------
 // 子页面通用容器
@@ -577,7 +605,7 @@ private fun SettingsSubPage(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
     ) {
-        SettingsTopBar(title = title, onBack = onBack)
+        MxSettingsTopBar(title = title, onBack = onBack, onSearch = {}, isSearching = true)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -590,32 +618,6 @@ private fun SettingsSubPage(
                 Spacer(Modifier.height(28.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun SettingsTopBar(title: String, onBack: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "返回",
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(Modifier.size(4.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
     }
 }
 
@@ -642,62 +644,82 @@ private fun AppearanceContent(
     onMotionIntensity: (Float) -> Unit,
     onGlassPreview: () -> Unit
 ) {
-    SectionLabel("显示")
-    GroupCard {
-        SettingRow(title = "主题", value = themeModeLabel(themeMode), onClick = onTheme)
-        RowSeparator()
-        SettingRow(title = "气泡风格", value = bubbleStyleLabel(bubbleStyle), onClick = onBubble)
-        RowSeparator()
-        SettingRow(title = "图标配色", value = iconColorLabel(iconColor), onClick = onIcon)
-        RowSeparator()
-        SettingRow(title = "字体大小", value = "跟随系统")
+    MxGroupHeader("显示")
+    MxSettingsGroup(count = 4) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "主题", subtitle = themeModeLabel(themeMode),
+                isTop = isTop, isBottom = isBottom, onClick = onTheme, showArrow = true
+            )
+            1 -> MxSettingsItem(
+                title = "气泡风格", subtitle = bubbleStyleLabel(bubbleStyle),
+                isTop = isTop, isBottom = isBottom, onClick = onBubble, showArrow = true
+            )
+            2 -> MxSettingsItem(
+                title = "图标配色", subtitle = iconColorLabel(iconColor),
+                isTop = isTop, isBottom = isBottom, onClick = onIcon, showArrow = true
+            )
+            else -> MxSettingsItem(
+                title = "字体大小", subtitle = "跟随系统",
+                isTop = isTop, isBottom = isBottom
+            )
+        }
     }
 
-    SectionLabel("材质")
-    GroupCard {
-        SwitchRow(
-            title = "液态玻璃",
-            description = if (liquidGlassEnabled) "导航与输入栏使用玻璃折射效果" else "关闭（使用普通纯色材质）",
-            checked = liquidGlassEnabled,
-            onCheckedChange = onLiquidGlass
-        )
-        RowSeparator()
-        SwitchRow(
-            title = "悬浮底栏",
-            description = if (floatingNavEnabled) "底栏悬浮于内容之上（带滑动指示器）" else "关闭（使用标准底部导航）",
-            checked = floatingNavEnabled,
-            onCheckedChange = onFloatingNav
-        )
-        RowSeparator()
-        SettingRow(title = "预览效果", value = "实时查看", onClick = onGlassPreview)
+    MxGroupHeader("材质")
+    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "液态玻璃",
+                subtitle = if (liquidGlassEnabled) "导航与输入栏使用玻璃折射效果" else "关闭（使用普通纯色材质）",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = liquidGlassEnabled) },
+                onClick = { onLiquidGlass(!liquidGlassEnabled) }
+            )
+            1 -> MxSettingsItem(
+                title = "悬浮底栏",
+                subtitle = if (floatingNavEnabled) "底栏悬浮于内容之上（带滑动指示器）" else "关闭（使用标准底部导航）",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = floatingNavEnabled) },
+                onClick = { onFloatingNav(!floatingNavEnabled) }
+            )
+            else -> MxSettingsItem(
+                title = "预览效果", subtitle = "实时查看",
+                isTop = isTop, isBottom = isBottom, onClick = onGlassPreview, showArrow = true
+            )
+        }
     }
 
-    SectionLabel("动效")
-    GroupCard {
-        SliderRow(
+    MxGroupHeader("动效")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSliderRow(
             title = "动效强度",
             value = motionIntensity,
             valueRange = 0f..1.5f,
             steps = 3,
             valueLabel = motionIntensityLabel(motionIntensity),
             description = "控制页面转场与元素的动画幅度",
-            enabled = true,
+            isTop = isTop, isBottom = isBottom,
             onValueChange = onMotionIntensity
         )
     }
 
-    SectionLabel("布局")
-    GroupCard {
-        SwitchRow(
+    MxGroupHeader("布局")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSettingsItem(
             title = "大屏模式",
-            description = if (largeScreenMode == "auto") "宽屏设备自动使用侧边导航栏" else "始终使用手机底部导航栏",
-            checked = largeScreenMode == "auto",
-            onCheckedChange = onLargeScreen
+            subtitle = if (largeScreenMode == "auto") "宽屏设备自动使用侧边导航栏" else "始终使用手机底部导航栏",
+            isTop = isTop, isBottom = isBottom,
+            trailing = { MxSwitch(checked = largeScreenMode == "auto") },
+            onClick = { onLargeScreen(largeScreenMode != "auto") }
         )
     }
-    SectionLabel("聊天")
-    GroupCard {
-        SettingRow(title = "聊天背景", value = "设置全局背景", onClick = onBackground)
+    MxGroupHeader("聊天")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSettingsItem(
+            title = "聊天背景", subtitle = "设置全局背景",
+            isTop = isTop, isBottom = isBottom, onClick = onBackground, showArrow = true
+        )
     }
 }
 
@@ -710,66 +732,49 @@ private fun MessageContent(
     onTest: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    SectionLabel("接收")
-    GroupCard {
-        SwitchRow(
+    MxGroupHeader("接收")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSettingsItem(
             title = "实时消息",
-            description = wsStatusText(wsEnabled, wsState),
-            checked = wsEnabled,
-            onCheckedChange = onToggle
+            subtitle = wsStatusText(wsEnabled, wsState),
+            isTop = isTop, isBottom = isBottom,
+            trailing = { MxSwitch(checked = wsEnabled) },
+            onClick = { onToggle(!wsEnabled) }
         )
     }
 
-    SectionLabel("连接测试")
-    GroupCard {
-        // 结果行：根据测试状态显示描述
-        val resultText = when (testState) {
-            is WsTestState.Idle -> "点击下方按钮，用当前账号测试 WebSocket 连接"
-            is WsTestState.Testing -> "正在连接服务器…"
-            is WsTestState.Success -> "连接成功，耗时 ${testState.elapsedMs} ms"
-            is WsTestState.Failure -> "连接失败：${testState.reason}"
-        }
-        val resultColor = when (testState) {
-            is WsTestState.Success -> colors.primary
-            is WsTestState.Failure -> colors.error
-            else -> colors.onSurfaceVariant
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = testState !is WsTestState.Testing, onClick = onTest)
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "测试 WebSocket 连接",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.onSurface
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = resultText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = resultColor
+    MxGroupHeader("连接测试")
+    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+        when (index) {
+            0 -> {
+                val resultText = when (testState) {
+                    is WsTestState.Idle -> "点击下方按钮，用当前账号测试 WebSocket 连接"
+                    is WsTestState.Testing -> "正在连接服务器…"
+                    is WsTestState.Success -> "连接成功，耗时 ${testState.elapsedMs} ms"
+                    is WsTestState.Failure -> "连接失败：${testState.reason}"
+                }
+                val resultColor = when (testState) {
+                    is WsTestState.Success -> colors.primary
+                    is WsTestState.Failure -> colors.error
+                    else -> colors.onSurfaceVariant
+                }
+                MxSettingsItem(
+                    title = "测试 WebSocket 连接",
+                    subtitle = resultText,
+                    isTop = isTop, isBottom = isBottom,
+                    enabled = testState !is WsTestState.Testing,
+                    onClick = onTest,
+                    trailing = if (testState is WsTestState.Testing) {
+                        { MorphLoadingIndicator(modifier = Modifier.size(22.dp)) }
+                    } else null,
+                    showArrow = testState !is WsTestState.Testing
                 )
             }
-            Spacer(Modifier.size(12.dp))
-            if (testState is WsTestState.Testing) {
-                MorphLoadingIndicator(
-                    modifier = Modifier.size(22.dp)
-                )
-            } else {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            else -> MxSettingsItem(
+                title = "服务器", subtitle = BuildConfig.YHCHAT_WS_BASE,
+                isTop = isTop, isBottom = isBottom
+            )
         }
-        RowSeparator()
-        SettingRow(title = "服务器", value = BuildConfig.YHCHAT_WS_BASE)
     }
 }
 
@@ -846,25 +851,6 @@ private fun bubbleStyleLabel(style: String): String = when (style) {
     else -> "Uno 原创"
 }
 
-@Composable
-private fun BubbleStyleOption(
-    label: String,
-    description: String,
-    selected: Boolean,
-    onSelect: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(selected = selected, onClick = onSelect)
-        Spacer(Modifier.size(10.dp))
-        Column {
-            Text(text = label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            Text(text = description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
 
 private fun wsStatusText(enabled: Boolean, state: WebSocketManager.WsState): String = when {
     !enabled -> "已关闭，只在下拉刷新时更新"
@@ -874,41 +860,12 @@ private fun wsStatusText(enabled: Boolean, state: WebSocketManager.WsState): Str
     else -> "未连接"
 }
 
-@Composable
-private fun SwitchRow(
-    title: String,
-    description: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable { onCheckedChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
-            Spacer(Modifier.height(2.dp))
-            Text(text = description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.size(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.onPrimary,
-                checkedTrackColor = colors.primary,
-                uncheckedThumbColor = colors.outline,
-                uncheckedTrackColor = colors.surfaceContainerHighest,
-                uncheckedBorderColor = colors.outlineVariant
-            )
-        )
-    }
-}
 
 /** 带数值标签与说明的滑块行，用于动效强度 / 玻璃模糊等连续设置。 */
+
+/** mx 风格滑块行：带分段圆角背景。 */
 @Composable
-private fun SliderRow(
+private fun MxSliderRow(
     title: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
@@ -916,19 +873,25 @@ private fun SliderRow(
     valueLabel: String,
     description: String,
     enabled: Boolean = true,
+    isTop: Boolean = false,
+    isBottom: Boolean = false,
     onValueChange: (Float) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val shape = settingsItemShape(isTop, isBottom)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 1.dp)
+            .clip(shape)
+            .background(colors.surfaceContainerHigh)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (enabled) colors.onBackground else colors.onSurfaceVariant
+                color = if (enabled) colors.onSurface else colors.onSurfaceVariant
             )
             Spacer(Modifier.weight(1f))
             Text(
@@ -977,68 +940,9 @@ private fun glassBlurLabel(value: Float): String = when {
     else -> "${(value * 100).toInt()}%"
 }
 
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.4.sp,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
-    )
-}
 
-@Composable
-private fun GroupCard(content: @Composable () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
-    ) {
-        Column { content() }
-    }
-}
 
-@Composable
-private fun SettingRow(
-    title: String,
-    value: String = "",
-    onClick: (() -> Unit)? = null,
-    titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onBackground
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(text = title, style = MaterialTheme.typography.titleMedium, color = titleColor)
-        Spacer(Modifier.weight(1f))
-        if (value.isNotEmpty()) {
-            Text(text = value, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (onClick != null) {
-            Spacer(Modifier.size(4.dp))
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}
 
-@Composable
-private fun RowSeparator() {
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-        modifier = Modifier.padding(start = 16.dp)
-    )
-}
 
 // ------------------------------------------------------------
 // 气泡风格预览：用与聊天页一致的形状逻辑，收发各一条示例消息
@@ -1049,13 +953,16 @@ private fun BubblePreviewContent(style: String, onSelect: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val isUno = style == BubbleStyle.UNO
 
-    SectionLabel("实时预览")
-    GroupCard {
+    MxGroupHeader("实时预览")
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.surfaceContainerHigh)
+            .padding(horizontal = 16.dp, vertical = 20.dp)
+    ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surfaceContainerLow)
-                .padding(horizontal = 16.dp, vertical = 20.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)
         ) {
             PreviewBubble(outgoing = false, isUno = isUno, text = "这条消息长什么样，切换风格就能看到～")
@@ -1063,21 +970,25 @@ private fun BubblePreviewContent(style: String, onSelect: (String) -> Unit) {
         }
     }
 
-    SectionLabel("选择风格")
-    GroupCard {
-        BubbleStyleOption(
-            label = "Uno 原创",
-            description = "单侧收角卡片 · 三角尾巴 · 实心主色气泡",
-            selected = isUno,
-            onSelect = { onSelect(BubbleStyle.UNO) }
-        )
-        RowSeparator()
-        BubbleStyleOption(
-            label = "经典",
-            description = "18dp 大圆角 · 组内粘连 · 淡紫容器色",
-            selected = !isUno,
-            onSelect = { onSelect(BubbleStyle.CLASSIC) }
-        )
+    MxGroupHeader("选择风格")
+    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+        if (index == 0) {
+            MxSettingsItem(
+                title = "Uno 原创",
+                subtitle = "单侧收角卡片 · 三角尾巴 · 实心主色气泡",
+                isTop = isTop, isBottom = isBottom,
+                trailing = if (isUno) {{ Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary) }} else null,
+                onClick = { onSelect(BubbleStyle.UNO) }
+            )
+        } else {
+            MxSettingsItem(
+                title = "经典",
+                subtitle = "18dp 大圆角 · 组内粘连 · 淡紫容器色",
+                isTop = isTop, isBottom = isBottom,
+                trailing = if (!isUno) {{ Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary) }} else null,
+                onClick = { onSelect(BubbleStyle.CLASSIC) }
+            )
+        }
     }
 }
 
@@ -1146,19 +1057,20 @@ private fun GlassPreviewContent(
     )
     val previewLabels = listOf("会话", "发现", "社区", "工具", "关于")
 
-    SectionLabel("开关")
-    GroupCard {
-        SwitchRow(
+    MxGroupHeader("开关")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSettingsItem(
             title = "启用液态玻璃",
-            description = "开启后导航栏与输入栏显示玻璃折射质感",
-            checked = enabled,
-            onCheckedChange = onToggle
+            subtitle = "开启后导航栏与输入栏显示玻璃折射质感",
+            isTop = isTop, isBottom = isBottom,
+            trailing = { MxSwitch(checked = enabled) },
+            onClick = { onToggle(!enabled) }
         )
     }
 
-    SectionLabel("折射模糊")
-    GroupCard {
-        SliderRow(
+    MxGroupHeader("折射模糊")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSliderRow(
             title = "玻璃模糊",
             value = blur,
             valueRange = 0f..2f,
@@ -1166,16 +1078,21 @@ private fun GlassPreviewContent(
             valueLabel = glassBlurLabel(blur),
             description = if (enabled) "拖动实时调节下方玻璃的模糊强度" else "开启液态玻璃后生效",
             enabled = enabled,
+            isTop = isTop, isBottom = isBottom,
             onValueChange = onBlurChange
         )
     }
 
-    SectionLabel("实时预览")
-    GroupCard {
+    MxGroupHeader("实时预览")
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.surfaceContainerHigh)
+            .padding(horizontal = 14.dp, vertical = 14.dp)
+    ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
         ) {
             Box(
