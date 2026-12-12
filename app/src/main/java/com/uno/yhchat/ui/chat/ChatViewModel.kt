@@ -435,6 +435,8 @@ class ChatViewModel(
 
                 val payload = RecallMsg.newBuilder()
                     .addMsgId(msgId)
+                    .setChatId(chatId)
+                    .setChatTypeValue(chatType)
                     .build()
 
                 val response = ApiClient.apiService.recallMsg(

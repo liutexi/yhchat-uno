@@ -507,6 +507,22 @@ fun ChatScreen(
                 dismissOnClickOutside = true
             )
         ) {
+            // 弹出动画：从 0.82 缩放 + 淡入，走全局动效强度（关闭时瞬时出现）
+            val motionConfig = LocalMotionConfig.current
+            var menuShown by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { menuShown = true }
+            val menuPop by animateFloatAsState(
+                targetValue = if (menuShown) 1f else 0f,
+                animationSpec = Motion.springBouncy(motionConfig),
+                label = "menu-pop"
+            )
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    scaleX = 0.82f + 0.18f * menuPop
+                    scaleY = 0.82f + 0.18f * menuPop
+                    alpha = menuPop
+                }
+            ) {
             MessageActionMenu(
                 message = msg,
                 onQuote = {
@@ -535,6 +551,7 @@ fun ChatScreen(
                     menuMsg = null
                 }
             )
+            }
         }
     }
 
@@ -1825,18 +1842,18 @@ private fun MessageActionMenu(
 
     Column(
         modifier = Modifier
-            .width(232.dp)
-            .shadow(18.dp, RoundedCornerShape(28.dp))
-            .clip(RoundedCornerShape(28.dp))
+            .width(186.dp)
+            .shadow(12.dp, RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(colors.surfaceContainerHigh)
-            .padding(vertical = 10.dp)
+            .padding(vertical = 5.dp)
     ) {
         MenuActionItem(
             icon = {
                 Text(
                     text = "❝",
-                    fontSize = 26.sp,
-                    lineHeight = 26.sp,
+                    fontSize = 20.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = colors.onSurface
                 )
@@ -1874,7 +1891,7 @@ private fun MessageActionMenu(
 
 @Composable
 private fun MenuVectorIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color) {
-    Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+    Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
 }
 
 @Composable
@@ -1888,14 +1905,14 @@ private fun MenuActionItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 15.dp),
+            .padding(horizontal = 15.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { icon() }
-        Spacer(Modifier.width(18.dp))
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
+        Spacer(Modifier.width(12.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
             color = tint
         )
     }

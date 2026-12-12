@@ -196,6 +196,8 @@ message MsgSendRequest {
 // 撤回消息请求（POST /v1/msg/recall-msg，字段编号与官方 RecallMsg 一致）
 message RecallMsg {
   repeated string msg_id = 2;   // 要撤回的消息 ID 列表
+  string chat_id = 3;           // 信息所属对象 ID
+  ChatType chat_type = 4;       // 信息所属对象类型
 }
 
 // 发送消息响应
