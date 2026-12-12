@@ -44,16 +44,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import com.uno.yhchat.ui.common.MorphLoadingIndicator
@@ -82,7 +87,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
@@ -98,6 +102,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
+import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
@@ -231,19 +236,13 @@ fun SettingsScreen(
         contentColor = MaterialTheme.colorScheme.onBackground
     ) {
         val motionConfig = LocalMotionConfig.current
-        // 设置子页推进：只用小位移 + 淡入淡出，不做整页缩放。
-        // 长列表做 scaleIn/scaleOut 会整页离屏渲染，是设置页卡顿的主因。
-        val density = LocalDensity.current
-        val pagePushPx = with(density) {
-            (LocalConfiguration.current.screenWidthDp * 0.30f).dp.toPx()
-        }.toInt()
+        // 设置子页切换：MD3e fade through（淡出→淡入 + 轻微呼吸缩放），
+        // 比整屏平推更柔和、更贴合同层级的内容切换语义，长列表也不掉帧。
         AnimatedContent(
             targetState = page,
             transitionSpec = {
-                // 进子页从右推入、返回则从左回退。
-                val forward = targetState > initialState
-                Motion.tabPushIn(forward, pagePushPx, motionConfig) togetherWith
-                    Motion.tabPushOut(forward, pagePushPx, motionConfig)
+                Motion.fadeThroughIn(motionConfig) togetherWith
+                    Motion.fadeThroughOut(motionConfig)
             },
             label = "settings-page"
         ) { current ->
@@ -435,7 +434,8 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = squircleShape(28.dp)
         )
     }
 
@@ -466,7 +466,8 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showIconDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = squircleShape(28.dp)
         )
     }
 
@@ -492,7 +493,8 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showStickyLayoutDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = squircleShape(28.dp)
         )
     }
 
@@ -517,7 +519,8 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showStickyDisplayDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = squircleShape(28.dp)
         )
     }
 
@@ -542,7 +545,8 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showStickyAlignDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = squircleShape(28.dp)
         )
     }
 
@@ -563,7 +567,8 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showMenuTriggerDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = squircleShape(28.dp)
         )
     }
 
@@ -584,7 +589,8 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showMenuStyleDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = squircleShape(28.dp)
         )
     }
 }
@@ -599,6 +605,7 @@ private fun SettingsHomePage(
     onOpenBackground: (String, String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val motionConfig = LocalMotionConfig.current
     var searchActive by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -626,7 +633,7 @@ private fun SettingsHomePage(
         if (matches("外观与界面", "主题、布局、字体与个性化"))
             add(
                 HomeEntry(
-                    icon = Icons.Default.Create,
+                    icon = Icons.Default.Palette,
                     tint = colors.primary,
                     title = "外观与界面",
                     subtitle = "主题、布局、字体与个性化",
@@ -636,7 +643,7 @@ private fun SettingsHomePage(
         if (matches("聊天背景", "全局或单个会话的背景图"))
             add(
                 HomeEntry(
-                    icon = Icons.Default.Star,
+                    icon = Icons.Default.Image,
                     tint = colors.tertiary,
                     title = "聊天背景",
                     subtitle = "全局或单个会话的背景图",
@@ -648,7 +655,7 @@ private fun SettingsHomePage(
         if (matches("会话列表", "置顶会话显示与布局"))
             add(
                 HomeEntry(
-                    icon = Icons.Default.Star,
+                    icon = Icons.AutoMirrored.Filled.List,
                     tint = colors.tertiary,
                     title = "会话列表",
                     subtitle = "置顶会话显示与布局",
@@ -658,7 +665,7 @@ private fun SettingsHomePage(
         if (matches("消息与连接", "WebSocket 状态与连接测试"))
             add(
                 HomeEntry(
-                    icon = Icons.Default.Email,
+                    icon = Icons.Default.Wifi,
                     tint = colors.secondary,
                     title = "消息与连接",
                     subtitle = "WebSocket 状态与连接测试",
@@ -668,7 +675,7 @@ private fun SettingsHomePage(
         if (matches("存储", "清除图片缓存"))
             add(
                 HomeEntry(
-                    icon = Icons.Default.Build,
+                    icon = Icons.Default.Storage,
                     tint = colors.primary,
                     title = "存储",
                     subtitle = "清除图片缓存",
@@ -747,12 +754,12 @@ private fun SettingsHomePage(
                             .fillMaxWidth()
                             .height(40.dp)
                             .graphicsLayer { alpha = collapse }
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(squircleShape(20.dp))
                             .background(colors.surfaceContainerHigh)
                             .border(
                                 width = 0.5.dp,
                                 color = colors.outlineVariant.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(20.dp)
+                                shape = squircleShape(20.dp)
                             )
                             .clickable(enabled = collapse > 0.5f) { searchActive = true }
                             .padding(horizontal = 14.dp),
@@ -796,22 +803,32 @@ private fun SettingsHomePage(
                             }
                     ) {
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "设置",
-                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                            color = colors.onSurface
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "设置",
+                                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.onSurface
+                            )
+                            // MD3e 特色：标题旁的图形变换转圈动画，动效关闭时不显示
+                            if (motionConfig.enabled) {
+                                Spacer(Modifier.width(14.dp))
+                                MorphLoadingIndicator(
+                                    modifier = Modifier.size(30.dp),
+                                    color = colors.primary.copy(alpha = 0.9f)
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(18.dp))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(56.dp)
-                                .clip(RoundedCornerShape(28.dp))
+                                .clip(squircleShape(28.dp))
                                 .background(colors.surfaceContainerHigh)
                                 .border(
                                     width = 0.5.dp,
                                     color = colors.outlineVariant.copy(alpha = 0.6f),
-                                    shape = RoundedCornerShape(28.dp)
+                                    shape = squircleShape(28.dp)
                                 )
                                 .clickable { searchActive = true }
                                 .padding(horizontal = 20.dp),
@@ -904,7 +921,7 @@ private fun SettingsSearchTextField(
     TextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = modifier.clip(RoundedCornerShape(26.dp)),
+        modifier = modifier.clip(squircleShape(26.dp)),
         placeholder = { Text("搜索设置") },
         leadingIcon = {
             Icon(
@@ -914,7 +931,7 @@ private fun SettingsSearchTextField(
             )
         },
         singleLine = true,
-        shape = RoundedCornerShape(26.dp),
+        shape = squircleShape(26.dp),
         colors = TextFieldDefaults.colors(
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,

@@ -182,6 +182,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.animation)   // 登录页表单切换动画
     implementation(libs.androidx.compose.material.icons.core) // 登录页输入框/错误条图标
+    implementation(libs.androidx.compose.material.icons.extended) // 设置入口等语义化图标（R8 裁剪，体积影响小）
 
     // ---- Navigation ----
     implementation(libs.androidx.navigation.compose)

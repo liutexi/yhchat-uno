@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
@@ -40,24 +39,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.uno.yhchat.ui.common.settingsSquircleShape
 
-/** 分段圆角：一组内首项上方大圆角、末项下方大圆角，中间完全贴合（连续分段卡）。 */
-internal fun settingsItemShape(isTop: Boolean, isBottom: Boolean): Shape {
-    val corner = 28.dp
-    val middle = 0.dp
-    return when {
-        isTop && isBottom -> RoundedCornerShape(corner)
-        isTop -> RoundedCornerShape(
-            topStart = corner, topEnd = corner,
-            bottomStart = middle, bottomEnd = middle
-        )
-        isBottom -> RoundedCornerShape(
-            topStart = middle, topEnd = middle,
-            bottomStart = corner, bottomEnd = corner
-        )
-        else -> RoundedCornerShape(middle)
-    }
-}
+/** 分段圆角：一组内首项上方大圆角、末项下方大圆角，中间完全贴合（连续分段卡）。
+ *  MD3e：采用超椭圆（squircle）曲线，比普通圆弧更连续饱满。 */
+internal fun settingsItemShape(isTop: Boolean, isBottom: Boolean): Shape =
+    settingsSquircleShape(isTop, isBottom)
 
 /** 分组标题：次要灰紫、labelLarge、start 16dp，克制不抢眼。 */
 @Composable
