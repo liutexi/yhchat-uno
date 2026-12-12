@@ -66,6 +66,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -76,9 +77,12 @@ import coil.imageLoader
 import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.network.WebSocketManager
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
+import com.uno.yhchat.ui.theme.liquidGlass
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -92,6 +96,8 @@ private const val PAGE_APPEARANCE = 1
 private const val PAGE_MESSAGE = 2
 private const val PAGE_STORAGE = 3
 private const val PAGE_ABOUT = 4
+private const val PAGE_GLASS_PREVIEW = 5
+private const val PAGE_BUBBLE_PREVIEW = 6
 
 /** WS 连接测试状态。 */
 private sealed interface WsTestState {
@@ -158,6 +164,7 @@ fun SettingsScreen(
     val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
     val largeScreenMode by settings.largeScreenModeFlow.collectAsState(initial = "auto")
+    val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
     val wsState by WebSocketManager.getInstance().state.collectAsState()
 
     var page by remember { mutableIntStateOf(PAGE_HOME) }
@@ -168,7 +175,6 @@ fun SettingsScreen(
     // 外观页的对话框
     var showThemeDialog by remember { mutableStateOf(false) }
     var showIconDialog by remember { mutableStateOf(false) }
-    var showBubbleDialog by remember { mutableStateOf(false) }
 
     // 返回键：子页先回主页，主页才退出设置
     androidx.activity.compose.BackHandler(enabled = page != PAGE_HOME) {
@@ -201,15 +207,40 @@ fun SettingsScreen(
                         bubbleStyle = bubbleStyle,
                         iconColor = iconColor,
                         largeScreenMode = largeScreenMode,
+                        liquidGlassEnabled = liquidGlassEnabled,
                         onTheme = { showThemeDialog = true },
-                        onBubble = { showBubbleDialog = true },
+                        onBubble = { page = PAGE_BUBBLE_PREVIEW },
                         onIcon = { showIconDialog = true },
                         onBackground = { onOpenBackground("all", "全局背景") },
                         onLargeScreen = { enabled ->
                             scope.launch {
                                 settings.setLargeScreenMode(if (enabled) "auto" else "phone")
                             }
-                        }
+                        },
+                        onLiquidGlass = { enabled ->
+                            scope.launch { settings.setLiquidGlassEnabled(enabled) }
+                        },
+                        onGlassPreview = { page = PAGE_GLASS_PREVIEW }
+                    )
+                }
+
+                PAGE_GLASS_PREVIEW -> SettingsSubPage(
+                    title = "液态玻璃预览",
+                    onBack = { page = PAGE_APPEARANCE }
+                ) {
+                    GlassPreviewContent(
+                        enabled = liquidGlassEnabled,
+                        onToggle = { scope.launch { settings.setLiquidGlassEnabled(it) } }
+                    )
+                }
+
+                PAGE_BUBBLE_PREVIEW -> SettingsSubPage(
+                    title = "气泡风格预览",
+                    onBack = { page = PAGE_APPEARANCE }
+                ) {
+                    BubblePreviewContent(
+                        style = bubbleStyle,
+                        onSelect = { scope.launch { settings.setBubbleStyle(it) } }
                     )
                 }
 
@@ -298,43 +329,6 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        )
-    }
-
-    if (showBubbleDialog) {
-        AlertDialog(
-            onDismissRequest = { showBubbleDialog = false },
-            title = { Text("气泡风格") },
-            text = {
-                Column {
-                    Text(
-                        text = "切换后进入任意会话即可看到效果。经典为圆润大圆角 + 悬浮头像；Uno 原创为单侧收角卡片 + 三角尾巴 + 行内头像。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    BubbleStyleOption(
-                        label = "Uno 原创",
-                        description = "单侧收角卡片 · 三角尾巴 · 行内头像",
-                        selected = bubbleStyle == BubbleStyle.UNO,
-                        onSelect = {
-                            showBubbleDialog = false
-                            scope.launch { settings.setBubbleStyle(BubbleStyle.UNO) }
-                        }
-                    )
-                    BubbleStyleOption(
-                        label = "经典",
-                        description = "大圆角 · 粘连 · 小尾巴（Murexide 风格）",
-                        selected = bubbleStyle == BubbleStyle.CLASSIC,
-                        onSelect = {
-                            showBubbleDialog = false
-                            scope.launch { settings.setBubbleStyle(BubbleStyle.CLASSIC) }
-                        }
-                    )
-                }
-            },
-            confirmButton = { TextButton(onClick = { showBubbleDialog = false }) { Text("取消") } },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     }
@@ -612,11 +606,14 @@ private fun AppearanceContent(
     bubbleStyle: String,
     iconColor: String,
     largeScreenMode: String,
+    liquidGlassEnabled: Boolean,
     onTheme: () -> Unit,
     onBubble: () -> Unit,
     onIcon: () -> Unit,
     onBackground: () -> Unit,
-    onLargeScreen: (Boolean) -> Unit
+    onLargeScreen: (Boolean) -> Unit,
+    onLiquidGlass: (Boolean) -> Unit,
+    onGlassPreview: () -> Unit
 ) {
     SectionLabel("显示")
     GroupCard {
@@ -628,6 +625,19 @@ private fun AppearanceContent(
         RowSeparator()
         SettingRow(title = "字体大小", value = "跟随系统")
     }
+
+    SectionLabel("材质")
+    GroupCard {
+        SwitchRow(
+            title = "液态玻璃",
+            description = if (liquidGlassEnabled) "导航与输入栏使用玻璃折射效果" else "关闭（使用普通纯色材质）",
+            checked = liquidGlassEnabled,
+            onCheckedChange = onLiquidGlass
+        )
+        RowSeparator()
+        SettingRow(title = "预览效果", value = "实时查看", onClick = onGlassPreview)
+    }
+
     SectionLabel("布局")
     GroupCard {
         SwitchRow(
@@ -910,4 +920,198 @@ private fun RowSeparator() {
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
         modifier = Modifier.padding(start = 18.dp)
     )
+}
+
+// ------------------------------------------------------------
+// 气泡风格预览：用与聊天页一致的形状逻辑，收发各一条示例消息
+// ------------------------------------------------------------
+
+@Composable
+private fun BubblePreviewContent(style: String, onSelect: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val isUno = style == BubbleStyle.UNO
+
+    SectionLabel("实时预览")
+    GroupCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.surfaceContainerLow)
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)
+        ) {
+            PreviewBubble(outgoing = false, isUno = isUno, text = "这条消息长什么样，切换风格就能看到～")
+            PreviewBubble(outgoing = true, isUno = isUno, text = "嗯，右滑这条是发送方，颜色更深一点")
+        }
+    }
+
+    SectionLabel("选择风格")
+    GroupCard {
+        BubbleStyleOption(
+            label = "Uno 原创",
+            description = "单侧收角卡片 · 三角尾巴 · 实心主色气泡",
+            selected = isUno,
+            onSelect = { onSelect(BubbleStyle.UNO) }
+        )
+        RowSeparator()
+        BubbleStyleOption(
+            label = "经典",
+            description = "18dp 大圆角 · 组内粘连 · 淡紫容器色",
+            selected = !isUno,
+            onSelect = { onSelect(BubbleStyle.CLASSIC) }
+        )
+    }
+}
+
+@Composable
+private fun PreviewBubble(outgoing: Boolean, isUno: Boolean, text: String) {
+    val colors = MaterialTheme.colorScheme
+    val bubbleColor: Color
+    val textColor: Color
+    val shape: androidx.compose.ui.graphics.Shape
+    if (isUno) {
+        bubbleColor = if (outgoing) colors.primary else colors.surfaceContainerHigh
+        textColor = if (outgoing) colors.onPrimary else colors.onSurface
+        // RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
+        shape = if (outgoing) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
+        else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
+    } else {
+        val full = 18.dp
+        val inner = 4.5.dp
+        bubbleColor = if (outgoing) colors.primaryContainer else colors.surfaceContainerHigh
+        textColor = if (outgoing) colors.onPrimaryContainer else colors.onSurface
+        shape = RoundedCornerShape(
+            topStart = full,
+            topEnd = full,
+            bottomEnd = if (outgoing) 0.dp else full,
+            bottomStart = if (outgoing) full else 0.dp
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (outgoing) androidx.compose.foundation.layout.Arrangement.End
+        else androidx.compose.foundation.layout.Arrangement.Start
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 280.dp)
+                .clip(shape)
+                .background(bubbleColor)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Text(text = text, style = MaterialTheme.typography.bodyMedium, color = textColor)
+        }
+    }
+}
+
+// ------------------------------------------------------------
+// 液态玻璃预览：背景层录制为 backdrop，玻璃卡片在其外部采样（避免自引用）
+// ------------------------------------------------------------
+
+@Composable
+private fun GlassPreviewContent(enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    // 背景层录制为 backdrop；玻璃卡片在其外部采样同一个实例（避免自引用）
+    val glassBackdrop = if (enabled) {
+        rememberLayerBackdrop {
+            drawRect(colors.surface)
+            drawContent()
+        }
+    } else {
+        null
+    }
+
+    SectionLabel("开关")
+    GroupCard {
+        SwitchRow(
+            title = "启用液态玻璃",
+            description = "开启后导航栏与输入栏显示玻璃折射质感",
+            checked = enabled,
+            onCheckedChange = onToggle
+        )
+    }
+
+    SectionLabel("实时预览")
+    GroupCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp)
+                    .clip(RoundedCornerShape(20.dp))
+            ) {
+                // 背景层：彩色块作为可采样的背景（录制源）
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier
+                        )
+                        .background(colors.surfaceContainerLow)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(120.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF6750A4))
+                            .align(Alignment.TopStart)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF00BFA5))
+                            .align(Alignment.CenterEnd)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFF7043))
+                            .align(Alignment.BottomCenter)
+                    )
+                }
+
+                // 玻璃卡片：在背景层外部采样 backdrop
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth(0.8f)
+                        .liquidGlass(
+                            enabled = enabled,
+                            backdrop = glassBackdrop,
+                            shape = RoundedCornerShape(20.dp),
+                            surfaceColor = colors.surfaceContainerHigh.copy(alpha = 0.5f),
+                            blurRadius = 8.dp
+                        )
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "液态玻璃",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurface
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (enabled) "模糊 · 鲜艳度 · 折射" else "已关闭：普通纯色材质",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            Text(
+                text = "玻璃卡片会采样背后的彩色色块；关闭开关可对比效果差异。",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+        }
+    }
 }

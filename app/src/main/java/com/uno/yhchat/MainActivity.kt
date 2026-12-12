@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.uno.yhchat.ui.main.MainScreen
 import com.uno.yhchat.ui.login.LoginScreen
+import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.UnoTheme
 import kotlinx.coroutines.flow.firstOrNull
 
@@ -37,7 +39,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             // 主题模式存 DataStore，改设置后整棵树重组，立刻生效
             val themeMode by settings.themeModeFlow.collectAsState(initial = "dark")
+            // 液态玻璃开关：全局提供，聊天页 / 悬浮底栏 / 预览页统一联动
+            val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
 
+            CompositionLocalProvider(LocalLiquidGlassEnabled provides liquidGlassEnabled) {
             UnoTheme(themeMode = themeMode) {
                 // null = 还在读本地 Token，先不渲染导航，避免登录页闪一下
                 var startDestination by remember { mutableStateOf<String?>(null) }
@@ -78,6 +83,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
             }
         }
     }

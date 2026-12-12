@@ -27,6 +27,16 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_ICON_COLOR = stringPreferencesKey("icon_color")
         private val KEY_BUBBLE_STYLE = stringPreferencesKey("bubble_style")
         private val KEY_LARGE_SCREEN_MODE = stringPreferencesKey("large_screen_mode")
+        private val KEY_LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
+    }
+
+    /** 液态玻璃效果开关；默认关闭，避免低端设备误开导致绘制负担 */
+    val liquidGlassEnabledFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_LIQUID_GLASS] ?: false
+    }
+
+    suspend fun setLiquidGlassEnabled(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_LIQUID_GLASS] = enabled }
     }
 
     /** 主题模式流；没设置过时默认深色（Uno 原本就是深色优先） */

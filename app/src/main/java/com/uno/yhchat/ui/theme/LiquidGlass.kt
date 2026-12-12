@@ -9,6 +9,7 @@ package com.uno.yhchat.ui.theme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,8 +24,8 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.shadow.Shadow
 
-/** 全局液态玻璃开关（默认开启；backdrop 内部对低版本系统自动降级为纯色）。 */
-val LocalLiquidGlassEnabled = staticCompositionLocalOf { true }
+/** 全局液态玻璃开关（默认关闭；由 MainActivity 从设置读取后提供）。 */
+val LocalLiquidGlassEnabled = compositionLocalOf { false }
 
 /** 当前页面共享的 Backdrop，由页面用 rememberLayerBackdrop 创建并向下提供。 */
 val LocalLiquidGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }

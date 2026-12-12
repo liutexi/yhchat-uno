@@ -15,15 +15,25 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Edit
@@ -33,8 +43,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -52,8 +60,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
@@ -64,6 +78,8 @@ import com.uno.yhchat.ui.common.rememberPagePushPx
 import com.uno.yhchat.ui.mine.MineScreen
 import com.uno.yhchat.ui.settings.ChatBackgroundScreen
 import com.uno.yhchat.ui.settings.SettingsScreen
+import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
+import com.uno.yhchat.ui.theme.liquidGlass
 
 @Composable
 fun MainScreen(
@@ -176,13 +192,6 @@ private fun MainTabs(
     // Tab 之间是平级关系，用淡入淡出，不给方向感
     val tabs = rememberSaveableStateHolder()
 
-    val navColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = colors.onPrimaryContainer,
-        selectedTextColor = colors.onSurface,
-        indicatorColor = colors.primaryContainer,
-        unselectedIconColor = colors.onSurfaceVariant,
-        unselectedTextColor = colors.onSurfaceVariant
-    )
     val navItems = listOf(
         Triple(Icons.Default.Email, "会话", 0),
         Triple(Icons.Default.Person, "通讯录", 1),
@@ -191,8 +200,19 @@ private fun MainTabs(
         Triple(Icons.Default.Face, "我", 4)
     )
 
+    // 液态玻璃开关：开启时悬浮底栏用玻璃材质，并录制内容区作为采样源
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val navBackdrop = if (glassEnabled && !isLargeScreen) {
+        rememberLayerBackdrop {
+            drawRect(colors.background)
+            drawContent()
+        }
+    } else {
+        null
+    }
+
     Row(modifier = Modifier.fillMaxSize()) {
-        // 大屏：侧边导航栏；小屏：底部导航栏
+        // 大屏：侧边导航栏
         if (isLargeScreen) {
             NavigationRail(
                 containerColor = colors.surface,
@@ -218,59 +238,125 @@ private fun MainTabs(
             }
         }
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize().weight(1f),
-            containerColor = colors.background,
-            bottomBar = {
-                if (!isLargeScreen) {
-                    NavigationBar(
-                        containerColor = colors.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        navItems.forEach { (icon, label, index) ->
-                            NavigationBarItem(
-                                selected = selectedTab == index,
-                                onClick = { selectedTab = index },
-                                icon = { Icon(icon, contentDescription = null) },
-                                label = { Text(label) },
-                                colors = navColors
-                            )
+        // 小屏：内容区 + 悬浮底栏。内容区录制为 backdrop，悬浮栏在其外部采样（避免自引用）
+        Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = colors.background,
+                bottomBar = { Spacer(Modifier.height(0.dp)) }   // 底栏悬浮，不占 Scaffold 槽位
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = innerPadding.calculateBottomPadding())
+                        .then(
+                            if (navBackdrop != null) Modifier.layerBackdrop(navBackdrop) else Modifier
+                        )
+                ) {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut()
+                        },
+                        label = "tab-switch"
+                    ) { tab ->
+                        tabs.SaveableStateProvider(tab) {
+                            when (tab) {
+                                0 -> ChatListScreen(
+                                    onSessionExpired = onSessionExpired,
+                                    onOpenChat = onOpenChat
+                                )
+
+                                1 -> ComingSoonScreen("通讯录")
+                                2 -> ComingSoonScreen("社区")
+                                3 -> ComingSoonScreen("发现")
+
+                                else -> MineScreen(
+                                    onLoggedOut = onSessionExpired,
+                                    onOpenSettings = onOpenSettings
+                                )
+                            }
                         }
                     }
                 }
             }
-        ) { innerPadding ->
-            // 只吃掉底部内边距；顶栏的 status bar 内边距由各页面自己处理
-            Box(
+
+            if (!isLargeScreen) {
+                FloatingNavBar(
+                    items = navItems,
+                    selectedTab = selectedTab,
+                    onSelect = { selectedTab = it },
+                    backdrop = navBackdrop,
+                    glassEnabled = glassEnabled,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp)
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                        )
+                        .padding(bottom = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+/** 悬浮底部导航栏：圆角胶囊容器，开启液态玻璃时采样内容区 backdrop。 */
+@Composable
+private fun FloatingNavBar(
+    items: List<Triple<ImageVector, String, Int>>,
+    selectedTab: Int,
+    onSelect: (Int) -> Unit,
+    backdrop: Backdrop?,
+    glassEnabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .liquidGlass(
+                enabled = glassEnabled,
+                backdrop = backdrop,
+                shape = RoundedCornerShape(28.dp),
+                surfaceColor = colors.surfaceContainerHigh.copy(alpha = 0.92f),
+                blurRadius = 8.dp
+            ),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { (icon, label, index) ->
+            val selected = selectedTab == index
+            Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = innerPadding.calculateBottomPadding())
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = { onSelect(index) })
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                AnimatedContent(
-                    targetState = selectedTab,
-                    transitionSpec = {
-                        Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut()
-                    },
-                    label = "tab-switch"
-                ) { tab ->
-                    tabs.SaveableStateProvider(tab) {
-                        when (tab) {
-                            0 -> ChatListScreen(
-                                onSessionExpired = onSessionExpired,
-                                onOpenChat = onOpenChat
-                            )
-
-                            1 -> ComingSoonScreen("通讯录")
-                            2 -> ComingSoonScreen("社区")
-                            3 -> ComingSoonScreen("发现")
-
-                            else -> MineScreen(
-                                onLoggedOut = onSessionExpired,
-                                onOpenSettings = onOpenSettings
-                            )
-                        }
-                    }
+                Box(
+                    modifier = Modifier
+                        .size(width = 52.dp, height = 30.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (selected) colors.primaryContainer else Color.Transparent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) colors.onSurface else colors.onSurfaceVariant
+                )
             }
         }
     }
