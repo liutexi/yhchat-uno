@@ -26,6 +26,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_WS_ENABLED = booleanPreferencesKey("ws_enabled")
         private val KEY_ICON_COLOR = stringPreferencesKey("icon_color")
         private val KEY_BUBBLE_STYLE = stringPreferencesKey("bubble_style")
+        private val KEY_CHAT_BG_PATH = stringPreferencesKey("chat_bg_path")
     }
 
     /** 主题模式流；没设置过时默认深色（Uno 原本就是深色优先） */
@@ -62,5 +63,16 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setBubbleStyle(style: String) {
         context.settingsStore.edit { it[KEY_BUBBLE_STYLE] = style }
+    }
+
+    /** 聊天背景图本地路径；空字符串表示用默认纯色背景 */
+    val chatBackgroundPathFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_CHAT_BG_PATH] ?: ""
+    }
+
+    suspend fun setChatBackgroundPath(path: String) {
+        context.settingsStore.edit {
+            if (path.isEmpty()) it.remove(KEY_CHAT_BG_PATH) else it[KEY_CHAT_BG_PATH] = path
+        }
     }
 }

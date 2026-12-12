@@ -205,6 +205,8 @@ fun ChatScreen(
     val isGroup = conversation.chatType == 2
     val bubbleStyle by UnoApplication.instance.settingsDataStore.bubbleStyleFlow
         .collectAsState(initial = BubbleStyle.UNO)
+    val chatBgPath by UnoApplication.instance.settingsDataStore.chatBackgroundPathFlow
+        .collectAsState(initial = "")
 
     var input by rememberSaveable { mutableStateOf("") }
     // 点开的图片地址（null = 没在看图）
@@ -256,6 +258,20 @@ fun ChatScreen(
         )
 
         Box(modifier = Modifier.weight(1f)) {
+            // 聊天背景：底层铺自定义图片，再盖一层半透明遮罩保证气泡文字可读
+            if (chatBgPath.isNotEmpty()) {
+                AsyncImage(
+                    model = chatBgPath,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(colors.background.copy(alpha = 0.72f))
+                )
+            }
             when {
                 state.messages.isNotEmpty() -> MessageList(
                     messages = state.messages,
