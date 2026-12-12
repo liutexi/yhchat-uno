@@ -878,12 +878,12 @@ private fun SwitchRow(
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { onCheckedChange(!checked) }.padding(horizontal = 18.dp, vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth().clickable { onCheckedChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge, color = colors.onBackground)
-            Spacer(Modifier.height(3.dp))
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
+            Spacer(Modifier.height(2.dp))
             Text(text = description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.size(12.dp))
@@ -917,12 +917,12 @@ private fun SliderRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleMedium,
                 color = if (enabled) colors.onBackground else colors.onSurfaceVariant
             )
             Spacer(Modifier.weight(1f))
@@ -976,20 +976,20 @@ private fun glassBlurLabel(value: Float): String = when {
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        fontSize = 12.sp,
+        style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.4.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 6.dp)
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
     )
 }
 
 @Composable
 private fun GroupCard(content: @Composable () -> Unit) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
     ) {
         Column { content() }
     }
@@ -1007,10 +1007,10 @@ private fun SettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+        Text(text = title, style = MaterialTheme.typography.titleMedium, color = titleColor)
         Spacer(Modifier.weight(1f))
         if (value.isNotEmpty()) {
             Text(text = value, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1031,7 +1031,7 @@ private fun SettingRow(
 private fun RowSeparator() {
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-        modifier = Modifier.padding(start = 18.dp)
+        modifier = Modifier.padding(start = 16.dp)
     )
 }
 
