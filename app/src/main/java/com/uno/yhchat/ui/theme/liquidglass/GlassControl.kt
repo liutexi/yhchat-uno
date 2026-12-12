@@ -10,6 +10,7 @@ package com.uno.yhchat.ui.theme.liquidglass
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,8 +75,8 @@ fun Modifier.glassControl(
                 val maxOffset = size.minDimension
                 val initialDerivative = 0.035f
                 val offset = interactiveHighlight.offset
-                translationX = maxOffset * tanh(initialDerivative * offset.x / maxOffset)
-                translationY = maxOffset * tanh(initialDerivative * offset.y / maxOffset)
+                translationX = (maxOffset * tanh(initialDerivative * offset.x / maxOffset)).toFloat()
+                translationY = (maxOffset * tanh(initialDerivative * offset.y / maxOffset)).toFloat()
                 val maxDragScale = 3f.dp.toPx() / size.height
                 val offsetAngle = atan2(offset.y, offset.x)
                 val dragScaleX = maxDragScale * abs(cos(offsetAngle) * offset.x / size.maxDimension) *
