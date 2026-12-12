@@ -84,6 +84,7 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
 import com.uno.yhchat.ui.chatlist.ChatListScreen
+import com.uno.yhchat.ui.contacts.ContactsScreen
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
@@ -307,7 +308,10 @@ private fun MainTabs(
                                     onOpenChat = onOpenChat
                                 )
 
-                                1 -> ComingSoonScreen("通讯录")
+                                1 -> ContactsScreen(
+                                    onSessionExpired = onSessionExpired,
+                                    onOpenChat = onOpenChat
+                                )
                                 2 -> ComingSoonScreen("社区")
                                 3 -> ComingSoonScreen("发现")
 

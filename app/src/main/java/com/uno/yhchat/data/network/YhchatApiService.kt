@@ -106,4 +106,11 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: RequestBody
     ): Response<ResponseBody>
+
+    /** 获取通讯录（好友/群聊/机器人分组）：body 为 AddressBookListRequest 序列化字节 */
+    @POST("v1/friend/address-book-list")
+    suspend fun getAddressBookList(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
 }

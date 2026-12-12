@@ -186,3 +186,19 @@ data class Conversation(
     val isAt: Boolean = false,          // 是否被 @
     val isDoNotDisturb: Boolean = false // 免打扰
 )
+
+/** 通讯录联系人：好友 / 群聊 / 机器人统一模型 */
+data class Contact(
+    val chatId: String = "",
+    val chatType: Int = 1,              // ChatType：1=用户 2=群聊 3=机器人
+    val name: String = "",
+    val avatarUrl: String = "",
+    val permissionLevel: Int = 0,       // 群权限：群主 100 / 管理员 2
+    val isDoNotDisturb: Boolean = false
+)
+
+/** 通讯录分组：如「用户」「我加入的群聊」「机器人」 */
+data class ContactGroup(
+    val title: String = "",
+    val contacts: List<Contact> = emptyList()
+)

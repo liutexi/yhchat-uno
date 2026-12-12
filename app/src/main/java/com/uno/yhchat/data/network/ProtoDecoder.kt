@@ -7,10 +7,13 @@ package com.uno.yhchat.data.network
 
 import com.google.protobuf.InvalidProtocolBufferException
 import com.uno.yhchat.data.model.ChatMessage
+import com.uno.yhchat.data.model.Contact
+import com.uno.yhchat.data.model.ContactGroup
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.model.MessageContent
 import com.uno.yhchat.data.model.Sender
 import com.uno.yhchat.data.model.UserInfo
+import com.uno.yhchat.proto.AddressBookListResponse
 import com.uno.yhchat.proto.Content
 import com.uno.yhchat.proto.ConversationListResponse
 import com.uno.yhchat.proto.GetSelfMedal
@@ -184,6 +187,42 @@ object ProtoDecoder {
         isAt = at,
         isDoNotDisturb = doNotDisturb
     )
+
+    /**
+     * 解码 POST /v1/friend/address-book-list 的响应体 → 通讯录分组列表
+     * 服务端按「用户 / 我加入的群聊 / 机器人」分组返回；这里保留分组结构，
+     * 并按标题推断 chatType 供 UI 区分图标与跳转。
+     */
+    fun decodeAddressBook(bytes: ByteArray): Result<List<ContactGroup>> = runCatching {
+        val response = AddressBookListResponse.parseFrom(bytes)
+        val header = response.header
+        if (header.codeValue == 2) throw SessionExpiredException()
+        if (header.codeValue != 1) {
+            throw IllegalStateException(
+                header.message.takeIf { it.isNotBlank() } ?: "获取通讯录失败（code=${header.codeValue}）"
+            )
+        }
+        response.dataList.map { group ->
+            val inferredType = when {
+                group.listName.contains("群") -> 2
+                group.listName.contains("机器人") || group.listName.contains("bot", true) -> 3
+                else -> 1
+            }
+            ContactGroup(
+                title = group.listName.ifBlank { "联系人" },
+                contacts = group.dataList.map { c ->
+                    Contact(
+                        chatId = c.chatId,
+                        chatType = inferredType,
+                        name = c.name,
+                        avatarUrl = c.avatarUrl,
+                        permissionLevel = c.permissionLevel,
+                        isDoNotDisturb = c.noDisturb
+                    )
+                }
+            )
+        }.filter { it.contacts.isNotEmpty() }
+    }
 
     /** 工具：判断解析失败是否因为字节流非法 */
     fun isInvalidProto(e: Throwable): Boolean = e is InvalidProtocolBufferException
