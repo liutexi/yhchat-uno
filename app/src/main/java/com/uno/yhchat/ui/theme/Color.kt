@@ -29,6 +29,15 @@ val UnoOnSurface = Color(0xFFE6E0E9)
 val UnoSurfaceVariant = Color(0xFF49454F)   // 输入框 / 卡片
 val UnoOnSurfaceVariant = Color(0xFFCAC4D0) // 次要文字
 
+// ---- 表面容器层级（深色，从背景 #141218 逐级提亮）----
+val UnoSurfaceDim = Color(0xFF141218)
+val UnoSurfaceBright = Color(0xFF3B383E)
+val UnoSurfaceContainerLowest = Color(0xFF0F0D13)
+val UnoSurfaceContainerLow = Color(0xFF1D1B20)
+val UnoSurfaceContainer = Color(0xFF211F26)
+val UnoSurfaceContainerHigh = Color(0xFF2B2930)
+val UnoSurfaceContainerHighest = Color(0xFF36343B)
+
 // ---- 描边 / 分割线 ----
 val UnoOutline = Color(0xFF938F99)
 val UnoOutlineVariant = Color(0xFF49454F)
@@ -59,6 +68,15 @@ val UnoLightSurface = Color(0xFFFEF7FF)
 val UnoLightOnSurface = Color(0xFF1D1B20)
 val UnoLightSurfaceVariant = Color(0xFFE7E0EC)
 val UnoLightOnSurfaceVariant = Color(0xFF49454F)
+
+// ---- 表面容器层级（浅色）----
+val UnoLightSurfaceDim = Color(0xFFDED8E1)
+val UnoLightSurfaceBright = Color(0xFFFEF7FF)
+val UnoLightSurfaceContainerLowest = Color(0xFFFFFFFF)
+val UnoLightSurfaceContainerLow = Color(0xFFF7F2FA)
+val UnoLightSurfaceContainer = Color(0xFFF3EDF7)
+val UnoLightSurfaceContainerHigh = Color(0xFFECE6F0)
+val UnoLightSurfaceContainerHighest = Color(0xFFE6E0E9)
 
 val UnoLightOutline = Color(0xFF79747E)
 val UnoLightOutlineVariant = Color(0xFFCAC4D0)

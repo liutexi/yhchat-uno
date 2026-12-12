@@ -8,6 +8,7 @@ package com.uno.yhchat.ui.theme
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -49,6 +50,14 @@ private val UnoColorScheme = darkColorScheme(
     outline = UnoOutline,
     outlineVariant = UnoOutlineVariant,
 
+    surfaceDim = UnoSurfaceDim,
+    surfaceBright = UnoSurfaceBright,
+    surfaceContainerLowest = UnoSurfaceContainerLowest,
+    surfaceContainerLow = UnoSurfaceContainerLow,
+    surfaceContainer = UnoSurfaceContainer,
+    surfaceContainerHigh = UnoSurfaceContainerHigh,
+    surfaceContainerHighest = UnoSurfaceContainerHighest,
+
     error = UnoError,
     onError = UnoOnError,
     errorContainer = UnoErrorContainer,
@@ -78,6 +87,14 @@ private val UnoLightColorScheme = lightColorScheme(
 
     outline = UnoLightOutline,
     outlineVariant = UnoLightOutlineVariant,
+
+    surfaceDim = UnoLightSurfaceDim,
+    surfaceBright = UnoLightSurfaceBright,
+    surfaceContainerLowest = UnoLightSurfaceContainerLowest,
+    surfaceContainerLow = UnoLightSurfaceContainerLow,
+    surfaceContainer = UnoLightSurfaceContainer,
+    surfaceContainerHigh = UnoLightSurfaceContainerHigh,
+    surfaceContainerHighest = UnoLightSurfaceContainerHighest,
 
     error = UnoLightError,
     onError = UnoLightOnError,
@@ -154,6 +171,8 @@ fun UnoTheme(
         content = {
             // 液态玻璃材质：轮廓样式、模糊倍率、高级材质开关
             CompositionLocalProvider(
+                // 根节点没有 Surface，这里统一提供内容色，避免深色下默认黑字
+                LocalContentColor provides colorScheme.onBackground,
                 LocalMaterialOutline provides MaterialOutline.STROKE,
                 LocalAdvancedMaterialsEnabled provides true,
                 LocalLegacyBlurRegistry provides legacyBlurRegistry,

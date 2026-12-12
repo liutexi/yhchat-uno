@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -98,6 +99,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
@@ -293,11 +295,9 @@ fun ChatScreen(
             ChatTopBar(
                 name = conversation.name,
                 avatarUrl = conversation.avatarUrl,
+                isGroup = isGroup,
                 onBack = onBack,
-                onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() },
-                backdrop = liquidBackdrop,
-                hazeState = hazeState,
-                glassEnabled = liquidGlassEnabled
+                onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
             )
 
             // 消息区作为 backdrop 源层（背景图 + 列表）；玻璃输入栏在其外部采样，避免自引用递归。
@@ -442,110 +442,106 @@ fun ChatScreen(
 }
 
 // ------------------------------------------------------------
-// 顶栏：40dp 头像 + 粗标题，右侧一个圆形更多按钮
+// 顶栏：渐变描边环头像 + 双行标题 + 圆形按钮（Uno 自有语言，不依赖玻璃材质）
 // ------------------------------------------------------------
 
 @Composable
 private fun ChatTopBar(
     name: String,
     avatarUrl: String,
+    isGroup: Boolean,
     onBack: () -> Unit,
-    onMoreClick: () -> Unit,
-    backdrop: Backdrop?,
-    hazeState: HazeState,
-    glassEnabled: Boolean
+    onMoreClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val capsuleShape = RoundedCornerShape(24.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .padding(start = 2.dp, end = 4.dp),
+            .heightIn(min = 56.dp)
+            .padding(start = 6.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 返回：圆形玻璃按钮（液态玻璃开启时折射，关闭时 haze 毛玻璃）
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .glassControl(
-                    shape = CircleShape,
-                    liquidBackdrop = backdrop,
-                    hazeState = hazeState,
-                    useGlassBar = glassEnabled,
-                    isInteractive = false
-                )
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center
-        ) {
+        TopBarCircleButton(onClick = onBack) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "返回",
                 tint = colors.onSurface,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
 
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(10.dp))
 
-        // 头像 + 标题：胶囊玻璃容器，与底部液态悬浮输入框同一材质语言
-        Row(
+        // 头像：主色渐变描边环，给会话对象一个识别符号
+        Box(
             modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 46.dp)
-                .glassControl(
-                    shape = capsuleShape,
-                    liquidBackdrop = backdrop,
-                    hazeState = hazeState,
-                    useGlassBar = glassEnabled,
-                    isInteractive = false
+                .size(40.dp)
+                .background(
+                    brush = Brush.sweepGradient(
+                        listOf(colors.primary, colors.tertiary, colors.secondary, colors.primary)
+                    ),
+                    shape = CircleShape
                 )
-                .padding(start = 6.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(1.5.dp)
         ) {
             RemoteAvatar(
                 url = avatarUrl,
-                size = 36.dp,
+                size = 37.dp,
                 contentDescription = name.takeIf { it.isNotBlank() }
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = name.ifBlank { "会话" },
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
             )
         }
 
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(11.dp))
 
-        // 更多：圆形玻璃按钮（占位）
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .glassControl(
-                    shape = CircleShape,
-                    liquidBackdrop = backdrop,
-                    hazeState = hazeState,
-                    useGlassBar = glassEnabled,
-                    isInteractive = false
-                )
-                .clickable(onClick = onMoreClick),
-            contentAlignment = Alignment.Center
-        ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name.ifBlank { "会话" },
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp
+                ),
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (isGroup) "群聊" else "私聊",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant
+            )
+        }
+
+        Spacer(Modifier.width(8.dp))
+
+        TopBarCircleButton(onClick = onMoreClick) {
             Icon(
                 imageVector = Icons.Default.MoreVert,
                 contentDescription = "更多",
                 tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
+    }
+}
+
+/** 顶栏圆形按钮：半透明表面 + 细描边，深浅色下都干净，不吃 backdrop。 */
+@Composable
+private fun TopBarCircleButton(
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(colors.surfaceContainerHigh)
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.5f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
 
@@ -673,6 +669,8 @@ private fun MessageList(
                 items = ordered,
                 listHeightPx = listHeightPx,
                 myAvatarUrl = myAvatarUrl,
+                // 头像不得越过列表为悬浮输入栏预留的这块空间
+                bottomGuard = bottomSpacing,
                 modifier = Modifier.matchParentSize()
             )
         }
@@ -709,14 +707,15 @@ private fun FloatingAvatarsLayer(
     items: List<ChatMessage>,
     listHeightPx: Int,
     myAvatarUrl: String,
+    bottomGuard: Dp,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     val avatarSizePx = with(density) { AvatarSize.toPx() }
     // 气泡粘连压扁的角，作为头像贴边时的内缩量
     val bubbleInsetPx = with(density) { BUBBLE_INNER_CORNER_DP.dp.toPx() }
-    // 头像底部与列表底边的安全间距，防止压到下方输入栏
-    val bottomGuardPx = with(density) { 4.dp.toPx() }
+    // 头像底部与列表底边的安全间距：等于为悬浮输入栏预留的留白，避免被输入栏压住
+    val bottomGuardPx = with(density) { bottomGuard.toPx() }
 
     val placements by remember(items, listHeightPx, avatarSizePx, bubbleInsetPx, bottomGuardPx, myAvatarUrl) {
         derivedStateOf {

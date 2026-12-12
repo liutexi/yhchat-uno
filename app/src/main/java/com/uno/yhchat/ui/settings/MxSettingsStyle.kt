@@ -7,6 +7,7 @@
 package com.uno.yhchat.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -87,10 +87,12 @@ internal fun MxSettingsItem(
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = settingsItemShape(isTop, isBottom)
+    // 注意：不要用 LocalContentColor —— 项目根节点没有 Surface 提供 contentColor，
+    // 深色下会回落到 Color.Black，导致文字/图标在深色卡片上完全看不见。
     val contentColor = when {
         destructive -> colors.error
-        enabled -> LocalContentColor.current
-        else -> LocalContentColor.current.copy(alpha = 0.38f)
+        enabled -> colors.onSurface
+        else -> colors.onSurface.copy(alpha = 0.38f)
     }
     Row(
         modifier = Modifier
@@ -98,9 +100,15 @@ internal fun MxSettingsItem(
             .padding(horizontal = 16.dp, vertical = 1.dp)
             .clip(shape)
             .background(colors.surfaceContainerHigh)
-            .heightIn(min = 56.dp)
+            // 单行 56dp / 双行 72dp，与 mx 的分段列表项一致
+            .heightIn(min = if (subtitle != null) 72.dp else 56.dp)
+            .border(
+                width = 0.5.dp,
+                color = colors.outlineVariant.copy(alpha = 0.5f),
+                shape = shape
+            )
             .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
@@ -140,28 +148,38 @@ internal fun MxSettingsItem(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
-                tint = LocalContentColor.current.copy(alpha = 0.5f)
+                tint = colors.onSurfaceVariant.copy(alpha = 0.5f)
             )
         }
     }
 }
 
-/** 带勾选图标的开关，复刻 mx 的 StyledSwitch 观感。 */
+/** 带勾选图标的开关，复刻 mx 的 StyledSwitch 观感；配色沿用 Uno 主色，深色下不刺眼。 */
 @Composable
 internal fun MxSwitch(
     checked: Boolean,
     enabled: Boolean = true
 ) {
+    val colors = MaterialTheme.colorScheme
     Switch(
         checked = checked,
         onCheckedChange = null,
         enabled = enabled,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = colors.onPrimary,
+            checkedTrackColor = colors.primary,
+            checkedBorderColor = colors.primary,
+            uncheckedThumbColor = colors.outline,
+            uncheckedTrackColor = colors.surfaceContainerHighest,
+            uncheckedBorderColor = colors.outlineVariant
+        ),
         thumbContent = if (checked) {
             {
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                    tint = colors.onPrimary
                 )
             }
         } else null
@@ -191,7 +209,7 @@ internal fun MxDropdownArrow() {
         imageVector = Icons.Default.KeyboardArrowDown,
         contentDescription = null,
         modifier = Modifier.size(20.dp),
-        tint = LocalContentColor.current.copy(alpha = 0.5f)
+        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     )
 }
 

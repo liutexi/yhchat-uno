@@ -54,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -70,7 +71,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,7 +86,6 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
-import com.uno.yhchat.ui.common.rememberPagePushPx
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
@@ -188,20 +190,26 @@ fun SettingsScreen(
         page = PAGE_HOME
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        // 显式给出内容色：项目根节点没有 Surface，缺失时深色下文字会回落成黑色
+        contentColor = MaterialTheme.colorScheme.onBackground
     ) {
         val motionConfig = LocalMotionConfig.current
-        val pagePushPx = rememberPagePushPx()
+        // 设置子页推进：只用小位移 + 淡入淡出，不做整页缩放。
+        // 长列表做 scaleIn/scaleOut 会整页离屏渲染，是设置页卡顿的主因。
+        val density = LocalDensity.current
+        val pagePushPx = with(density) {
+            (LocalConfiguration.current.screenWidthDp * 0.30f).dp.toPx()
+        }.toInt()
         AnimatedContent(
             targetState = page,
             transitionSpec = {
-                // 参考 mx 的层级推进：进子页从右推入、返回则从左回退。
+                // 进子页从右推入、返回则从左回退。
                 val forward = targetState > initialState
-                Motion.enter(forward, pagePushPx, motionConfig) togetherWith
-                    Motion.exit(forward, pagePushPx, motionConfig)
+                Motion.tabPushIn(forward, pagePushPx, motionConfig) togetherWith
+                    Motion.tabPushOut(forward, pagePushPx, motionConfig)
             },
             label = "settings-page"
         ) { current ->
