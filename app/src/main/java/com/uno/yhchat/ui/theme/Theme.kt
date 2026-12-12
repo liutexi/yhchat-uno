@@ -115,10 +115,12 @@ private val UnoTypography = Typography().let { base ->
  * Uno 应用主题。
  *
  * @param themeMode "dark"（默认）/ "light" / "system"，来自设置页，持久化在 DataStore。
+ * @param glassBlur 液态玻璃模糊强度倍率，来自设置页；0=不模糊，1=标准，2=强。
  */
 @Composable
 fun UnoTheme(
     themeMode: String = ThemeMode.DARK,
+    glassBlur: Float = 1f,
     content: @Composable () -> Unit
 ) {
     val dark = when (themeMode) {
@@ -151,7 +153,7 @@ fun UnoTheme(
             CompositionLocalProvider(
                 LocalMaterialOutline provides MaterialOutline.STROKE,
                 LocalAdvancedMaterialsEnabled provides true,
-                LocalLiquidGlassBlur provides 1f
+                LocalLiquidGlassBlur provides glassBlur
             ) {
                 content()
             }

@@ -50,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
@@ -80,6 +81,7 @@ import com.uno.yhchat.data.network.WebSocketManager
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.common.Motion
+import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
@@ -166,6 +168,8 @@ fun SettingsScreen(
     val largeScreenMode by settings.largeScreenModeFlow.collectAsState(initial = "auto")
     val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
     val floatingNavEnabled by settings.floatingNavEnabledFlow.collectAsState(initial = true)
+    val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
+    val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
     val wsState by WebSocketManager.getInstance().state.collectAsState()
 
     var page by remember { mutableIntStateOf(PAGE_HOME) }
@@ -187,9 +191,12 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val motionConfig = LocalMotionConfig.current
         AnimatedContent(
             targetState = page,
-            transitionSpec = { Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut() },
+            transitionSpec = {
+                Motion.fadeThroughIn(motionConfig) togetherWith Motion.fadeThroughOut(motionConfig)
+            },
             label = "settings-page"
         ) { current ->
             when (current) {
@@ -210,6 +217,8 @@ fun SettingsScreen(
                         largeScreenMode = largeScreenMode,
                         liquidGlassEnabled = liquidGlassEnabled,
                         floatingNavEnabled = floatingNavEnabled,
+                        motionIntensity = motionIntensity,
+                        glassBlur = glassBlur,
                         onTheme = { showThemeDialog = true },
                         onBubble = { page = PAGE_BUBBLE_PREVIEW },
                         onIcon = { showIconDialog = true },
@@ -224,6 +233,12 @@ fun SettingsScreen(
                         },
                         onFloatingNav = { enabled ->
                             scope.launch { settings.setFloatingNavEnabled(enabled) }
+                        },
+                        onMotionIntensity = { value ->
+                            scope.launch { settings.setMotionIntensity(value) }
+                        },
+                        onGlassBlur = { value ->
+                            scope.launch { settings.setGlassBlur(value) }
                         },
                         onGlassPreview = { page = PAGE_GLASS_PREVIEW }
                     )
@@ -425,7 +440,7 @@ private fun SettingsHomePage(
                 fun matches(title: String, subtitle: String): Boolean =
                     q.isEmpty() || title.contains(q, true) || subtitle.contains(q, true)
 
-                val showAppearance = matches("外观", "主题、气泡风格、图标配色、大屏模式")
+                val showAppearance = matches("外观", "主题、气泡风格、图标配色、动效强度、玻璃模糊、大屏模式")
                 val showBackground = matches("聊天背景", "设置全局或单个会话的背景图")
                 val showMessage = matches("消息", "WebSocket 连接状态与连接测试")
                 val showStorage = matches("存储", "清除图片缓存")
@@ -437,7 +452,7 @@ private fun SettingsHomePage(
                     if (showAppearance) CategoryCard(
                         icon = Icons.Default.Create,
                         title = "外观",
-                        subtitle = "主题、气泡风格、图标配色、大屏模式",
+                        subtitle = "主题、气泡风格、动效强度、玻璃模糊、大屏模式",
                         onClick = { onOpenPage(PAGE_APPEARANCE) }
                     )
                     if (showBackground) CategoryCard(
@@ -613,6 +628,8 @@ private fun AppearanceContent(
     largeScreenMode: String,
     liquidGlassEnabled: Boolean,
     floatingNavEnabled: Boolean,
+    motionIntensity: Float,
+    glassBlur: Float,
     onTheme: () -> Unit,
     onBubble: () -> Unit,
     onIcon: () -> Unit,
@@ -620,6 +637,8 @@ private fun AppearanceContent(
     onLargeScreen: (Boolean) -> Unit,
     onLiquidGlass: (Boolean) -> Unit,
     onFloatingNav: (Boolean) -> Unit,
+    onMotionIntensity: (Float) -> Unit,
+    onGlassBlur: (Float) -> Unit,
     onGlassPreview: () -> Unit
 ) {
     SectionLabel("显示")
@@ -642,6 +661,17 @@ private fun AppearanceContent(
             onCheckedChange = onLiquidGlass
         )
         RowSeparator()
+        SliderRow(
+            title = "玻璃模糊",
+            value = glassBlur,
+            valueRange = 0f..2f,
+            steps = 4,
+            valueLabel = glassBlurLabel(glassBlur),
+            description = if (liquidGlassEnabled) "拖动调节折射模糊强度" else "开启液态玻璃后生效",
+            enabled = liquidGlassEnabled,
+            onValueChange = onGlassBlur
+        )
+        RowSeparator()
         SwitchRow(
             title = "悬浮底栏",
             description = if (floatingNavEnabled) "底栏悬浮于内容之上（带滑动指示器）" else "关闭（使用标准底部导航）",
@@ -650,6 +680,20 @@ private fun AppearanceContent(
         )
         RowSeparator()
         SettingRow(title = "预览效果", value = "实时查看", onClick = onGlassPreview)
+    }
+
+    SectionLabel("动效")
+    GroupCard {
+        SliderRow(
+            title = "动效强度",
+            value = motionIntensity,
+            valueRange = 0f..1.5f,
+            steps = 3,
+            valueLabel = motionIntensityLabel(motionIntensity),
+            description = "控制页面转场与元素的动画幅度",
+            enabled = true,
+            onValueChange = onMotionIntensity
+        )
     }
 
     SectionLabel("布局")
@@ -871,6 +915,77 @@ private fun SwitchRow(
             )
         )
     }
+}
+
+/** 带数值标签与说明的滑块行，用于动效强度 / 玻璃模糊等连续设置。 */
+@Composable
+private fun SliderRow(
+    title: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    valueLabel: String,
+    description: String,
+    enabled: Boolean = true,
+    onValueChange: (Float) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) colors.onBackground else colors.onSurfaceVariant
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = valueLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) colors.primary else colors.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            enabled = enabled,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                activeTrackColor = colors.primary,
+                inactiveTrackColor = colors.surfaceContainerHighest,
+                thumbColor = colors.primary,
+                disabledActiveTrackColor = colors.surfaceContainerHighest,
+                disabledThumbColor = colors.outline
+            ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
+        )
+    }
+}
+
+/** 动效强度：0=关闭，0.5=舒缓，1=标准，1.5=浓郁 */
+private fun motionIntensityLabel(value: Float): String = when {
+    value <= 0.01f -> "关闭"
+    value < 0.75f -> "舒缓"
+    value < 1.25f -> "标准"
+    else -> "浓郁"
+}
+
+/** 玻璃模糊：0=无，1=标准，2=强，显示为百分比 */
+private fun glassBlurLabel(value: Float): String = when {
+    value <= 0.01f -> "无"
+    else -> "${(value * 100).toInt()}%"
 }
 
 @Composable

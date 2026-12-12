@@ -137,6 +137,7 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.common.Motion
+import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.avatarImageUrl
 import com.uno.yhchat.ui.theme.BubbleStyle
@@ -861,9 +862,10 @@ private fun MessageRow(
     LaunchedEffect(animateEntry) {
         if (animateEntry) entryTarget = 1f
     }
+    val motionConfig = LocalMotionConfig.current
     val entry by animateFloatAsState(
         targetValue = entryTarget,
-        animationSpec = Motion.SpringBouncy,
+        animationSpec = Motion.springBouncy(motionConfig),
         label = "message-entry"
     )
 

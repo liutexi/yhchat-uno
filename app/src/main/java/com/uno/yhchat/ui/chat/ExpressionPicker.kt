@@ -47,6 +47,7 @@ import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import com.uno.yhchat.ui.common.Motion
+import com.uno.yhchat.ui.common.LocalMotionConfig
 
 private data class ExpressionItem(val code: String, val fileName: String)
 
@@ -77,9 +78,10 @@ fun ExpressionPickerDialog(
     // MD3 Expressive：面板从底部弹簧升起
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { started = true }
+    val motionConfig = LocalMotionConfig.current
     val entry by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = Motion.SpringBouncy,
+        animationSpec = Motion.springBouncy(motionConfig),
         label = "expression-panel-entry"
     )
 

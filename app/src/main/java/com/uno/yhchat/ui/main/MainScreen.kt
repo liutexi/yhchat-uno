@@ -83,6 +83,7 @@ import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
 import com.uno.yhchat.ui.chatlist.ChatListScreen
 import com.uno.yhchat.ui.common.Motion
+import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.common.isLargeScreenLayout
@@ -112,6 +113,7 @@ fun MainScreen(
     val isLargeScreen = isLargeScreenLayout(configuration, forcePhone = largeScreenMode == "phone")
 
     val push = rememberPagePushPx()
+    val motionConfig = LocalMotionConfig.current
     // 每一层的可保存状态（列表滚动位置等）挂在 key 下，离开再回来能落回原位
     val layers = rememberSaveableStateHolder()
 
@@ -130,7 +132,7 @@ fun MainScreen(
             transitionSpec = {
                 // 有会话 = 往里走（从右来）；清空 = 往回退（从右走）
                 val forward = targetState != null
-                Motion.enter(forward, push) togetherWith Motion.exit(forward, push)
+                Motion.enter(forward, push, motionConfig) togetherWith Motion.exit(forward, push, motionConfig)
             },
             label = "chat-layer",
             modifier = Modifier.fillMaxSize()
@@ -149,7 +151,7 @@ fun MainScreen(
                     targetState = showSettings,
                     transitionSpec = {
                         val forward = targetState
-                        Motion.enter(forward, push) togetherWith Motion.exit(forward, push)
+                        Motion.enter(forward, push, motionConfig) togetherWith Motion.exit(forward, push, motionConfig)
                     },
                     label = "settings-layer"
                 ) { settings ->
@@ -197,6 +199,7 @@ private fun MainTabs(
     isLargeScreen: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
+    val motionConfig = LocalMotionConfig.current
     // rememberSaveable：切 Tab 或旋转屏幕后仍停在原 Tab
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     // Tab 之间是平级关系，用淡入淡出，不给方向感
@@ -281,7 +284,7 @@ private fun MainTabs(
                     AnimatedContent(
                         targetState = selectedTab,
                         transitionSpec = {
-                            Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut()
+                            Motion.fadeThroughIn(motionConfig) togetherWith Motion.fadeThroughOut(motionConfig)
                         },
                         label = "tab-switch"
                     ) { tab ->

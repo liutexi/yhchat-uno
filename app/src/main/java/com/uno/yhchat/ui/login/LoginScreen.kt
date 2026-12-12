@@ -83,6 +83,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.ui.common.Motion
+import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.BrandLogo
 
 /**
@@ -108,6 +109,7 @@ fun LoginScreen(
     val focusManager = LocalFocusManager.current
     val clipboardManager = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
+    val motionConfig = LocalMotionConfig.current
 
     // 0 = 邮箱，1 = Token
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -191,7 +193,7 @@ fun LoginScreen(
                     val tabWidth = (maxWidth - tabSpacing * (loginTabs.size - 1)) / loginTabs.size
                     val indicatorOffset by animateDpAsState(
                         targetValue = (tabWidth + tabSpacing) * selectedTab,
-                        animationSpec = tween(durationMillis = 220, easing = Motion.EmphasizedDecelerate),
+                        animationSpec = tween(durationMillis = Motion.duration(220, motionConfig), easing = Motion.EmphasizedDecelerate),
                         label = "loginTabIndicator"
                     )
 
@@ -216,7 +218,7 @@ fun LoginScreen(
                                 val isSelected = selectedTab == index
                                 val contentColor by animateColorAsState(
                                     targetValue = if (isSelected) colors.primary else colors.onSurfaceVariant,
-                                    animationSpec = tween(durationMillis = 160),
+                                    animationSpec = tween(durationMillis = Motion.duration(160, motionConfig)),
                                     label = "loginTabColor"
                                 )
 
@@ -269,7 +271,7 @@ fun LoginScreen(
                     targetState = selectedTab,
                     // 邮箱 / Token 是同一层的两种填法，只换内容不给方向感
                     transitionSpec = {
-                        Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut()
+                        Motion.fadeThroughIn(motionConfig) togetherWith Motion.fadeThroughOut(motionConfig)
                     },
                     label = "LoginFormTransition"
                 ) { targetTab ->
@@ -428,10 +430,10 @@ fun LoginScreen(
                 AnimatedVisibility(
                     visible = !state.error.isNullOrBlank(),
                     // 展开/收起带明确时长，默认的 300ms 无缓动会显得"弹"一下
-                    enter = fadeIn(tween(160, easing = Motion.EmphasizedDecelerate)) +
-                            expandVertically(tween(200, easing = Motion.EmphasizedDecelerate)),
-                    exit = fadeOut(tween(90, easing = Motion.EmphasizedAccelerate)) +
-                            shrinkVertically(tween(120, easing = Motion.EmphasizedAccelerate))
+                    enter = fadeIn(tween(Motion.duration(160, motionConfig), easing = Motion.EmphasizedDecelerate)) +
+                            expandVertically(tween(Motion.duration(200, motionConfig), easing = Motion.EmphasizedDecelerate)),
+                    exit = fadeOut(tween(Motion.duration(90, motionConfig), easing = Motion.EmphasizedAccelerate)) +
+                            shrinkVertically(tween(Motion.duration(120, motionConfig), easing = Motion.EmphasizedAccelerate))
                 ) {
                     Surface(
                         color = colors.errorContainer.copy(alpha = 0.8f),

@@ -26,6 +26,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.uno.yhchat.ui.main.MainScreen
 import com.uno.yhchat.ui.login.LoginScreen
+import com.uno.yhchat.ui.common.LocalMotionConfig
+import com.uno.yhchat.ui.common.MotionConfig
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.UnoTheme
 import kotlinx.coroutines.flow.firstOrNull
@@ -41,9 +43,15 @@ class MainActivity : ComponentActivity() {
             val themeMode by settings.themeModeFlow.collectAsState(initial = "dark")
             // 液态玻璃开关：全局提供，聊天页 / 悬浮底栏 / 预览页统一联动
             val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
+            // 动效强度 / 玻璃模糊倍率：设置页调节后整棵树重组，实时生效
+            val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
+            val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
 
-            CompositionLocalProvider(LocalLiquidGlassEnabled provides liquidGlassEnabled) {
-            UnoTheme(themeMode = themeMode) {
+            CompositionLocalProvider(
+                LocalLiquidGlassEnabled provides liquidGlassEnabled,
+                LocalMotionConfig provides MotionConfig(motionIntensity)
+            ) {
+            UnoTheme(themeMode = themeMode, glassBlur = glassBlur) {
                 // null = 还在读本地 Token，先不渲染导航，避免登录页闪一下
                 var startDestination by remember { mutableStateOf<String?>(null) }
 

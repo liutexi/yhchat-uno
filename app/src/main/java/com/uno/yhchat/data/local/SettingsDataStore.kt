@@ -10,6 +10,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.uno.yhchat.ui.theme.BubbleStyle
@@ -29,6 +30,36 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_LARGE_SCREEN_MODE = stringPreferencesKey("large_screen_mode")
         private val KEY_LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
         private val KEY_FLOATING_NAV = booleanPreferencesKey("floating_nav")
+        private val KEY_MOTION_INTENSITY = floatPreferencesKey("motion_intensity")
+        private val KEY_GLASS_BLUR = floatPreferencesKey("glass_blur")
+    }
+
+    /**
+     * 动效强度倍率：0 = 关闭动画（瞬时切换），0.5 = 舒缓，1 = 标准，1.5 = 浓郁。
+     * 默认 1（标准）。范围由设置页滑块限制在 0f..1.5f。
+     */
+    val motionIntensityFlow: Flow<Float> = context.settingsStore.data.map {
+        (it[KEY_MOTION_INTENSITY] ?: 1f).coerceIn(0f, 1.5f)
+    }
+
+    suspend fun setMotionIntensity(intensity: Float) {
+        context.settingsStore.edit {
+            it[KEY_MOTION_INTENSITY] = intensity.coerceIn(0f, 1.5f)
+        }
+    }
+
+    /**
+     * 液态玻璃模糊强度倍率：作用于导航胶囊与输入栏。
+     * 0 = 不模糊，1 = 标准，2 = 强模糊。默认 1。
+     */
+    val glassBlurFlow: Flow<Float> = context.settingsStore.data.map {
+        (it[KEY_GLASS_BLUR] ?: 1f).coerceIn(0f, 2f)
+    }
+
+    suspend fun setGlassBlur(blur: Float) {
+        context.settingsStore.edit {
+            it[KEY_GLASS_BLUR] = blur.coerceIn(0f, 2f)
+        }
     }
 
     /** 液态玻璃效果开关；默认关闭，避免低端设备误开导致绘制负担 */

@@ -67,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.common.Motion
+import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.formatConversationTime
 
@@ -166,9 +167,12 @@ fun ChatListScreen(
             }
             val listState = rememberLazyListState()
 
+            val motionConfig = LocalMotionConfig.current
             AnimatedContent(
                 targetState = phase,
-                transitionSpec = { Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut() },
+                transitionSpec = {
+                    Motion.fadeThroughIn(motionConfig) togetherWith Motion.fadeThroughOut(motionConfig)
+                },
                 label = "chat-list-phase"
             ) { current ->
                 when (current) {
@@ -258,9 +262,10 @@ private fun ConversationRow(
         kotlinx.coroutines.delay(index.coerceAtMost(8) * 40L)
         started = true
     }
+    val motionConfig = LocalMotionConfig.current
     val entry by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = Motion.Spring,
+        animationSpec = Motion.spring(motionConfig),
         label = "conversation-entry"
     )
 

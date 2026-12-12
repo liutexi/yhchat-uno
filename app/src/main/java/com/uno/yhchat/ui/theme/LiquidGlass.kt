@@ -69,12 +69,17 @@ fun Modifier.liquidGlass(
         return materialOutline(shape).clip(shape).background(surfaceColor)
     }
 
+    // 全局模糊倍率：0 = 不模糊，1 = 标准，2 = 强；与导航胶囊共用同一设置
+    val blurScale = LocalLiquidGlassBlur.current
+    val effectiveBlur = blurRadius * blurScale
     return materialOutline(shape).drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
             vibrancy()
-            blur(blurRadius.toPx())
+            if (effectiveBlur > 0.dp) {
+                blur(effectiveBlur.toPx())
+            }
             if (lensHeight > 0.dp && lensAmount > 0.dp) {
                 lens(lensHeight.toPx(), lensAmount.toPx())
             }
