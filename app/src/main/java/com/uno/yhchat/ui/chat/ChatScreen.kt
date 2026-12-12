@@ -696,6 +696,10 @@ private fun MessageRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
+    val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
+    // Uno 原创气泡带三角尾巴，头像贴底与尾巴对齐才连成一体；
+    // 经典风格没有尾巴，头像沿用垂直居中
+    val rowAlignment = if (isUno) Alignment.Bottom else Alignment.CenterVertically
 
     // 已撤回：居中浅色提示条，不占头像列，也不画气泡。
     if (message.isRecalled) {
@@ -733,20 +737,19 @@ private fun MessageRow(
                 transformOrigin = TransformOrigin(0.5f, 1f)   // 从底部气泡尖端弹出
             },
         horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
-        // 行内头像与整条气泡垂直居中（与 mx 一致）
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = rowAlignment
     ) {
         if (!outgoing) {
             if (isGroupTop) {
-                // 行内头像：只在每组第一条显示，与气泡顶部对齐；无地址时用人形图标兜底
+                // 行内头像：只在每组第一条显示；Uno 贴底与三角尾巴齐平
                 InlineAvatar(
                     url = message.sender.avatarUrl,
                     label = message.sender.name,
-                    modifier = Modifier.padding(end = 8.dp)
+                    modifier = Modifier.padding(end = if (isUno) 6.dp else 8.dp)
                 )
             } else {
                 // 组内后续消息：留出头像列宽度，保证气泡左边对齐
-                Spacer(Modifier.width(AvatarSize + 8.dp))
+                Spacer(Modifier.width(AvatarSize + if (isUno) 6.dp else 8.dp))
             }
         }
 
@@ -790,10 +793,10 @@ private fun MessageRow(
                     url = myAvatarUrl.takeIf { it.isNotBlank() }
                         ?: message.sender.avatarUrl,
                     label = "我",
-                    modifier = Modifier.padding(start = 8.dp)
+                    modifier = Modifier.padding(start = if (isUno) 6.dp else 8.dp)
                 )
             } else {
-                Spacer(Modifier.width(AvatarSize + 8.dp))
+                Spacer(Modifier.width(AvatarSize + if (isUno) 6.dp else 8.dp))
             }
         }
     }
