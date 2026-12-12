@@ -664,20 +664,25 @@ private fun sameGroup(a: ChatMessage, b: ChatMessage): Boolean =
             a.sender.name == b.sender.name &&
             kotlin.math.abs(a.sendTimestampMs - b.sendTimestampMs) <= GROUP_WINDOW_MS
 
-/** 撤回提示：居中的一行浅色小字，克制不抢眼。 */
+/** 撤回提示：淡色胶囊里一行小字，与消息一样参与左右布局，可带头像。 */
 @Composable
-private fun RecalledNotice(text: String) {
+private fun RecalledNotice(
+    text: String,
+    modifier: Modifier = Modifier
+) {
     val colors = MaterialTheme.colorScheme
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        contentAlignment = Alignment.Center
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.onSurfaceVariant.copy(alpha = 0.08f))
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant.copy(alpha = 0.7f)
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+            color = colors.onSurfaceVariant.copy(alpha = 0.75f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -701,11 +706,39 @@ private fun MessageRow(
     // 经典风格没有尾巴，头像沿用垂直居中
     val rowAlignment = if (isUno) Alignment.Bottom else Alignment.CenterVertically
 
-    // 已撤回：居中浅色提示条，不占头像列，也不画气泡。
+    // 已撤回：淡色胶囊提示，和普通消息一样按发送方排布并带头像
     if (message.isRecalled) {
-        RecalledNotice(
-            text = if (outgoing) "你撤回了一条消息" else "${message.sender.name.ifBlank { "对方" }}撤回了一条消息"
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 2.dp),
+            horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
+            verticalAlignment = rowAlignment
+        ) {
+            if (!outgoing) {
+                InlineAvatar(
+                    url = message.sender.avatarUrl,
+                    label = message.sender.name,
+                    modifier = Modifier.padding(end = if (isUno) 6.dp else 8.dp)
+                )
+            }
+            RecalledNotice(
+                text = if (outgoing) {
+                    "你撤回了一条消息"
+                } else {
+                    "${message.sender.name.ifBlank { "对方" }}撤回了一条消息"
+                },
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (outgoing) {
+                InlineAvatar(
+                    url = myAvatarUrl.takeIf { it.isNotBlank() }
+                        ?: message.sender.avatarUrl,
+                    label = "我",
+                    modifier = Modifier.padding(start = if (isUno) 6.dp else 8.dp)
+                )
+            }
+        }
         return
     }
 
