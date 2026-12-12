@@ -47,13 +47,12 @@ jobs:
       # ---------- 2.5 安装 Android SDK（对齐 murexide：setup-android 装最新 cmdline-tools） ----------
       # compileSdk 用 AGP 9 的 minorApiLevel=2（即 android-37.2）；镜像预装的旧 cmdline-tools
       # 识别不了 API 37（Failed to find package 'platforms;android-37'），必须先升级工具链。
+      # 只升级命令行工具并接受许可；compileSdk 37.2 由 AGP 在构建时自动下载（对齐 murexide）。
+      # 不要手动 sdkmanager "platforms;android-37"——公共仓库无该包，会 Failed to find package 退出码 1。
       - name: 设置 Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
-
-      - name: 安装 compileSdk 37 平台与构建工具
-        run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
 
       # ---------- 3. Gradle 缓存（PR 只读缓存） ----------
       - name: 配置 Gradle 构建环境
