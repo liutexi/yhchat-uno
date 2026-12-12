@@ -170,7 +170,7 @@ fun LiquidBottomTabs(
                     highlight = null,
                     effects = {
                         vibrancy()
-                        blur(1.dp.toPx() * blurScale)
+                        blur(9.dp.toPx() * blurScale)
                         lens(24.dp.toPx(), 32.dp.toPx())
                     },
                     layerBlock = {
@@ -244,7 +244,7 @@ fun LiquidBottomTabs(
                         effects = {
                             val progress = dragAnimation.pressProgress
                             vibrancy()
-                            blur(5.dp.toPx() * blurScale)
+                            blur(14.dp.toPx() * blurScale)
                             lens(24.dp.toPx() * progress, 24.dp.toPx() * progress)
                         },
                         highlight = { Highlight.Default.copy(alpha = dragAnimation.pressProgress) },

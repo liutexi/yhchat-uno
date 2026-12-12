@@ -70,9 +70,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
+import com.uno.yhchat.ui.theme.liquidGlass
 
 @Composable
 fun MineScreen(
@@ -115,6 +120,12 @@ fun MineScreen(
         )
     }
 
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val mineBackdrop = rememberLayerBackdrop {
+        drawRect(colors.background)
+        drawContent()
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -122,12 +133,29 @@ fun MineScreen(
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
     ) {
-        // 2.1 顶部导航栏（始终显示）
-        MineHeader(onOpenSettings = onOpenSettings)
+        // 顶部导航栏固定在录制层之外，设置按钮的玻璃在其外部采样内容区 backdrop
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            MineHeader(
+                onOpenSettings = onOpenSettings,
+                glassEnabled = glassEnabled,
+                backdrop = mineBackdrop
+            )
+        }
 
+        // 内容区录制为 backdrop；玻璃按钮在外部采样，避免自引用
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .then(if (glassEnabled) Modifier.layerBackdrop(mineBackdrop) else Modifier)
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+        ) {
         when {
             state.profile != null -> MineContent(
                 profile = state.profile!!,
@@ -164,6 +192,8 @@ fun MineScreen(
         }
 
         Spacer(Modifier.height(28.dp))
+        }
+        }
     }
 }
 
@@ -171,7 +201,11 @@ fun MineScreen(
 // 2.1 顶部导航栏：左「我的」28dp/400，右圆角方形设置按钮 48×48 / 16dp 圆角
 // ------------------------------------------------------------
 @Composable
-private fun MineHeader(onOpenSettings: () -> Unit) {
+private fun MineHeader(
+    onOpenSettings: () -> Unit,
+    glassEnabled: Boolean,
+    backdrop: Backdrop?
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
@@ -189,8 +223,14 @@ private fun MineHeader(onOpenSettings: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(48.dp)
+                .liquidGlass(
+                    enabled = glassEnabled,
+                    backdrop = backdrop,
+                    shape = RoundedCornerShape(16.dp),
+                    surfaceColor = colors.surfaceContainerHigh.copy(alpha = 0.82f),
+                    blurRadius = 10.dp
+                )
                 .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceContainerHigh)
                 .clickable(onClick = onOpenSettings),
             contentAlignment = Alignment.Center
         ) {

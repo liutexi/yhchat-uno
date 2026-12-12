@@ -25,14 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -227,10 +223,9 @@ fun ChatListScreen(
                         state = listState,
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        itemsIndexed(state.items) { index, conversation ->
+                        items(state.items) { conversation ->
                             ConversationRow(
                                 conversation = conversation,
-                                index = index,
                                 onClick = { onOpenChat(conversation) }
                             )
                             HorizontalDivider(
@@ -251,33 +246,15 @@ private enum class ListPhase { Loading, Error, Empty, Content }
 @Composable
 private fun ConversationRow(
     conversation: Conversation,
-    index: Int = 0,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-
-    // MD3 Expressive 交错进入：每条按索引错开 40ms，弹簧从下方 + 淡入落位。
-    var started by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(index.coerceAtMost(8) * 40L)
-        started = true
-    }
-    val motionConfig = LocalMotionConfig.current
-    val entry by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = Motion.spring(motionConfig),
-        label = "conversation-entry"
-    )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp)
-            .graphicsLayer {
-                alpha = entry
-                translationY = (1f - entry) * 16f
-            },
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top
     ) {
         Avatar(

@@ -28,8 +28,8 @@ import com.kyant.backdrop.shadow.Shadow
 /** 全局液态玻璃开关（由 Theme 从设置读取后提供）。 */
 val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
 
-/** 液态玻璃模糊强度倍率。 */
-val LocalLiquidGlassBlur = staticCompositionLocalOf { 1f }
+/** 液态玻璃模糊强度倍率。用 compositionLocalOf：值变化需触发玻璃组件重组重绘。 */
+val LocalLiquidGlassBlur = compositionLocalOf { 1f }
 
 /** 当前页面共享的 Backdrop，由页面用 rememberLayerBackdrop 创建并向下提供。 */
 val LocalLiquidGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }

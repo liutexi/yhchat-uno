@@ -218,7 +218,6 @@ fun SettingsScreen(
                         liquidGlassEnabled = liquidGlassEnabled,
                         floatingNavEnabled = floatingNavEnabled,
                         motionIntensity = motionIntensity,
-                        glassBlur = glassBlur,
                         onTheme = { showThemeDialog = true },
                         onBubble = { page = PAGE_BUBBLE_PREVIEW },
                         onIcon = { showIconDialog = true },
@@ -237,9 +236,6 @@ fun SettingsScreen(
                         onMotionIntensity = { value ->
                             scope.launch { settings.setMotionIntensity(value) }
                         },
-                        onGlassBlur = { value ->
-                            scope.launch { settings.setGlassBlur(value) }
-                        },
                         onGlassPreview = { page = PAGE_GLASS_PREVIEW }
                     )
                 }
@@ -250,7 +246,9 @@ fun SettingsScreen(
                 ) {
                     GlassPreviewContent(
                         enabled = liquidGlassEnabled,
-                        onToggle = { scope.launch { settings.setLiquidGlassEnabled(it) } }
+                        blur = glassBlur,
+                        onToggle = { scope.launch { settings.setLiquidGlassEnabled(it) } },
+                        onBlurChange = { scope.launch { settings.setGlassBlur(it) } }
                     )
                 }
 
@@ -629,7 +627,6 @@ private fun AppearanceContent(
     liquidGlassEnabled: Boolean,
     floatingNavEnabled: Boolean,
     motionIntensity: Float,
-    glassBlur: Float,
     onTheme: () -> Unit,
     onBubble: () -> Unit,
     onIcon: () -> Unit,
@@ -638,7 +635,6 @@ private fun AppearanceContent(
     onLiquidGlass: (Boolean) -> Unit,
     onFloatingNav: (Boolean) -> Unit,
     onMotionIntensity: (Float) -> Unit,
-    onGlassBlur: (Float) -> Unit,
     onGlassPreview: () -> Unit
 ) {
     SectionLabel("显示")
@@ -659,17 +655,6 @@ private fun AppearanceContent(
             description = if (liquidGlassEnabled) "导航与输入栏使用玻璃折射效果" else "关闭（使用普通纯色材质）",
             checked = liquidGlassEnabled,
             onCheckedChange = onLiquidGlass
-        )
-        RowSeparator()
-        SliderRow(
-            title = "玻璃模糊",
-            value = glassBlur,
-            valueRange = 0f..2f,
-            steps = 4,
-            valueLabel = glassBlurLabel(glassBlur),
-            description = if (liquidGlassEnabled) "拖动调节折射模糊强度" else "开启液态玻璃后生效",
-            enabled = liquidGlassEnabled,
-            onValueChange = onGlassBlur
         )
         RowSeparator()
         SwitchRow(
@@ -1138,7 +1123,12 @@ private fun PreviewBubble(outgoing: Boolean, isUno: Boolean, text: String) {
 // ------------------------------------------------------------
 
 @Composable
-private fun GlassPreviewContent(enabled: Boolean, onToggle: (Boolean) -> Unit) {
+private fun GlassPreviewContent(
+    enabled: Boolean,
+    blur: Float,
+    onToggle: (Boolean) -> Unit,
+    onBlurChange: (Float) -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     // 背景层录制为 backdrop；玻璃底栏在其外部采样同一个实例（避免自引用）
     val glassBackdrop = rememberLayerBackdrop {
@@ -1159,6 +1149,20 @@ private fun GlassPreviewContent(enabled: Boolean, onToggle: (Boolean) -> Unit) {
             description = "开启后导航栏与输入栏显示玻璃折射质感",
             checked = enabled,
             onCheckedChange = onToggle
+        )
+    }
+
+    SectionLabel("折射模糊")
+    GroupCard {
+        SliderRow(
+            title = "玻璃模糊",
+            value = blur,
+            valueRange = 0f..2f,
+            steps = 4,
+            valueLabel = glassBlurLabel(blur),
+            description = if (enabled) "拖动实时调节下方玻璃的模糊强度" else "开启液态玻璃后生效",
+            enabled = enabled,
+            onValueChange = onBlurChange
         )
     }
 
