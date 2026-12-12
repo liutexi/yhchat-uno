@@ -319,22 +319,6 @@ fun ChatScreen(
     }
     }
 
-    // 图片上传进度条：贴在输入栏上方的轻量提示
-    if (state.isUploadingImage) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surfaceContainerHigh.copy(alpha = 0.95f))
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            Text(
-                text = "正在发送图片… ${(state.uploadProgress * 100).toInt()}%",
-                fontSize = 12.sp,
-                color = colors.onSurfaceVariant
-            )
-        }
-    }
-
     // 编辑历史弹窗：点击气泡「已编辑」后展示各次编辑前的文本与时间
     editHistoryMsgId?.let { msgId ->
         AlertDialog(
