@@ -8,8 +8,6 @@ package com.uno.yhchat.ui.settings
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,30 +51,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import coil.imageLoader
 import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.network.WebSocketManager
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 
 private const val PROJECT_URL = "https://github.com/liutexi/yhchat-uno"
 
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenBackground: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -88,40 +81,11 @@ fun SettingsScreen(
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
     val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
-    val chatBgPath by settings.chatBackgroundPathFlow.collectAsState(initial = "")
     // 连接状态直接读单例的 StateFlow，开关一改这里立刻能看到「正在连接 / 已连接」
     val wsState by WebSocketManager.getInstance().state.collectAsState()
     var showThemeDialog by remember { mutableStateOf(false) }
     var showIconDialog by remember { mutableStateOf(false) }
     var showBubbleDialog by remember { mutableStateOf(false) }
-    var showBgDialog by remember { mutableStateOf(false) }
-
-    // 选聊天背景图：复制到 App 内部固定文件，避免相册原图被删后失效
-    val bgPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    try {
-                        val dest = File(context.filesDir, "chat_bg")
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            dest.outputStream().use { output -> input.copyTo(output) }
-                        } ?: return@withContext false
-                        true
-                    } catch (e: Exception) {
-                        false
-                    }
-                }
-                if (ok) {
-                    settings.setChatBackgroundPath(File(context.filesDir, "chat_bg").absolutePath)
-                    Toast.makeText(context, "聊天背景已更新", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "设置背景失败", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
 
     Column(
         modifier = modifier
@@ -183,8 +147,8 @@ fun SettingsScreen(
                 RowSeparator()
                 SettingRow(
                     title = "聊天背景",
-                    value = if (chatBgPath.isNotEmpty()) "已自定义" else "默认",
-                    onClick = { showBgDialog = true }
+                    value = "设置全局背景",
+                    onClick = { onOpenBackground("all", "全局背景") }
                 )
                 RowSeparator()
                 SettingRow(title = "字体大小", value = "跟随系统")
@@ -346,47 +310,6 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showIconDialog = false }) { Text("取消") }
-            },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        )
-    }
-
-    if (showBgDialog) {
-        AlertDialog(
-            onDismissRequest = { showBgDialog = false },
-            title = { Text("聊天背景") },
-            text = {
-                Column {
-                    if (chatBgPath.isNotEmpty()) {
-                        AsyncImage(
-                            model = File(chatBgPath),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    Text(
-                        text = "选一张图片作为所有聊天的背景，图片会保存到本机。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showBgDialog = false
-                    bgPicker.launch("image/*")
-                }) { Text("选择图片") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showBgDialog = false
-                    scope.launch { settings.setChatBackgroundPath("") }
-                }) { Text("恢复默认") }
             },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )

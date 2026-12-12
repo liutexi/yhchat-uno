@@ -52,6 +52,7 @@ import com.uno.yhchat.ui.chatlist.ChatListScreen
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.rememberPagePushPx
 import com.uno.yhchat.ui.mine.MineScreen
+import com.uno.yhchat.ui.settings.ChatBackgroundScreen
 import com.uno.yhchat.ui.settings.SettingsScreen
 
 @Composable
@@ -63,55 +64,83 @@ fun MainScreen(
     var openedChat by remember { mutableStateOf<Conversation?>(null) }
     // 设置页是否在前台
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    // 聊天背景设置页：Pair(chatId, chatName)，null = 未打开
+    var bgPage by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // 背景设置完成后递增，通知会话页重新加载背景
+    var bgRefreshToken by remember { mutableIntStateOf(0) }
 
     val push = rememberPagePushPx()
     // 每一层的可保存状态（列表滚动位置等）挂在 key 下，离开再回来能落回原位
     val layers = rememberSaveableStateHolder()
 
-    // 返回键：先退聊天页，再退设置页，最后才退出 App
-    BackHandler(enabled = openedChat != null || showSettings) {
-        if (openedChat != null) openedChat = null else showSettings = false
+    // 返回键：先退背景页，再退聊天页/设置页，最后才退出 App
+    BackHandler(enabled = bgPage != null || openedChat != null || showSettings) {
+        when {
+            bgPage != null -> bgPage = null
+            openedChat != null -> openedChat = null
+            showSettings -> showSettings = false
+        }
     }
 
-    AnimatedContent(
-        targetState = openedChat,
-        transitionSpec = {
-            // 有会话 = 往里走（从右来）；清空 = 往回退（从右走）
-            val forward = targetState != null
-            Motion.enter(forward, push) togetherWith Motion.exit(forward, push)
-        },
-        label = "chat-layer",
-        modifier = modifier.fillMaxSize()
-    ) { chat ->
-        if (chat != null) {
-            ChatScreen(
-                conversation = chat,
-                onBack = { openedChat = null },
-                onSessionExpired = onSessionExpired
-            )
-        } else {
-            AnimatedContent(
-                targetState = showSettings,
-                transitionSpec = {
-                    val forward = targetState
-                    Motion.enter(forward, push) togetherWith Motion.exit(forward, push)
-                },
-                label = "settings-layer"
-            ) { settings ->
-                if (settings) {
-                    layers.SaveableStateProvider("settings") {
-                        SettingsScreen(onBack = { showSettings = false })
-                    }
-                } else {
-                    layers.SaveableStateProvider("tabs") {
-                        MainTabs(
-                            onSessionExpired = onSessionExpired,
-                            onOpenChat = { openedChat = it },
-                            onOpenSettings = { showSettings = true }
-                        )
+    Box(modifier = modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = openedChat,
+            transitionSpec = {
+                // 有会话 = 往里走（从右来）；清空 = 往回退（从右走）
+                val forward = targetState != null
+                Motion.enter(forward, push) togetherWith Motion.exit(forward, push)
+            },
+            label = "chat-layer",
+            modifier = Modifier.fillMaxSize()
+        ) { chat ->
+            if (chat != null) {
+                ChatScreen(
+                    conversation = chat,
+                    onBack = { openedChat = null },
+                    onSessionExpired = onSessionExpired,
+                    onOpenBackground = { id, name -> bgPage = id to name },
+                    backgroundRefreshToken = bgRefreshToken
+                )
+            } else {
+                AnimatedContent(
+                    targetState = showSettings,
+                    transitionSpec = {
+                        val forward = targetState
+                        Motion.enter(forward, push) togetherWith Motion.exit(forward, push)
+                    },
+                    label = "settings-layer"
+                ) { settings ->
+                    if (settings) {
+                        layers.SaveableStateProvider("settings") {
+                            SettingsScreen(
+                                onBack = { showSettings = false },
+                                onOpenBackground = { id, name -> bgPage = id to name }
+                            )
+                        }
+                    } else {
+                        layers.SaveableStateProvider("tabs") {
+                            MainTabs(
+                                onSessionExpired = onSessionExpired,
+                                onOpenChat = { openedChat = it },
+                                onOpenSettings = { showSettings = true }
+                            )
+                        }
                     }
                 }
             }
+        }
+
+        // 聊天背景设置页：盖在最上层
+        bgPage?.let { (id, name) ->
+            ChatBackgroundScreen(
+                chatId = id,
+                chatName = name,
+                onBack = {
+                    bgPage = null
+                    bgRefreshToken++
+                },
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            )
         }
     }
 }

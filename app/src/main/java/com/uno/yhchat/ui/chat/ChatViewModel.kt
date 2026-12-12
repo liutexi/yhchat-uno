@@ -62,6 +62,8 @@ class ChatViewModel(
         val isUploadingImage: Boolean = false,
         /** 图片上传进度 0..1 */
         val uploadProgress: Float = 0f,
+        /** 聊天背景图 URL（特定会话优先，回退全局） */
+        val chatBackgroundUrl: String? = null,
         /** 一次性提示（上传失败等） */
         val toast: String? = null
     )
@@ -239,6 +241,25 @@ class ChatViewModel(
                 _uiState.update {
                     it.copy(isLoading = false, error = e.message ?: "加载消息失败")
                 }
+            }
+        }
+    }
+
+    /** 加载聊天背景：特定会话优先，未设置则回退全局（chatId=all）。 */
+    fun loadChatBackground() {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull() ?: return@launch
+                val resp = ApiClient.apiService.getChatBackgroundList(token)
+                val body = resp.body()
+                if (!resp.isSuccessful || body == null || !body.isSuccess) return@launch
+                val list = body.data?.list ?: return@launch
+                // 特定会话背景优先，否则用全局背景
+                val url = list.find { it.chatId == chatId }?.imgUrl?.ifBlank { null }
+                    ?: list.find { it.chatId == "all" }?.imgUrl?.ifBlank { null }
+                _uiState.update { it.copy(chatBackgroundUrl = url) }
+            } catch (_: Exception) {
+                // 背景加载失败不影响聊天，静默忽略
             }
         }
     }

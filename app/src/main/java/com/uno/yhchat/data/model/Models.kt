@@ -63,6 +63,32 @@ data class EditRecordData(
     val total: Int = 0
 )
 
+/** 设置聊天背景请求：POST /v1/chat-background/edit */
+@Serializable
+data class SetChatBackgroundRequest(
+    @SerialName("userId") val userId: String,
+    @SerialName("chatId") val chatId: String,   // "all" = 全局背景
+    @SerialName("url") val url: String          // 七牛返回的文件 key；空串 = 删除
+)
+
+/** 一条聊天背景配置 */
+@Serializable
+data class ChatBackground(
+    val id: Long = 0L,
+    @SerialName("userId") val userId: String = "",
+    @SerialName("chatId") val chatId: String = "",
+    @SerialName("imgUrl") val imgUrl: String = "",
+    @SerialName("createTime") val createTime: Long = 0L,
+    @SerialName("updateTime") val updateTime: Long = 0L,
+    @SerialName("delFlag") val delFlag: Int = 0
+)
+
+/** 背景列表响应 data：{ list: [...] } */
+@Serializable
+data class ChatBackgroundListData(
+    val list: List<ChatBackground> = emptyList()
+)
+
 /** 通用 JSON 响应包装：兼容 code/msg/data 三段式 */
 @Serializable
 data class ApiResponse<T>(

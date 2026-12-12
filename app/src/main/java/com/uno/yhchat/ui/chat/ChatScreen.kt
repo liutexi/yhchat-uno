@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -182,6 +183,8 @@ fun ChatScreen(
     conversation: Conversation,
     onBack: () -> Unit,
     onSessionExpired: () -> Unit = {},
+    onOpenBackground: (String, String) -> Unit = { _, _ -> },
+    backgroundRefreshToken: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val factory = remember(conversation.chatId) {
@@ -205,8 +208,6 @@ fun ChatScreen(
     val isGroup = conversation.chatType == 2
     val bubbleStyle by UnoApplication.instance.settingsDataStore.bubbleStyleFlow
         .collectAsState(initial = BubbleStyle.UNO)
-    val chatBgPath by UnoApplication.instance.settingsDataStore.chatBackgroundPathFlow
-        .collectAsState(initial = "")
 
     var input by rememberSaveable { mutableStateOf("") }
     // 点开的图片地址（null = 没在看图）
@@ -236,6 +237,11 @@ fun ChatScreen(
         viewModel.loadMessages()
     }
 
+    // 进入会话 / 从背景设置页返回时（令牌递增）重新加载背景
+    LaunchedEffect(backgroundRefreshToken) {
+        viewModel.loadChatBackground()
+    }
+
     LaunchedEffect(state.sessionExpired) {
         if (state.sessionExpired) onSessionExpired()
     }
@@ -254,22 +260,19 @@ fun ChatScreen(
         ChatTopBar(
             name = conversation.name,
             avatarUrl = conversation.avatarUrl,
-            onBack = onBack
+            onBack = onBack,
+            onOpenBackground = { onOpenBackground(conversation.chatId, conversation.name) }
         )
 
         Box(modifier = Modifier.weight(1f)) {
-            // 聊天背景：底层铺自定义图片，再盖一层半透明遮罩保证气泡文字可读
-            if (chatBgPath.isNotEmpty()) {
+            // 聊天背景：底层铺云端设置的背景图（半透明保证气泡可读）
+            state.chatBackgroundUrl?.let { bgUrl ->
                 AsyncImage(
-                    model = chatBgPath,
+                    model = bgUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(colors.background.copy(alpha = 0.72f))
+                    modifier = Modifier.matchParentSize(),
+                    alpha = 0.25f
                 )
             }
             when {
@@ -389,7 +392,8 @@ fun ChatScreen(
 private fun ChatTopBar(
     name: String,
     avatarUrl: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenBackground: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -436,17 +440,17 @@ private fun ChatTopBar(
                 .padding(end = 4.dp)
         )
 
-        // TODO: 会话设置（免打扰 / 成员），先占位
+        // 设置本会话的聊天背景
         Box(
             modifier = Modifier
                 .size(46.dp)
                 .clip(CircleShape)
-                .clickable { /* 会话设置 */ },
+                .clickable(onClick = onOpenBackground),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.MoreVert,
-                contentDescription = "更多",
+                contentDescription = "聊天背景",
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(22.dp)
             )

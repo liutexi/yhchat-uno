@@ -6,10 +6,12 @@
 package com.uno.yhchat.data.network
 
 import com.uno.yhchat.data.model.ApiResponse
+import com.uno.yhchat.data.model.ChatBackgroundListData
 import com.uno.yhchat.data.model.EditRecordData
 import com.uno.yhchat.data.model.EditRecordRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
 import com.uno.yhchat.data.model.LoginData
+import com.uno.yhchat.data.model.SetChatBackgroundRequest
 import com.uno.yhchat.data.model.VerificationLoginRequest
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
@@ -53,6 +55,19 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: EditRecordRequest
     ): Response<ApiResponse<EditRecordData>>
+
+    /** 获取聊天背景配置列表（JSON 接口） */
+    @POST("v1/chat-background/list")
+    suspend fun getChatBackgroundList(
+        @Header("token") token: String
+    ): Response<ApiResponse<ChatBackgroundListData>>
+
+    /** 设置/删除聊天背景（JSON 接口；url 空串表示删除） */
+    @POST("v1/chat-background/edit")
+    suspend fun setChatBackground(
+        @Header("token") token: String,
+        @Body request: SetChatBackgroundRequest
+    ): Response<ApiResponse<Unit>>
 
     /** 退出登录 */
     @POST("v1/user/logout")
