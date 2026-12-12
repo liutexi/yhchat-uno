@@ -522,25 +522,20 @@ fun ChatScreen(
                 dismissOnClickOutside = true
             )
         ) {
-            // 弹出动画：canary 走 0.82 缩放 + 淡入弹簧；murexide 走 MD3 菜单的线性淡入 + 轻微下移
+            // 弹出动画：克制淡入 + 轻微上移，两种样式统一，不做缩放回弹
             val motionConfig = LocalMotionConfig.current
             var menuShown by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { menuShown = true }
             val menuPop by animateFloatAsState(
                 targetValue = if (menuShown) 1f else 0f,
-                animationSpec = Motion.springBouncy(motionConfig),
+                animationSpec = Motion.tweenSpec(160, motionConfig, Motion.EmphasizedDecelerate),
                 label = "menu-pop"
             )
             val isMurexide = menuStyle == "murexide"
             Box(
                 modifier = Modifier.graphicsLayer {
                     alpha = menuPop
-                    if (isMurexide) {
-                        translationY = (1f - menuPop) * -8f
-                    } else {
-                        scaleX = 0.82f + 0.18f * menuPop
-                        scaleY = 0.82f + 0.18f * menuPop
-                    }
+                    translationY = (1f - menuPop) * 8f
                 }
             ) {
                 val menuCallbacks = MessageMenuCallbacks(

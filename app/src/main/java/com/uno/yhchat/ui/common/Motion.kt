@@ -4,15 +4,15 @@
 //
 // 两条铁律：
 //  1) 有层级 / 有方向感的推进（会话进出、设置进出、底部 Tab）统一用 mx 式
-//     整屏方向感知横滑：进场弹簧滑入，退场快速淡出让位，重列表也不掉帧。
-//  2) 同层级的内容切换（登录方式）用 fade through + 轻微缩放，
-//     不给方向感，只给"内容被替换"的呼吸感。
+//     整屏方向感知横滑：进场滑入 + 淡入，退场快速淡出让位，重列表也不掉帧。
+//  2) 同层级的内容切换（登录方式）用淡入淡出，不给方向感，
+//     只给"内容被替换"的干净过渡。
 //
-// Material 3 Expressive：进场用带阻尼弹簧（轻微回弹、落点更稳），退场干脆；
-// 列表项交错进入、按压微缩放，都走这里统一的弹簧规格。
+// 动效风格：克制、自然、无回弹、无缩放。与 canary / murexide 的原生 Material
+// 观感一致——只有方向感知的位移与淡入淡出，不做弹性回弹与呼吸缩放这类花活。
 //
 // 动效强度由 MotionConfig 统一控制（0=关闭 / 1=标准 / 1.5=浓郁）：
-// 位移、回弹、时长都按 intensity 缩放；关闭时所有转场瞬时完成。
+// 位移与时长按 intensity 缩放；关闭时所有转场瞬时完成。
 // ============================================================
 package com.uno.yhchat.ui.common
 
@@ -26,8 +26,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
@@ -41,8 +39,8 @@ import kotlin.math.roundToInt
 /**
  * 动效配置。
  * - intensity = 0：关闭所有动画（瞬时切换，保留功能无延迟）
- * - intensity = 1：标准（Material 3 Expressive 默认）
- * - intensity = 1.5：浓郁（位移更大、回弹更明显）
+ * - intensity = 1：标准（克制、无回弹）
+ * - intensity = 1.5：浓郁（位移更大、时长略长）
  */
 data class MotionConfig(val intensity: Float = 1f) {
     val enabled: Boolean get() = intensity > 0.01f
@@ -57,45 +55,52 @@ val LocalMotionConfig = staticCompositionLocalOf { MotionConfig.Default }
 
 object Motion {
 
-    private const val EXIT_MS = 200
-    private const val FADE_IN_MS = 150
-    private const val FADE_OUT_MS = 90
+    private const val EXIT_MS = 180
+    private const val FADE_IN_MS = 180
+    private const val FADE_OUT_MS = 120
 
+    // Material 3 emphasized：进场减速、退场加速，干净利落不拖尾。
     val EmphasizedDecelerate: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val EmphasizedAccelerate: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
     // ---------------- 强度驱动的规格工厂 ----------------
 
-    /** 把基准时长按强度缩放；关闭时返回 0。强度越高时长略长、更有存在感。 */
+    /** 把基准时长按强度缩放；关闭时返回 0。 */
     fun duration(baseMs: Int, config: MotionConfig = MotionConfig.Default): Int =
-        if (!config.enabled) 0 else (baseMs * (0.65f + 0.35f * config.intensity)).roundToInt()
+        if (!config.enabled) 0 else (baseMs * (0.75f + 0.25f * config.intensity)).roundToInt()
 
-    /** 标准弹簧：强度越高阻尼越低（回弹更明显）、刚度越高（落点更快）。 */
+    /**
+     * 标准弹簧：临界阻尼（无回弹），落点稳、过渡自然。
+     * 强度只影响刚度——越高越快，不改变"不回弹"的手感。
+     */
     fun spring(config: MotionConfig = MotionConfig.Default): FiniteAnimationSpec<Float> {
         if (!config.enabled) return snap(0)
         val k = config.intensity
         return spring(
-            dampingRatio = (0.9f / k).coerceIn(0.45f, 1f),
+            dampingRatio = 1f,
             stiffness = androidx.compose.animation.core.Spring.StiffnessMedium * k
         )
     }
 
-    /** 弹性弹簧：用于气泡、按钮、表情面板等小元素。 */
+    /**
+     * 柔和弹簧：用于气泡、按钮、表情面板等小元素。
+     * 阻尼 0.92f，仅有极轻微的落点缓冲，不做明显弹性回弹。
+     */
     fun springBouncy(config: MotionConfig = MotionConfig.Default): FiniteAnimationSpec<Float> {
         if (!config.enabled) return snap(0)
         val k = config.intensity
         return spring(
-            dampingRatio = (0.6f / k).coerceIn(0.35f, 1f),
+            dampingRatio = 0.92f,
             stiffness = androidx.compose.animation.core.Spring.StiffnessMedium * k
         )
     }
 
-    /** 位移专用弹簧（像素单位），规格与标准弹簧一致。 */
+    /** 位移专用弹簧（像素单位），规格与标准弹簧一致：临界阻尼，无回弹。 */
     private fun springPx(config: MotionConfig): FiniteAnimationSpec<IntOffset> {
         if (!config.enabled) return snap(0)
         val k = config.intensity
         return spring(
-            dampingRatio = (0.9f / k).coerceIn(0.45f, 1f),
+            dampingRatio = 1f,
             stiffness = androidx.compose.animation.core.Spring.StiffnessMedium * k
         )
     }
@@ -110,10 +115,10 @@ object Motion {
         easing = easing
     )
 
-    // ---------------- 层级推进（shared axis X + 缩放） ----------------
+    // ---------------- 层级推进（方向感知横滑 + 淡入淡出） ----------------
 
     /**
-     * Expressive 页面进场：从 [distance] 处滑入 + 缩小回正 + 淡入，弹簧收尾。
+     * 进场：从 [distance] 处平滑滑入 + 淡入，无缩放。
      * [forward] = true 新页从右侧来；false 从左侧回退。
      */
     fun enter(
@@ -126,16 +131,13 @@ object Motion {
         return slideInHorizontally(
             animationSpec = springPx(config),
             initialOffsetX = { from }
-        ) + scaleIn(
-            animationSpec = spring(config),
-            initialScale = 1f - (0.04f * config.intensity).coerceAtMost(0.12f)
         ) + fadeIn(
-            initialAlpha = 0.3f,
-            animationSpec = spring(config)
+            initialAlpha = 0.4f,
+            animationSpec = tweenSpec(FADE_IN_MS, config, EmphasizedDecelerate)
         )
     }
 
-    /** Expressive 页面退场：反向小幅让位 + 轻微缩小淡出，补间干脆。 */
+    /** 退场：反向小幅让位 + 淡出，补间干脆，不缩放。 */
     fun exit(
         forward: Boolean,
         distance: Int,
@@ -143,26 +145,19 @@ object Motion {
     ): ExitTransition {
         if (!config.enabled) return ExitTransition.None
         val to = if (forward) -(distance / 3) else distance / 3
+        val spec = tweenSpec<IntOffset>(EXIT_MS, config, EmphasizedAccelerate)
         return slideOutHorizontally(
-            animationSpec = tweenSpec(EXIT_MS, config, EmphasizedAccelerate),
+            animationSpec = spec,
             targetOffsetX = { to }
-        ) + scaleOut(
-            animationSpec = tweenSpec(EXIT_MS, config, EmphasizedAccelerate),
-            targetScale = 1f - (0.02f * config.intensity).coerceAtMost(0.06f)
-        ) + fadeOut(
-            animationSpec = tweenSpec(EXIT_MS, config, EmphasizedAccelerate)
-        )
+        ) + fadeOut(animationSpec = tweenSpec(EXIT_MS, config, EmphasizedAccelerate))
     }
 
-    // ---------------- 同层级切换（fade through + 呼吸缩放） ----------------
+    // ---------------- 同层级切换（淡入淡出） ----------------
 
-    /** 新内容先淡入后轻微放大落位；接在旧内容退场后，避免文字叠加发虚 */
+    /** 新内容在旧内容退场后淡入；不带缩放呼吸，过渡更干净。 */
     fun fadeThroughIn(config: MotionConfig = MotionConfig.Default): EnterTransition {
         if (!config.enabled) return EnterTransition.None
-        return scaleIn(
-            animationSpec = spring(config),
-            initialScale = 1f - (0.06f * config.intensity).coerceAtMost(0.15f)
-        ) + fadeIn(
+        return fadeIn(
             animationSpec = tween(
                 durationMillis = duration(FADE_IN_MS, config),
                 delayMillis = (duration(FADE_OUT_MS, config) - 30).coerceAtLeast(0),
@@ -173,21 +168,17 @@ object Motion {
 
     fun fadeThroughOut(config: MotionConfig = MotionConfig.Default): ExitTransition {
         if (!config.enabled) return ExitTransition.None
-        val spec = tweenSpec<Float>(FADE_OUT_MS, config, EmphasizedAccelerate)
-        return fadeOut(animationSpec = spec) + scaleOut(
-            animationSpec = spec,
-            targetScale = 1f - (0.03f * config.intensity).coerceAtMost(0.08f)
+        return fadeOut(
+            animationSpec = tweenSpec<Float>(FADE_OUT_MS, config, EmphasizedAccelerate)
         )
     }
 
     // ---------------- 底部 Tab 推进（方向感知横滑） ----------------
 
     /**
-     * Tab 内容进场：沿 [forward] 方向横滑推进。
-     * 方向感知横滑推进：目标 tab 索引变大向左推进、变小向右回退。
-     * Uno 版叠加 expressive 弹簧 + 轻微淡入，位移幅度随动效强度缩放。
+     * Tab 内容进场：沿 [forward] 方向平滑横滑推进 + 淡入，无缩放无回弹。
      *
-     * @param forward true=新页从左向右推进方向（目标在右侧索引），false=回退方向
+     * @param forward true=目标在右侧索引的推进方向，false=回退方向
      * @param distance 横滑距离（px），由调用方按屏宽计算
      */
     fun tabPushIn(
@@ -207,9 +198,8 @@ object Motion {
     }
 
     /**
-     * Tab 内容退场：用短补间快速让位，不跟进场一起拉长弹簧。
-     * 会话 / 通讯录都是重型列表，若退场页长时间留在合成树里会造成切换掉帧；
-     * 这里让旧页在 ~120ms 内淡出并小幅让位，尽量缩短两页同屏时间。
+     * Tab 内容退场：短补间快速让位。会话 / 通讯录都是重型列表，
+     * 让旧页在 ~110ms 内淡出并小幅让位，缩短两页同屏时间。
      */
     fun tabPushOut(
         forward: Boolean,

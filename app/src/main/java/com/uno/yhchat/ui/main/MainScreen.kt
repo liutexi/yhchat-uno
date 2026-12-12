@@ -428,7 +428,7 @@ private fun FloatingNavBar(
         }
         val markerOffset by animateDpAsState(
             targetValue = with(density) { (selectedTab * tabWidthPx + 6.dp.toPx()).toDp() },
-            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+            animationSpec = spring(dampingRatio = 1f, stiffness = 340f),
             label = "floating-nav-marker"
         )
 
