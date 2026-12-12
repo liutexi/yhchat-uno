@@ -5,8 +5,8 @@
 // 聊天页与设置页都覆盖整个 Tab 区域（含底部栏），返回键逐层退出。
 //
 // 转场：全部走 ui/common/Motion.kt。
-//  · 聊天页用 shared axis，位移克制、弹簧回弹；
-//  · 设置页与底部 Tab 切换用方向感知横滑推进（整屏推进）。
+//  · 聊天页进出、设置页进出、底部 Tab 切换统一用 mx 式方向感知整屏平推；
+//  · 进场弹簧滑入，退场快速淡出让位，重列表也不掉帧。
 // 状态：rememberSaveableStateHolder 包住每一层，来回切换后
 // 列表滚动位置、输入内容都还在原位，不会"跳回顶部"。
 // ============================================================
@@ -90,7 +90,6 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.common.isLargeScreenLayout
-import com.uno.yhchat.ui.common.rememberPagePushPx
 import com.uno.yhchat.ui.mine.MineScreen
 import com.uno.yhchat.ui.settings.ChatBackgroundScreen
 import com.uno.yhchat.ui.settings.SettingsScreen
@@ -115,10 +114,9 @@ fun MainScreen(
         .collectAsState(initial = "auto")
     val isLargeScreen = isLargeScreenLayout(configuration, forcePhone = largeScreenMode == "phone")
 
-    val push = rememberPagePushPx()
     val motionConfig = LocalMotionConfig.current
-    // 设置页进入也用整屏横滑推进（与 Tab 一致），这里算出屏宽像素作为推进距离
-    val settingsSlidePx = with(LocalDensity.current) { configuration.screenWidthDp.dp.toPx() }.toInt()
+    // 整屏平推距离（px）：会话进出、设置进出共用，取屏宽作为推进幅度
+    val screenSlidePx = with(LocalDensity.current) { configuration.screenWidthDp.dp.toPx() }.toInt()
     // 每一层的可保存状态（列表滚动位置等）挂在 key 下，离开再回来能落回原位
     val layers = rememberSaveableStateHolder()
 
@@ -135,12 +133,14 @@ fun MainScreen(
         AnimatedContent(
             targetState = openedChat,
             transitionSpec = {
-                // 有会话 = 往里走（从右来）；清空 = 往回退（从右走）
+                // 与设置页 / Tab 完全同一套 mx 式整屏平推：
+                // 进入会话 = 新页从右推进；返回 = 新页从左回退
                 val forward = targetState != null
-                Motion.enter(forward, push, motionConfig) togetherWith Motion.exit(forward, push, motionConfig)
+                Motion.tabPushIn(forward, screenSlidePx, motionConfig) togetherWith
+                    Motion.tabPushOut(forward, screenSlidePx, motionConfig)
             },
             label = "chat-layer",
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().clipToBounds()
         ) { chat ->
             if (chat != null) {
                 ChatScreen(
@@ -156,8 +156,8 @@ fun MainScreen(
                     targetState = showSettings,
                     transitionSpec = {
                         val forward = targetState
-                        Motion.tabPushIn(forward, settingsSlidePx, motionConfig) togetherWith
-                            Motion.tabPushOut(forward, settingsSlidePx, motionConfig)
+                        Motion.tabPushIn(forward, screenSlidePx, motionConfig) togetherWith
+                            Motion.tabPushOut(forward, screenSlidePx, motionConfig)
                     },
                     label = "settings-layer",
                     modifier = Modifier.fillMaxSize().clipToBounds()
