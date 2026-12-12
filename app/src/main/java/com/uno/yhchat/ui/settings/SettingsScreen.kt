@@ -51,8 +51,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,6 +83,7 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
+import com.uno.yhchat.ui.theme.liquidglass.GlassSwitch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -887,16 +886,10 @@ private fun SwitchRow(
             Text(text = description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.size(12.dp))
-        Switch(
+        // 玻璃开关：点击由外层 Row 统一处理，这里 onCheckedChange 传 null 不拦截
+        GlassSwitch(
             checked = checked,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.onPrimary,
-                checkedTrackColor = colors.primary,
-                uncheckedThumbColor = colors.outline,
-                uncheckedTrackColor = colors.surfaceContainerHighest,
-                uncheckedBorderColor = colors.outlineVariant
-            )
+            onCheckedChange = null
         )
     }
 }
