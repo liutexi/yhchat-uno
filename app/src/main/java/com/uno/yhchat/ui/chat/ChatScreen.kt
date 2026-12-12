@@ -10,14 +10,21 @@ package com.uno.yhchat.ui.chat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,18 +61,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.kyant.backdrop.Backdrop
@@ -104,6 +121,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -187,6 +205,7 @@ private object MessageType {
     fun isTextual(type: Int): Boolean = type == TEXT || type == TIP
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(
     conversation: Conversation,
@@ -236,6 +255,23 @@ fun ChatScreen(
     var editHistoryMsgId by remember { mutableStateOf<String?>(null) }
     var editHistory by remember { mutableStateOf<List<EditHistoryEntry>>(emptyList()) }
     var editHistoryLoading by remember { mutableStateOf(false) }
+
+    // 长按消息弹出的操作菜单（引用 / 编辑 / 撤回 / 复制）
+    var menuMsg by remember { mutableStateOf<ChatMessage?>(null) }
+    val menuSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // 输入框上方的引用预览条
+    var quoteTarget by remember { mutableStateOf<QuoteTarget?>(null) }
+    // 正在编辑的消息：非空时输入框进入编辑态，发送键改为「保存」
+    var editingMsg by remember { mutableStateOf<ChatMessage?>(null) }
+    val clipboardManager = LocalClipboardManager.current
+
+    // 跳转高亮：闪烁一段时间后通知 VM 清理（滚动定位由 MessageList 消费）
+    LaunchedEffect(state.highlightMsgId) {
+        if (!state.highlightMsgId.isNullOrBlank()) {
+            kotlinx.coroutines.delay(1600)
+            viewModel.consumeHighlight()
+        }
+    }
 
     // 一次性 toast（上传失败等）
     LaunchedEffect(state.toast) {
@@ -333,6 +369,11 @@ fun ChatScreen(
                                 editHistoryLoading = false
                             }
                         },
+                        onLongClick = { menuMsg = it },
+                        onQuoteClick = { viewModel.jumpToMessage(it) },
+                        jumpToMsgId = state.jumpToMsgId,
+                        highlightMsgId = state.highlightMsgId,
+                        onJumpConsumed = { viewModel.consumeJump() },
                         bottomSpacing = 78.dp
                     )
 
@@ -360,10 +401,22 @@ fun ChatScreen(
             onSend = {
                 val text = input
                 input = ""
-                viewModel.sendText(text)
+                val editing = editingMsg
+                if (editing != null) {
+                    viewModel.editMessage(editing.msgId, text)
+                    editingMsg = null
+                    quoteTarget = null
+                } else {
+                    viewModel.sendText(text, quoteTarget)
+                    quoteTarget = null
+                }
             },
             onPickImage = { imagePicker.launch("image/*") },
             onExpressionClick = { showExpressionPicker = true },
+            quote = quoteTarget,
+            onCancelQuote = { quoteTarget = null },
+            editingTarget = editingMsg?.content?.text,
+            onCancelEdit = { editingMsg = null },
             isUploading = state.isUploadingImage,
             uploadProgress = state.uploadProgress,
             isLargeScreen = isLargeScreen,
@@ -414,6 +467,47 @@ fun ChatScreen(
             },
             containerColor = colors.surfaceContainerHigh
         )
+    }
+
+    // 长按消息操作菜单（引用 / 复制 / 编辑 / 撤回）
+    menuMsg?.let { msg ->
+        ModalBottomSheet(
+            onDismissRequest = { menuMsg = null },
+            sheetState = menuSheetState,
+            containerColor = colors.surfaceContainerLow,
+            dragHandle = null
+        ) {
+            MessageActionSheet(
+                message = msg,
+                myAvatarUrl = state.myAvatarUrl,
+                onQuote = {
+                    quoteTarget = QuoteTarget(
+                        msgId = msg.msgId,
+                        senderName = if (msg.isOutgoing) "我" else msg.sender.name,
+                        text = msg.content.text,
+                        imageUrl = msg.content.imageUrl
+                    )
+                    menuMsg = null
+                },
+                onCopy = {
+                    clipboardManager.setText(AnnotatedString(msg.content.text))
+                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                    menuMsg = null
+                },
+                onEdit = {
+                    // 编辑：输入框预填原文，进入编辑态
+                    input = msg.content.text
+                    editingMsg = msg
+                    quoteTarget = null
+                    menuMsg = null
+                },
+                onRecall = {
+                    viewModel.recallMessage(msg.msgId)
+                    menuMsg = null
+                },
+                onDismiss = { menuMsg = null }
+            )
+        }
     }
 
     // 全屏看图：放在 Column 之外，铺满整个窗口
@@ -545,12 +639,26 @@ private fun MessageList(
     onResend: (ChatMessage) -> Unit,
     onImageClick: (String) -> Unit,
     onEditClick: (ChatMessage) -> Unit,
+    onLongClick: (ChatMessage) -> Unit,
+    onQuoteClick: (String) -> Unit,
+    jumpToMsgId: String?,
+    highlightMsgId: String?,
+    onJumpConsumed: () -> Unit,
     bottomSpacing: Dp = 10.dp
 ) {
     // 悬浮输入栏占据底部空间，列表内容需要让出这段距离，避免最后一条被遮挡
     // reverseLayout：index 0 贴在底部；最旧的消息在 ordered 的最后一个
     val ordered = remember(messages) { messages.asReversed() }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    // 是否离开底部（用于显示「回到底部」悬浮按钮）。reverseLayout 下 index 0 = 视觉底部最新消息
+    val showJumpToBottom by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 3 ||
+                    (listState.firstVisibleItemIndex == 3 && listState.firstVisibleItemScrollOffset > 0)
+        }
+    }
 
     // 加载更多前的可视锚点（msgId + offset），加载后按 msgId 找回并恢复，避免列表跳动
     // 插入头部消息后保持用户当前停留位置
@@ -571,6 +679,23 @@ private fun MessageList(
     LaunchedEffect(lastSentMsgId) {
         if (!lastSentMsgId.isNullOrBlank()) {
             listState.animateScrollToItem(index = 0)
+        }
+    }
+
+    // 点击引用：定位到被引用的消息；消息还没加载时先把更早的历史拉出来再找
+    LaunchedEffect(jumpToMsgId, ordered.size, isLoadingMore) {
+        if (jumpToMsgId.isNullOrBlank()) return@LaunchedEffect
+        val index = ordered.indexOfFirst { it.msgId == jumpToMsgId }
+        if (index >= 0) {
+            kotlinx.coroutines.delay(80)   // 等列表稳定后再滚动
+            listState.animateScrollToItem(index = index)
+            onJumpConsumed()
+        } else if (!isLoadingMore && hasMore) {
+            // 还没加载到：继续往前翻历史，加载完成后本 effect 会因 size 变化重跑
+            onLoadMore()
+        } else if (!hasMore) {
+            // 翻到最早仍找不到（可能已删除），放弃定位
+            onJumpConsumed()
         }
     }
 
@@ -602,9 +727,12 @@ private fun MessageList(
                     showSenderName = isGroup && !message.isOutgoing && isGroupTop,
                     myAvatarUrl = myAvatarUrl,
                     animateEntry = message.msgId == lastSentMsgId,
+                    highlighted = message.msgId == highlightMsgId,
                     onResend = { onResend(message) },
                     onImageClick = onImageClick,
-                    onEditClick = { onEditClick(message) }
+                    onEditClick = { onEditClick(message) },
+                    onLongClick = { onLongClick(message) },
+                    onQuoteClick = onQuoteClick
                 )
             }
 
@@ -637,6 +765,33 @@ private fun MessageList(
                         Spacer(Modifier.height(6.dp))
                     }
                 }
+            }
+        }
+
+        // 回到底部（最新消息）：翻看更早消息离开底部时出现在右下角
+        AnimatedVisibility(
+            visible = showJumpToBottom,
+            enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
+            exit = fadeOut(tween(140)) + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 14.dp)
+        ) {
+            FloatingActionButton(
+                onClick = {
+                    scope.launch { listState.animateScrollToItem(index = 0) }
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.primary,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp),
+                shape = CircleShape,
+                modifier = Modifier.size(46.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = "回到底部",
+                    modifier = Modifier.size(26.dp)
+                )
             }
         }
     }
@@ -704,9 +859,12 @@ private fun MessageRow(
     showSenderName: Boolean,
     myAvatarUrl: String,
     animateEntry: Boolean,
+    highlighted: Boolean,
     onResend: () -> Unit,
     onImageClick: (String) -> Unit,
-    onEditClick: () -> Unit
+    onEditClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onQuoteClick: (String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -754,11 +912,23 @@ private fun MessageRow(
         animationSpec = Motion.springBouncy(motionConfig),
         label = "message-entry"
     )
+    // 引用跳转命中后的高亮闪烁：淡入后由 VM 定时清除
+    val highlightAlpha by animateFloatAsState(
+        targetValue = if (highlighted) 1f else 0f,
+        animationSpec = tween(280),
+        label = "message-highlight"
+    )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = if (isGroupTop) 8.dp else 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.primary.copy(alpha = 0.16f * highlightAlpha))
+            .combinedClickable(
+                onClick = {},
+                onLongClick = onLongClick
+            )
             .graphicsLayer {
                 alpha = entry
                 translationY = (1f - entry) * 24f
@@ -813,7 +983,8 @@ private fun MessageRow(
             isGroupBottom = isGroupBottom,
             showSenderName = showSenderName,
             onImageClick = onImageClick,
-            onEditClick = onEditClick
+            onEditClick = onEditClick,
+            onQuoteClick = onQuoteClick
         )
 
         if (outgoing) {
@@ -872,7 +1043,8 @@ private fun MessageBubble(
     isGroupBottom: Boolean,
     showSenderName: Boolean,
     onImageClick: (String) -> Unit,
-    onEditClick: () -> Unit
+    onEditClick: () -> Unit,
+    onQuoteClick: (String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -956,6 +1128,9 @@ private fun MessageBubble(
                             textColor.copy(alpha = 0.65f)
                         } else {
                             colors.primary
+                        },
+                        onClick = {
+                            if (message.quoteMsgId.isNotBlank()) onQuoteClick(message.quoteMsgId)
                         }
                     )
                 }
@@ -1115,7 +1290,8 @@ private fun QuoteCard(
     quoteText: String,
     quoteImageUrl: String,
     contentColor: Color,
-    accentColor: Color
+    accentColor: Color,
+    onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(10.dp)
     val thumb = remember(quoteImageUrl) {
@@ -1134,6 +1310,7 @@ private fun QuoteCard(
                 color = contentColor.copy(alpha = 0.10f),
                 shape = shape
             )
+            .clickable(onClick = onClick)
     ) {
         // 强调条：圆角 + 上下内缩，像引号而不是分割线
         Box(
@@ -1419,6 +1596,10 @@ private fun ChatInputBar(
     onSend: () -> Unit,
     onPickImage: () -> Unit,
     onExpressionClick: () -> Unit,
+    quote: QuoteTarget? = null,
+    onCancelQuote: () -> Unit = {},
+    editingTarget: String? = null,
+    onCancelEdit: () -> Unit = {},
     isUploading: Boolean,
     uploadProgress: Float,
     isLargeScreen: Boolean = false,
@@ -1426,13 +1607,59 @@ private fun ChatInputBar(
 ) {
     val colors = MaterialTheme.colorScheme
     val hasText = value.isNotEmpty()
+    val isEditing = editingTarget != null
     val glassBackdrop = LocalLiquidGlassBackdrop.current
     val glassEnabled = LocalLiquidGlassEnabled.current
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // 引用 / 编辑提示条：贴在输入胶囊上方，标明当前正在回复或编辑的目标
+        if (quote != null || isEditing) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
+                    .padding(horizontal = 18.dp)
+                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 0.dp, bottomEnd = 0.dp))
+                    .background(colors.surfaceContainerHigh.copy(alpha = 0.96f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (isEditing) Icons.Default.Edit else Icons.Default.Share,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isEditing) "编辑消息" else "引用 ${quote?.senderName.orEmpty()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.primary
+                    )
+                    Text(
+                        text = if (isEditing) editingTarget.orEmpty() else quote?.preview.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "取消",
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clickable(onClick = { if (isEditing) onCancelEdit() else onCancelQuote() })
+                )
+            }
+        }
 
     // 整体悬浮胶囊：glassControl 双库方案——开玻璃走 backdrop 折射，关玻璃走 haze 毛玻璃，
     // 采样源都是外部消息区，不会自引用。无论开关如何，输入框始终是玻璃材质。
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -1535,6 +1762,60 @@ private fun ChatInputBar(
                 )
             }
         }
+    }
+    }
+}
+
+// ------------------------------------------------------------
+// 长按消息的操作菜单
+// ------------------------------------------------------------
+
+@Composable
+private fun MessageActionSheet(
+    message: ChatMessage,
+    myAvatarUrl: String,
+    onQuote: () -> Unit,
+    onCopy: () -> Unit,
+    onEdit: () -> Unit,
+    onRecall: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val canEdit = message.isOutgoing && MessageType.isTextual(message.contentType)
+    val canRecall = message.isOutgoing
+    val canCopy = message.content.text.isNotBlank()
+
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+        Text(
+            text = if (message.isOutgoing) "我" else message.sender.name.ifBlank { "对方" },
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+        )
+        ActionItem(Icons.Default.Share, "引用", colors.onSurface) { onQuote() }
+        if (canCopy) ActionItem(Icons.Default.Create, "复制", colors.onSurface) { onCopy() }
+        if (canEdit) ActionItem(Icons.Default.Edit, "编辑", colors.onSurface) { onEdit() }
+        if (canRecall) ActionItem(Icons.AutoMirrored.Filled.ArrowBack, "撤回", colors.error) { onRecall() }
+    }
+}
+
+@Composable
+private fun ActionItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = tint)
     }
 }
 

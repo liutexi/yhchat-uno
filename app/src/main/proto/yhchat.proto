@@ -193,6 +193,11 @@ message MsgSendRequest {
   string parent_id = 8;
 }
 
+// 撤回消息请求（POST /v1/msg/recall-msg，字段编号与官方 RecallMsg 一致）
+message RecallMsg {
+  repeated string msg_id = 2;   // 要撤回的消息 ID 列表
+}
+
 // 发送消息响应
 message MsgSendResponse {
   ResponseHeader header = 1;

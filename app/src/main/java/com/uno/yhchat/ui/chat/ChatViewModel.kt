@@ -24,6 +24,7 @@ import com.uno.yhchat.proto.Content
 import com.uno.yhchat.proto.ListMsgBySeqRequest
 import com.uno.yhchat.proto.ListMsgRequest
 import com.uno.yhchat.proto.MsgSendRequest
+import com.uno.yhchat.proto.RecallMsg
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,7 +66,11 @@ class ChatViewModel(
         /** 聊天背景图 URL（特定会话优先，回退全局） */
         val chatBackgroundUrl: String? = null,
         /** 一次性提示（上传失败等） */
-        val toast: String? = null
+        val toast: String? = null,
+        /** 点击引用要跳转到的消息 id（一次性，UI 消费后置空） */
+        val jumpToMsgId: String? = null,
+        /** 跳转目标消息 id，用于高亮闪烁（一次性） */
+        val highlightMsgId: String? = null
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -338,8 +343,8 @@ class ChatViewModel(
         }
     }
 
-    /** 发送文本消息 */
-    fun sendText(text: String) {
+    /** 发送文本消息；quote 非空时作为引用消息发出（parent_id = 被引用消息 id） */
+    fun sendText(text: String, quote: QuoteTarget? = null) {
         val body = text.trim()
         if (body.isEmpty()) return
 
@@ -351,6 +356,9 @@ class ChatViewModel(
             direction = "right",
             contentType = CONTENT_TYPE_TEXT,
             content = MessageContent(text = body),
+            quoteMsgId = quote?.msgId.orEmpty(),
+            quoteMsgText = quote?.preview.orEmpty(),
+            quoteImageUrl = quote?.imageUrl.orEmpty(),
             sendTimestampMs = System.currentTimeMillis(),
             // 本地消息排到最后，服务端回 seq 后再校准
             msgSeq = Long.MAX_VALUE,
@@ -360,7 +368,107 @@ class ChatViewModel(
         _uiState.update {
             it.copy(messages = it.messages + pending, lastSentMsgId = msgId)
         }
-        dispatch(msgId, body)
+        dispatch(msgId, body, quote?.msgId)
+    }
+
+    // ------------------------------------------------------------
+    // 编辑 / 撤回 / 引用定位
+    // ------------------------------------------------------------
+
+    /**
+     * 编辑自己发出的文本消息：复用 MsgSendRequest，msg_id 填原消息 id。
+     * 乐观更新本地文本与 edit 时间；失败回滚到原文。
+     */
+    fun editMessage(msgId: String, newText: String) {
+        val body = newText.trim()
+        if (body.isEmpty()) return
+        viewModelScope.launch {
+            val original = _uiState.value.messages.firstOrNull { it.msgId == msgId }
+                ?: return@launch
+            // 先本地更新，界面立即显示新文本 +「已编辑」
+            updateMessage(msgId) {
+                it.copy(
+                    content = it.content.copy(text = body),
+                    editTimestampMs = System.currentTimeMillis()
+                )
+            }
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+
+                val payload = MsgSendRequest.newBuilder()
+                    .setMsgId(msgId)
+                    .setChatId(chatId)
+                    .setChatTypeValue(chatType)
+                    .setContentTypeValue(original.contentType)
+                    .setContent(Content.newBuilder().setText(body).build())
+                    .build()
+
+                val response = ApiClient.apiService.editMessage(
+                    token,
+                    payload.toByteArray().toRequestBody(PROTO_MEDIA_TYPE)
+                )
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+                val bytes = response.body()?.bytes() ?: throw IOException("编辑响应为空")
+                ProtoDecoder.decodeCommonResponse(bytes).getOrThrow()
+            } catch (e: SessionExpiredException) {
+                updateMessage(msgId) {
+                    it.copy(content = original.content, editTimestampMs = original.editTimestampMs)
+                }
+                handleSessionExpired()
+            } catch (e: Exception) {
+                updateMessage(msgId) {
+                    it.copy(content = original.content, editTimestampMs = original.editTimestampMs)
+                }
+                _uiState.update { it.copy(toast = "编辑失败：${e.message ?: "未知错误"}") }
+            }
+        }
+    }
+
+    /** 撤回自己发出的消息：RecallMsg(msg_id)。成功后本地标记，失败给出提示。 */
+    fun recallMessage(msgId: String) {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+
+                val payload = RecallMsg.newBuilder()
+                    .addMsgId(msgId)
+                    .build()
+
+                val response = ApiClient.apiService.recallMsg(
+                    token,
+                    payload.toByteArray().toRequestBody(PROTO_MEDIA_TYPE)
+                )
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+                val bytes = response.body()?.bytes() ?: throw IOException("撤回响应为空")
+                ProtoDecoder.decodeCommonResponse(bytes).getOrThrow()
+                // WS 也会推回撤回事件，这里先本地同步一次，界面立即变化
+                markRecalled(msgId)
+            } catch (e: SessionExpiredException) {
+                handleSessionExpired()
+            } catch (e: Exception) {
+                _uiState.update { it.copy(toast = "撤回失败：${e.message ?: "未知错误"}") }
+            }
+        }
+    }
+
+    /** 点击引用：请求定位到被引用消息（一次性事件，UI 消费后清空） */
+    fun jumpToMessage(msgId: String) {
+        if (msgId.isBlank()) return
+        _uiState.update { it.copy(jumpToMsgId = msgId, highlightMsgId = msgId) }
+    }
+
+    /** UI 已处理跳转定位，清空一次性事件 */
+    fun consumeJump() {
+        _uiState.update { it.copy(jumpToMsgId = null) }
+    }
+
+    /** UI 高亮动画结束后清空 */
+    fun consumeHighlight() {
+        _uiState.update { it.copy(highlightMsgId = null) }
     }
 
     /** 选图后发送：先上传七牛拿到 key，再作为图片消息发出 */
@@ -428,19 +536,20 @@ class ChatViewModel(
         dispatch(message.msgId, message.content.text)
     }
 
-    private fun dispatch(msgId: String, text: String) {
+    private fun dispatch(msgId: String, text: String, quoteMsgId: String? = null) {
         viewModelScope.launch {
             try {
                 val token = tokenDataStore.tokenFlow.firstOrNull()
                 if (token.isNullOrBlank()) throw SessionExpiredException()
 
-                val payload = MsgSendRequest.newBuilder()
+                val builder = MsgSendRequest.newBuilder()
                     .setMsgId(msgId)
                     .setChatId(chatId)
                     .setChatTypeValue(chatType)
                     .setContentTypeValue(CONTENT_TYPE_TEXT)
                     .setContent(Content.newBuilder().setText(text).build())
-                    .build()
+                if (!quoteMsgId.isNullOrBlank()) builder.setParentId(quoteMsgId)
+                val payload = builder.build()
 
                 val response = ApiClient.apiService.sendMessage(
                     token,
@@ -561,3 +670,16 @@ class ChatViewModel(
 
 /** 一条编辑历史：编辑前的文本 + 编辑时间（毫秒） */
 data class EditHistoryEntry(val text: String, val timeMs: Long)
+
+/**
+ * 长按消息后待引用的目标（输入框上方的引用条展示用）。
+ * [preview] 优先取文本，无文本时展示「[图片]」。
+ */
+data class QuoteTarget(
+    val msgId: String,
+    val senderName: String,
+    val text: String,
+    val imageUrl: String = ""
+) {
+    val preview: String get() = text.ifBlank { if (imageUrl.isNotBlank()) "[图片]" else "" }
+}

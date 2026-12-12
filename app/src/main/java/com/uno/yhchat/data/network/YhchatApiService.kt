@@ -86,6 +86,20 @@ interface YhchatApiService {
         @Body request: RequestBody
     ): Response<ResponseBody>
 
+    /** 编辑消息：body 复用 MsgSendRequest，msg_id 填要编辑的消息 id */
+    @POST("v1/msg/edit-message")
+    suspend fun editMessage(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
+
+    /** 撤回消息：body 为 RecallMsg 序列化后的字节 */
+    @POST("v1/msg/recall-msg")
+    suspend fun recallMsg(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
+
     /** 拉取消息列表：body 为 ListMsgBySeqRequest 序列化后的字节 */
     @POST("v1/msg/list-message-by-seq")
     suspend fun listMessageBySeq(

@@ -14,6 +14,7 @@ import com.uno.yhchat.data.model.MessageContent
 import com.uno.yhchat.data.model.Sender
 import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.proto.AddressBookListResponse
+import com.uno.yhchat.proto.CommonResponse
 import com.uno.yhchat.proto.Content
 import com.uno.yhchat.proto.ConversationListResponse
 import com.uno.yhchat.proto.GetSelfMedal
@@ -103,6 +104,20 @@ object ProtoDecoder {
             )
         }
         response.dataList.map { it.toChatMessage() }
+    }
+
+    /**
+     * 解码只返回 CommonResponse（header）的接口：编辑消息 / 撤回消息。
+     * code=1 视为成功，code=2 登录过期，其它失败。
+     */
+    fun decodeCommonResponse(bytes: ByteArray): Result<Unit> = runCatching {
+        val header = CommonResponse.parseFrom(bytes).header
+        if (header.codeValue == 2) throw SessionExpiredException()
+        if (header.codeValue != 1 && header.codeValue != 0) {
+            throw IllegalStateException(
+                header.message.takeIf { it.isNotBlank() } ?: "操作失败（code=${header.codeValue}）"
+            )
+        }
     }
 
     /**
