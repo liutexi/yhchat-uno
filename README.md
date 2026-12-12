@@ -107,7 +107,7 @@ KEY_PASSWORD=<key 密码>
 Uno 的界面设计与交互体验从以下两个优秀项目汲取了大量灵感，在此深表感谢：
 
 - **[Murexide](https://github.com/murexide-project/Murexide)**（mx）——液态玻璃体系、MD3 Expressive 动效与推进动画的重要参考，本项目沿用了其双库玻璃方案与工具链配置思路。
-- **[Yhchat_MD3](https://github.com/liutexi/Yhchat_MD3)**（md3）——Material Design 3 视觉风格与部分页面版式（登录页、整体主题）的参考来源。
+- **[Yhchat_MD3](https://github.com/Kauid323/Yhchat_MD3)**（md3）——Material Design 3 视觉风格与部分页面版式（登录页、整体主题）的参考来源。
 
 同时感谢 Jetpack Compose、Material 3、Kyant0、Chrisbanes 等开源社区提供的优秀组件库。
 
