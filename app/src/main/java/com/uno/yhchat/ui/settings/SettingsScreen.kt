@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,7 +79,10 @@ import com.uno.yhchat.data.network.WebSocketManager
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val PROJECT_URL = "https://github.com/liutexi/yhchat-uno"
 
@@ -88,6 +92,54 @@ private const val PAGE_APPEARANCE = 1
 private const val PAGE_MESSAGE = 2
 private const val PAGE_STORAGE = 3
 private const val PAGE_ABOUT = 4
+
+/** WS 连接测试状态。 */
+private sealed interface WsTestState {
+    data object Idle : WsTestState
+    data object Testing : WsTestState
+    data class Success(val elapsedMs: Long) : WsTestState
+    data class Failure(val reason: String) : WsTestState
+}
+
+/**
+ * 主动测试 WebSocket 连接：用当前登录凭证强制建连一次，观察最终状态。
+ * 不改动实时消息开关——测试结束后若开关是关的则断开，避免后台一直挂连接。
+ */
+private suspend fun runWsTest(
+    tokenDataStore: com.uno.yhchat.data.local.TokenDataStore,
+    enabled: Boolean,
+    onState: (WsTestState) -> Unit
+) {
+    val token = tokenDataStore.tokenFlow.firstOrNull()
+    if (token.isNullOrBlank()) {
+        onState(WsTestState.Failure("未登录，缺少有效凭证"))
+        return
+    }
+    val userId = tokenDataStore.userIdFlow.firstOrNull().orEmpty()
+    val deviceId = tokenDataStore.deviceIdFlow.firstOrNull().orEmpty()
+    val ws = WebSocketManager.getInstance()
+    onState(WsTestState.Testing)
+    val start = System.currentTimeMillis()
+    ws.disconnect()
+    ws.connect(userId = userId, token = token, deviceId = deviceId)
+    // 连接超时常量 10s，这里给 12s 余量，取第一个终态
+    val outcome = withTimeoutOrNull(12_000L) {
+        ws.state.first {
+            it is WebSocketManager.WsState.Connected || it is WebSocketManager.WsState.Failed
+        }
+    }
+    val cost = System.currentTimeMillis() - start
+    when (outcome) {
+        is WebSocketManager.WsState.Connected -> {
+            if (!enabled) ws.disconnect()
+            onState(WsTestState.Success(cost))
+        }
+        is WebSocketManager.WsState.Failed -> {
+            onState(WsTestState.Failure("${outcome.reason}（${cost} ms）"))
+        }
+        else -> onState(WsTestState.Failure("连接超时（12 秒）"))
+    }
+}
 
 @Composable
 fun SettingsScreen(
@@ -109,6 +161,9 @@ fun SettingsScreen(
     val wsState by WebSocketManager.getInstance().state.collectAsState()
 
     var page by remember { mutableIntStateOf(PAGE_HOME) }
+
+    // WS 连接测试状态（消息子页用）
+    var wsTestState by remember { mutableStateOf<WsTestState>(WsTestState.Idle) }
 
     // 外观页的对话框
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -165,7 +220,16 @@ fun SettingsScreen(
                     MessageContent(
                         wsEnabled = wsEnabled,
                         wsState = wsState,
-                        onToggle = { scope.launch { settings.setWsEnabled(it) } }
+                        onToggle = { scope.launch { settings.setWsEnabled(it) } },
+                        testState = wsTestState,
+                        onTest = {
+                            scope.launch {
+                                runWsTest(
+                                    tokenDataStore = UnoApplication.instance.tokenDataStore,
+                                    enabled = wsEnabled
+                                ) { wsTestState = it }
+                            }
+                        }
                     )
                 }
 
@@ -364,7 +428,7 @@ private fun SettingsHomePage(
 
                 val showAppearance = matches("外观", "主题、气泡风格、图标配色、大屏模式")
                 val showBackground = matches("聊天背景", "设置全局或单个会话的背景图")
-                val showMessage = matches("消息", "实时消息推送开关与连接状态")
+                val showMessage = matches("消息", "WebSocket 连接状态与连接测试")
                 val showStorage = matches("存储", "清除图片缓存")
                 val showAbout = matches("关于", "版本信息、项目主页")
                 val anyMatch = showAppearance || showBackground || showMessage || showStorage || showAbout
@@ -390,7 +454,7 @@ private fun SettingsHomePage(
                     if (showMessage) CategoryCard(
                         icon = Icons.Default.Email,
                         title = "消息",
-                        subtitle = "实时消息推送开关与连接状态",
+                        subtitle = "WebSocket 连接状态与连接测试",
                         onClick = { onOpenPage(PAGE_MESSAGE) }
                     )
                     if (showStorage) CategoryCard(
@@ -583,8 +647,11 @@ private fun AppearanceContent(
 private fun MessageContent(
     wsEnabled: Boolean,
     wsState: WebSocketManager.WsState,
-    onToggle: (Boolean) -> Unit
+    onToggle: (Boolean) -> Unit,
+    testState: WsTestState,
+    onTest: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     SectionLabel("接收")
     GroupCard {
         SwitchRow(
@@ -593,6 +660,59 @@ private fun MessageContent(
             checked = wsEnabled,
             onCheckedChange = onToggle
         )
+    }
+
+    SectionLabel("连接测试")
+    GroupCard {
+        // 结果行：根据测试状态显示描述
+        val resultText = when (testState) {
+            is WsTestState.Idle -> "点击下方按钮，用当前账号测试 WebSocket 连接"
+            is WsTestState.Testing -> "正在连接服务器…"
+            is WsTestState.Success -> "连接成功，耗时 ${testState.elapsedMs} ms"
+            is WsTestState.Failure -> "连接失败：${testState.reason}"
+        }
+        val resultColor = when (testState) {
+            is WsTestState.Success -> colors.primary
+            is WsTestState.Failure -> colors.error
+            else -> colors.onSurfaceVariant
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = testState !is WsTestState.Testing, onClick = onTest)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "测试 WebSocket 连接",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurface
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = resultText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = resultColor
+                )
+            }
+            Spacer(Modifier.size(12.dp))
+            if (testState is WsTestState.Testing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        RowSeparator()
+        SettingRow(title = "服务器", value = BuildConfig.YHCHAT_WS_BASE)
     }
 }
 
