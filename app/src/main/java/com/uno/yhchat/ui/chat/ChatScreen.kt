@@ -48,6 +48,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -77,11 +79,9 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -141,7 +141,15 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -258,7 +266,8 @@ fun ChatScreen(
 
     // 长按消息弹出的操作菜单（引用 / 编辑 / 撤回 / 复制）
     var menuMsg by remember { mutableStateOf<ChatMessage?>(null) }
-    val menuSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // 长按点在窗口中的坐标，用于把浮动菜单锚定到气泡旁
+    var menuAnchor by remember { mutableStateOf(IntOffset.Zero) }
     // 输入框上方的引用预览条
     var quoteTarget by remember { mutableStateOf<QuoteTarget?>(null) }
     // 正在编辑的消息：非空时输入框进入编辑态，发送键改为「保存」
@@ -369,7 +378,7 @@ fun ChatScreen(
                                 editHistoryLoading = false
                             }
                         },
-                        onLongClick = { menuMsg = it },
+                        onLongClick = { msg, pos -> menuMsg = msg; menuAnchor = pos },
                         onQuoteClick = { viewModel.jumpToMessage(it) },
                         jumpToMsgId = state.jumpToMsgId,
                         highlightMsgId = state.highlightMsgId,
@@ -469,17 +478,37 @@ fun ChatScreen(
         )
     }
 
-    // 长按消息操作菜单（引用 / 复制 / 编辑 / 撤回）
+    // 长按消息操作菜单：浮动在气泡旁的深色圆角卡片（引用 / 复制 / 编辑 / 撤回）
+    val menuPositionProvider = remember(menuAnchor) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                // 以长按点为中心，钳制在窗口内，避免贴边溢出
+                val x = menuAnchor.x - popupContentSize.width / 2
+                val y = menuAnchor.y - popupContentSize.height / 2
+                return IntOffset(
+                    x.coerceIn(12, (windowSize.width - popupContentSize.width - 12).coerceAtLeast(12)),
+                    y.coerceIn(12, (windowSize.height - popupContentSize.height - 12).coerceAtLeast(12))
+                )
+            }
+        }
+    }
     menuMsg?.let { msg ->
-        ModalBottomSheet(
+        Popup(
+            popupPositionProvider = menuPositionProvider,
             onDismissRequest = { menuMsg = null },
-            sheetState = menuSheetState,
-            containerColor = colors.surfaceContainerLow,
-            dragHandle = null
+            properties = PopupProperties(
+                focusable = true,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true
+            )
         ) {
-            MessageActionSheet(
+            MessageActionMenu(
                 message = msg,
-                myAvatarUrl = state.myAvatarUrl,
                 onQuote = {
                     quoteTarget = QuoteTarget(
                         msgId = msg.msgId,
@@ -504,8 +533,7 @@ fun ChatScreen(
                 onRecall = {
                     viewModel.recallMessage(msg.msgId)
                     menuMsg = null
-                },
-                onDismiss = { menuMsg = null }
+                }
             )
         }
     }
@@ -639,7 +667,7 @@ private fun MessageList(
     onResend: (ChatMessage) -> Unit,
     onImageClick: (String) -> Unit,
     onEditClick: (ChatMessage) -> Unit,
-    onLongClick: (ChatMessage) -> Unit,
+    onLongClick: (ChatMessage, IntOffset) -> Unit,
     onQuoteClick: (String) -> Unit,
     jumpToMsgId: String?,
     highlightMsgId: String?,
@@ -731,7 +759,7 @@ private fun MessageList(
                     onResend = { onResend(message) },
                     onImageClick = onImageClick,
                     onEditClick = { onEditClick(message) },
-                    onLongClick = { onLongClick(message) },
+                    onLongClick = { pos -> onLongClick(message, pos) },
                     onQuoteClick = onQuoteClick
                 )
             }
@@ -863,7 +891,7 @@ private fun MessageRow(
     onResend: () -> Unit,
     onImageClick: (String) -> Unit,
     onEditClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (IntOffset) -> Unit,
     onQuoteClick: (String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -925,10 +953,6 @@ private fun MessageRow(
             .padding(top = if (isGroupTop) 8.dp else 2.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(colors.primary.copy(alpha = 0.16f * highlightAlpha))
-            .combinedClickable(
-                onClick = {},
-                onLongClick = onLongClick
-            )
             .graphicsLayer {
                 alpha = entry
                 translationY = (1f - entry) * 24f
@@ -984,7 +1008,8 @@ private fun MessageRow(
             showSenderName = showSenderName,
             onImageClick = onImageClick,
             onEditClick = onEditClick,
-            onQuoteClick = onQuoteClick
+            onQuoteClick = onQuoteClick,
+            onLongClick = onLongClick
         )
 
         if (outgoing) {
@@ -1044,10 +1069,13 @@ private fun MessageBubble(
     showSenderName: Boolean,
     onImageClick: (String) -> Unit,
     onEditClick: () -> Unit,
-    onQuoteClick: (String) -> Unit
+    onQuoteClick: (String) -> Unit,
+    onLongClick: (IntOffset) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
+    // 长按只作用于气泡本体：记录气泡在窗口中的偏移，长按手势在此换算为窗口坐标给浮动菜单定位
+    var bubbleWindowOffset by remember { mutableStateOf(IntOffset.Zero) }
     // 两种风格的核心差异：经典用淡紫容器色，Uno 原创用实心主色气泡
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
     val bubbleColor = when {
@@ -1114,6 +1142,18 @@ private fun MessageBubble(
                     ) else Modifier
                 )
                 .widthIn(max = BubbleMaxWidth)
+                .onGloballyPositioned { coords ->
+                    val p = coords.positionInWindow()
+                    val size = coords.size
+                    bubbleWindowOffset = IntOffset(
+                        p.x.roundToInt() + size.width / 2,
+                        p.y.roundToInt() + size.height / 2
+                    )
+                }
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = { onLongClick(bubbleWindowOffset) }
+                )
         ) {
             Column {
                 // 引用卡片：有引用文本或引用图片时才显示，贴着气泡顶部
@@ -1771,37 +1811,75 @@ private fun ChatInputBar(
 // ------------------------------------------------------------
 
 @Composable
-private fun MessageActionSheet(
+private fun MessageActionMenu(
     message: ChatMessage,
-    myAvatarUrl: String,
     onQuote: () -> Unit,
     onCopy: () -> Unit,
     onEdit: () -> Unit,
-    onRecall: () -> Unit,
-    onDismiss: () -> Unit
+    onRecall: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val canEdit = message.isOutgoing && MessageType.isTextual(message.contentType)
     val canRecall = message.isOutgoing
     val canCopy = message.content.text.isNotBlank()
 
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-        Text(
-            text = if (message.isOutgoing) "我" else message.sender.name.ifBlank { "对方" },
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+    Column(
+        modifier = Modifier
+            .width(232.dp)
+            .shadow(18.dp, RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(28.dp))
+            .background(colors.surfaceContainerHigh)
+            .padding(vertical = 10.dp)
+    ) {
+        MenuActionItem(
+            icon = {
+                Text(
+                    text = "❝",
+                    fontSize = 26.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface
+                )
+            },
+            label = "引用",
+            tint = colors.onSurface,
+            onClick = onQuote
         )
-        ActionItem(Icons.Default.Share, "引用", colors.onSurface) { onQuote() }
-        if (canCopy) ActionItem(Icons.Default.Create, "复制", colors.onSurface) { onCopy() }
-        if (canEdit) ActionItem(Icons.Default.Edit, "编辑", colors.onSurface) { onEdit() }
-        if (canRecall) ActionItem(Icons.AutoMirrored.Filled.ArrowBack, "撤回", colors.error) { onRecall() }
+        if (canCopy) {
+            MenuActionItem(
+                icon = { MenuVectorIcon(Icons.Default.Create, colors.onSurface) },
+                label = "复制与分享",
+                tint = colors.onSurface,
+                onClick = onCopy
+            )
+        }
+        if (canEdit) {
+            MenuActionItem(
+                icon = { MenuVectorIcon(Icons.Default.Edit, colors.onSurface) },
+                label = "编辑",
+                tint = colors.onSurface,
+                onClick = onEdit
+            )
+        }
+        if (canRecall) {
+            MenuActionItem(
+                icon = { MenuVectorIcon(Icons.AutoMirrored.Filled.ArrowBack, colors.error) },
+                label = "撤回",
+                tint = colors.error,
+                onClick = onRecall
+            )
+        }
     }
 }
 
 @Composable
-private fun ActionItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun MenuVectorIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color) {
+    Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+}
+
+@Composable
+private fun MenuActionItem(
+    icon: @Composable () -> Unit,
     label: String,
     tint: Color,
     onClick: () -> Unit
@@ -1810,12 +1888,16 @@ private fun ActionItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(16.dp))
-        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = tint)
+        Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { icon() }
+        Spacer(Modifier.width(18.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+            color = tint
+        )
     }
 }
 
