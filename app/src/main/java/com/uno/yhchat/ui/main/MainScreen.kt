@@ -5,8 +5,8 @@
 // 聊天页与设置页都覆盖整个 Tab 区域（含底部栏），返回键逐层退出。
 //
 // 转场：全部走 ui/common/Motion.kt。
-//  · 有层级的推进（聊天/设置）用 shared axis，位移克制、弹簧回弹；
-//  · 底部 Tab 切换用 murexide 那样的方向感知横滑推进（索引变大向左、变小向右）。
+//  · 聊天页用 shared axis，位移克制、弹簧回弹；
+//  · 设置页与底部 Tab 切换都用 murexide 那样的方向感知横滑推进（整屏推进）。
 // 状态：rememberSaveableStateHolder 包住每一层，来回切换后
 // 列表滚动位置、输入内容都还在原位，不会"跳回顶部"。
 // ============================================================
@@ -116,6 +116,8 @@ fun MainScreen(
 
     val push = rememberPagePushPx()
     val motionConfig = LocalMotionConfig.current
+    // 设置页进入也用整屏横滑推进（与 Tab 一致），这里算出屏宽像素作为推进距离
+    val settingsSlidePx = with(LocalDensity.current) { configuration.screenWidthDp.dp.toPx() }.toInt()
     // 每一层的可保存状态（列表滚动位置等）挂在 key 下，离开再回来能落回原位
     val layers = rememberSaveableStateHolder()
 
@@ -153,9 +155,11 @@ fun MainScreen(
                     targetState = showSettings,
                     transitionSpec = {
                         val forward = targetState
-                        Motion.enter(forward, push, motionConfig) togetherWith Motion.exit(forward, push, motionConfig)
+                        Motion.tabPushIn(forward, settingsSlidePx, motionConfig) togetherWith
+                            Motion.tabPushOut(forward, settingsSlidePx, motionConfig)
                     },
-                    label = "settings-layer"
+                    label = "settings-layer",
+                    modifier = Modifier.fillMaxSize().clipToBounds()
                 ) { settings ->
                     if (settings) {
                         layers.SaveableStateProvider("settings") {
