@@ -783,16 +783,15 @@ private fun MessageRow(
         verticalAlignment = rowAlignment
     ) {
         if (!outgoing) {
-            if (isGroupTop) {
-                // 行内头像：只在每组第一条显示；Uno 贴底与三角尾巴齐平
+            // Uno 风格：每条消息旁都带头像；经典风格只在组首显示，其余留等宽占位
+            if (isUno || isGroupTop) {
                 InlineAvatar(
                     url = message.sender.avatarUrl,
                     label = message.sender.name,
                     modifier = Modifier.padding(end = if (isUno) 6.dp else 8.dp)
                 )
             } else {
-                // 组内后续消息：留出头像列宽度，保证气泡左边对齐
-                Spacer(Modifier.width(AvatarSize + if (isUno) 6.dp else 8.dp))
+                Spacer(Modifier.width(AvatarSize + 8.dp))
             }
         }
 
@@ -830,8 +829,8 @@ private fun MessageRow(
         )
 
         if (outgoing) {
-            if (isGroupTop) {
-                // 自己的行内头像，同样只在每组第一条显示
+            // Uno 风格：自己的头像每条都带；经典风格只在组首显示
+            if (isUno || isGroupTop) {
                 InlineAvatar(
                     url = myAvatarUrl.takeIf { it.isNotBlank() }
                         ?: message.sender.avatarUrl,
@@ -839,7 +838,7 @@ private fun MessageRow(
                     modifier = Modifier.padding(start = if (isUno) 6.dp else 8.dp)
                 )
             } else {
-                Spacer(Modifier.width(AvatarSize + if (isUno) 6.dp else 8.dp))
+                Spacer(Modifier.width(AvatarSize + 8.dp))
             }
         }
     }
