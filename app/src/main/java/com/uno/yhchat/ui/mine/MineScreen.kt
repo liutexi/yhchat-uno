@@ -233,7 +233,7 @@ private fun MineHeader(
             modifier = Modifier
                 .size(48.dp)
                 .glassControl(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CircleShape,
                     liquidBackdrop = backdrop,
                     hazeState = hazeState,
                     useGlassBar = glassEnabled

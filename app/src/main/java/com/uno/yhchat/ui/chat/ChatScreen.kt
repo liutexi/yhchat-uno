@@ -73,9 +73,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBackdrop
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
-import com.uno.yhchat.ui.theme.liquidGlass
+import com.uno.yhchat.ui.theme.materialSource
+import com.uno.yhchat.ui.theme.liquidglass.glassControl
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
@@ -259,6 +262,8 @@ fun ChatScreen(
     // 液态玻璃：把消息区录制成 backdrop，供输入栏在其外部采样（避免录制层包含玻璃组件导致递归崩溃）。
     // 关闭时 backdrop 为 null，所有玻璃组件自动退化为普通背景，零额外开销。
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    // haze 毛玻璃采样状态：液态玻璃关闭时，输入栏用它做真正的毛玻璃（对齐 murexide）。
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
     val liquidBackdrop = if (liquidGlassEnabled) {
         rememberLayerBackdrop {
             drawRect(colors.background)
@@ -291,10 +296,12 @@ fun ChatScreen(
             )
 
             // 消息区作为 backdrop 源层（背景图 + 列表）；玻璃输入栏在其外部采样，避免自引用递归。
+            // 同时挂 materialSource 供 haze 毛玻璃采样（液态玻璃关闭时输入栏走 haze）。
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
+                    .materialSource(hazeState)
             ) {
                 // 聊天背景：底层铺云端设置的背景图（半透明保证气泡可读）
                 state.chatBackgroundUrl?.let { bgUrl ->
@@ -370,7 +377,8 @@ fun ChatScreen(
             onExpressionClick = { showExpressionPicker = true },
             isUploading = state.isUploadingImage,
             uploadProgress = state.uploadProgress,
-            isLargeScreen = isLargeScreen
+            isLargeScreen = isLargeScreen,
+            hazeState = hazeState
         )
     }
     }
@@ -1511,25 +1519,27 @@ private fun ChatInputBar(
     onExpressionClick: () -> Unit,
     isUploading: Boolean,
     uploadProgress: Float,
-    isLargeScreen: Boolean = false
+    isLargeScreen: Boolean = false,
+    hazeState: dev.chrisbanes.haze.HazeState
 ) {
     val colors = MaterialTheme.colorScheme
     val hasText = value.isNotEmpty()
     val glassBackdrop = LocalLiquidGlassBackdrop.current
     val glassEnabled = LocalLiquidGlassEnabled.current
 
-    // 整体悬浮胶囊：液态玻璃承载在容器上，采样源是外部的消息区，不会自引用。
+    // 整体悬浮胶囊：glassControl 双库方案——开玻璃走 backdrop 折射，关玻璃走 haze 毛玻璃，
+    // 采样源都是外部消息区，不会自引用。无论开关如何，输入框始终是玻璃材质。
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp)
-            .liquidGlass(
-                enabled = glassEnabled,
-                backdrop = glassBackdrop,
+            .glassControl(
                 shape = RoundedCornerShape(28.dp),
-                surfaceColor = colors.surfaceContainerHigh.copy(alpha = 0.85f),
-                blurRadius = 8.dp
+                liquidBackdrop = glassBackdrop,
+                hazeState = hazeState,
+                useGlassBar = glassEnabled,
+                isInteractive = false
             )
             .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.Bottom
