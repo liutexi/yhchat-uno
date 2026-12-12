@@ -1,6 +1,7 @@
 // ============================================================
 // Uno — MainScreen.kt
-// 主界面：底部两个 Tab（会话 / 我的）；我的 → 设置；会话 → 聊天。
+// 主界面：底部五个 Tab（会话 / 通讯录 / 社区 / 发现 / 我的）；我的 → 设置；会话 → 聊天。
+// 通讯录 / 社区 / 发现 为占位页，显示「开发中」。
 // 聊天页与设置页都覆盖整个 Tab 区域（含底部栏），返回键逐层退出。
 //
 // 转场：全部走 ui/common/Motion.kt 的 shared axis，位移只有 24dp，
@@ -14,11 +15,19 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -34,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.uno.yhchat.data.model.Conversation
@@ -126,35 +136,47 @@ private fun MainTabs(
                 containerColor = colors.surface,
                 tonalElevation = 0.dp
             ) {
+                val navColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = colors.onPrimaryContainer,
+                    selectedTextColor = colors.onSurface,
+                    indicatorColor = colors.primaryContainer,
+                    unselectedIconColor = colors.onSurfaceVariant,
+                    unselectedTextColor = colors.onSurfaceVariant
+                )
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = {
-                        Icon(Icons.Default.Email, contentDescription = null)
-                    },
+                    icon = { Icon(Icons.Default.Email, contentDescription = null) },
                     label = { Text("会话") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = colors.onPrimaryContainer,
-                        selectedTextColor = colors.onSurface,
-                        indicatorColor = colors.primaryContainer,
-                        unselectedIconColor = colors.onSurfaceVariant,
-                        unselectedTextColor = colors.onSurfaceVariant
-                    )
+                    colors = navColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = {
-                        Icon(Icons.Default.Person, contentDescription = null)
-                    },
-                    label = { Text("我的") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = colors.onPrimaryContainer,
-                        selectedTextColor = colors.onSurface,
-                        indicatorColor = colors.primaryContainer,
-                        unselectedIconColor = colors.onSurfaceVariant,
-                        unselectedTextColor = colors.onSurfaceVariant
-                    )
+                    icon = { Icon(Icons.Default.Person, contentDescription = null) },
+                    label = { Text("通讯录") },
+                    colors = navColors
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                    label = { Text("社区") },
+                    colors = navColors
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    icon = { Icon(Icons.Default.Star, contentDescription = null) },
+                    label = { Text("发现") },
+                    colors = navColors
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    icon = { Icon(Icons.Default.Face, contentDescription = null) },
+                    label = { Text("我") },
+                    colors = navColors
                 )
             }
         }
@@ -179,6 +201,10 @@ private fun MainTabs(
                             onOpenChat = onOpenChat
                         )
 
+                        1 -> ComingSoonScreen("通讯录")
+                        2 -> ComingSoonScreen("社区")
+                        3 -> ComingSoonScreen("发现")
+
                         else -> MineScreen(
                             onLoggedOut = onSessionExpired,
                             onOpenSettings = onOpenSettings
@@ -186,6 +212,37 @@ private fun MainTabs(
                     }
                 }
             }
+        }
+    }
+}
+
+/** 占位页：通讯录 / 社区 / 发现。居中显示模块名与「开发中」，跟随主题色。 */
+@Composable
+private fun ComingSoonScreen(name: String) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Default.Build,
+                contentDescription = null,
+                tint = colors.primary.copy(alpha = 0.7f),
+                modifier = Modifier.size(56.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.onSurface
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "开发中",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant
+            )
         }
     }
 }
