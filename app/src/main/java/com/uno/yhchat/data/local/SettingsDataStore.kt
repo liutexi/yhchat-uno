@@ -38,6 +38,29 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_STICKY_DISPLAY = stringPreferencesKey("sticky_display_mode")
         private val KEY_STICKY_ALIGN = stringPreferencesKey("sticky_alignment")
         private val KEY_STICKY_COLLAPSE = booleanPreferencesKey("show_sticky_collapse_toggle")
+        // 消息操作菜单：触发方式（long_press / single_click）+ 样式（canary / murexide）
+        private val KEY_MENU_TRIGGER = stringPreferencesKey("message_menu_trigger")
+        private val KEY_MENU_STYLE = stringPreferencesKey("message_menu_style")
+    }
+
+    // ---- 消息操作菜单设置 ----
+
+    /** 菜单触发方式：long_press=长按，single_click=单击；默认长按 */
+    val menuTriggerFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_MENU_TRIGGER] ?: "long_press"
+    }
+
+    suspend fun setMenuTrigger(trigger: String) {
+        context.settingsStore.edit { it[KEY_MENU_TRIGGER] = trigger }
+    }
+
+    /** 菜单样式：canary=浮动深色圆角卡片，murexide=MD3 下拉菜单；默认 canary */
+    val menuStyleFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_MENU_STYLE] ?: "canary"
+    }
+
+    suspend fun setMenuStyle(style: String) {
+        context.settingsStore.edit { it[KEY_MENU_STYLE] = style }
     }
 
     // ---- 置顶会话显示设置 ----

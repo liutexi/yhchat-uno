@@ -59,6 +59,8 @@ class ChatViewModel(
         val hasMore: Boolean = true,
         /** 刚发出的消息 id，用于触发「顶上去」滚动 + 入场动画 */
         val lastSentMsgId: String? = null,
+        /** 刚收到的对方新消息 id：用户已在底部时自动把消息顶上去 */
+        val lastIncomingMsgId: String? = null,
         /** 正在上传图片 */
         val isUploadingImage: Boolean = false,
         /** 图片上传进度 0..1 */
@@ -142,17 +144,27 @@ class ChatViewModel(
         _uiState.update { state ->
             val list = state.messages.toMutableList()
             val index = list.indexOfFirst { it.msgId == message.msgId }
+            var incomingId: String? = null
             if (index >= 0) {
                 val old = list[index]
+                // WS / 编辑回包可能不带引用字段，合并时保留本地已有的引用信息，避免引用卡片消失
                 list[index] = message.copy(
                     msgSeq = message.msgSeq.takeIf { it > 0 } ?: old.msgSeq,
                     isSending = false,
-                    isFailed = false
+                    isFailed = false,
+                    quoteMsgId = message.quoteMsgId.ifBlank { old.quoteMsgId },
+                    quoteMsgText = message.quoteMsgText.ifBlank { old.quoteMsgText },
+                    quoteImageUrl = message.quoteImageUrl.ifBlank { old.quoteImageUrl }
                 )
             } else {
                 list.add(message)
+                // 仅对方发来的新消息才顶上去，自己的消息由 lastSentMsgId 处理
+                if (!message.isOutgoing) incomingId = message.msgId
             }
-            state.copy(messages = list.sortedBy { it.msgSeq })
+            state.copy(
+                messages = list.sortedBy { it.msgSeq },
+                lastIncomingMsgId = incomingId ?: state.lastIncomingMsgId
+            )
         }
     }
 
@@ -368,7 +380,7 @@ class ChatViewModel(
         _uiState.update {
             it.copy(messages = it.messages + pending, lastSentMsgId = msgId)
         }
-        dispatch(msgId, body, quote?.msgId)
+        dispatch(msgId, body, quote?.msgId, quote?.preview, quote?.imageUrl)
     }
 
     // ------------------------------------------------------------
@@ -538,18 +550,30 @@ class ChatViewModel(
         dispatch(message.msgId, message.content.text)
     }
 
-    private fun dispatch(msgId: String, text: String, quoteMsgId: String? = null) {
+    private fun dispatch(
+        msgId: String,
+        text: String,
+        quoteMsgId: String? = null,
+        quoteText: String? = null,
+        quoteImageUrl: String? = null
+    ) {
         viewModelScope.launch {
             try {
                 val token = tokenDataStore.tokenFlow.firstOrNull()
                 if (token.isNullOrBlank()) throw SessionExpiredException()
 
+                // 引用：parent_id=被引用消息 id；引用文本/缩略图放进 Content 的
+                // parent(字段8)/parent_img_url(字段16)。服务端会据此下发，
+                // 历史与 WS 才能解析出引用卡片（此前只发 parent_id 导致引用不显示）。
+                val contentBuilder = Content.newBuilder().setText(text)
+                if (!quoteText.isNullOrBlank()) contentBuilder.setParent(quoteText)
+                if (!quoteImageUrl.isNullOrBlank()) contentBuilder.setParentImgUrl(quoteImageUrl)
                 val builder = MsgSendRequest.newBuilder()
                     .setMsgId(msgId)
                     .setChatId(chatId)
                     .setChatTypeValue(chatType)
                     .setContentTypeValue(CONTENT_TYPE_TEXT)
-                    .setContent(Content.newBuilder().setText(text).build())
+                    .setContent(contentBuilder.build())
                 if (!quoteMsgId.isNullOrBlank()) builder.setParentId(quoteMsgId)
                 val payload = builder.build()
 

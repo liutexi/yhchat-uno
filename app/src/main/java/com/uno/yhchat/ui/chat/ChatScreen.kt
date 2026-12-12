@@ -76,6 +76,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -245,6 +246,11 @@ fun ChatScreen(
     val isGroup = conversation.chatType == 2
     val bubbleStyle by UnoApplication.instance.settingsDataStore.bubbleStyleFlow
         .collectAsState(initial = BubbleStyle.UNO)
+    // 消息操作菜单：触发方式 + 样式（可在设置页切换）
+    val menuTrigger by UnoApplication.instance.settingsDataStore.menuTriggerFlow
+        .collectAsState(initial = "long_press")
+    val menuStyle by UnoApplication.instance.settingsDataStore.menuStyleFlow
+        .collectAsState(initial = "canary")
 
     var input by rememberSaveable { mutableStateOf("") }
     // 表情选择面板开关
@@ -366,6 +372,8 @@ fun ChatScreen(
                         isLoadingMore = state.isLoadingMore,
                         hasMore = state.hasMore,
                         lastSentMsgId = state.lastSentMsgId,
+                        lastIncomingMsgId = state.lastIncomingMsgId,
+                        menuTrigger = menuTrigger,
                         onLoadMore = viewModel::loadOlderMessages,
                         onResend = viewModel::resend,
                         onImageClick = { viewerUrl = it },
@@ -378,7 +386,7 @@ fun ChatScreen(
                                 editHistoryLoading = false
                             }
                         },
-                        onLongClick = { msg, pos -> menuMsg = msg; menuAnchor = pos },
+                        onMenuRequest = { msg, pos -> menuMsg = msg; menuAnchor = pos },
                         onQuoteClick = { viewModel.jumpToMessage(it) },
                         jumpToMsgId = state.jumpToMsgId,
                         highlightMsgId = state.highlightMsgId,
@@ -507,7 +515,7 @@ fun ChatScreen(
                 dismissOnClickOutside = true
             )
         ) {
-            // 弹出动画：从 0.82 缩放 + 淡入，走全局动效强度（关闭时瞬时出现）
+            // 弹出动画：canary 走 0.82 缩放 + 淡入弹簧；murexide 走 MD3 菜单的线性淡入 + 轻微下移
             val motionConfig = LocalMotionConfig.current
             var menuShown by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { menuShown = true }
@@ -516,41 +524,50 @@ fun ChatScreen(
                 animationSpec = Motion.springBouncy(motionConfig),
                 label = "menu-pop"
             )
+            val isMurexide = menuStyle == "murexide"
             Box(
                 modifier = Modifier.graphicsLayer {
-                    scaleX = 0.82f + 0.18f * menuPop
-                    scaleY = 0.82f + 0.18f * menuPop
                     alpha = menuPop
+                    if (isMurexide) {
+                        translationY = (1f - menuPop) * -8f
+                    } else {
+                        scaleX = 0.82f + 0.18f * menuPop
+                        scaleY = 0.82f + 0.18f * menuPop
+                    }
                 }
             ) {
-            MessageActionMenu(
-                message = msg,
-                onQuote = {
-                    quoteTarget = QuoteTarget(
-                        msgId = msg.msgId,
-                        senderName = if (msg.isOutgoing) "我" else msg.sender.name,
-                        text = msg.content.text,
-                        imageUrl = msg.content.imageUrl
-                    )
-                    menuMsg = null
-                },
-                onCopy = {
-                    clipboardManager.setText(AnnotatedString(msg.content.text))
-                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
-                    menuMsg = null
-                },
-                onEdit = {
-                    // 编辑：输入框预填原文，进入编辑态
-                    input = msg.content.text
-                    editingMsg = msg
-                    quoteTarget = null
-                    menuMsg = null
-                },
-                onRecall = {
-                    viewModel.recallMessage(msg.msgId)
-                    menuMsg = null
+                val menuCallbacks = MessageMenuCallbacks(
+                    onQuote = {
+                        quoteTarget = QuoteTarget(
+                            msgId = msg.msgId,
+                            senderName = if (msg.isOutgoing) "我" else msg.sender.name,
+                            text = msg.content.text,
+                            imageUrl = msg.content.imageUrl
+                        )
+                        menuMsg = null
+                    },
+                    onCopy = {
+                        clipboardManager.setText(AnnotatedString(msg.content.text))
+                        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                        menuMsg = null
+                    },
+                    onEdit = {
+                        // 编辑：输入框预填原文，进入编辑态
+                        input = msg.content.text
+                        editingMsg = msg
+                        quoteTarget = null
+                        menuMsg = null
+                    },
+                    onRecall = {
+                        viewModel.recallMessage(msg.msgId)
+                        menuMsg = null
+                    }
+                )
+                if (isMurexide) {
+                    MurexideActionMenu(message = msg, callbacks = menuCallbacks)
+                } else {
+                    MessageActionMenu(message = msg, callbacks = menuCallbacks)
                 }
-            )
             }
         }
     }
@@ -680,11 +697,13 @@ private fun MessageList(
     isLoadingMore: Boolean,
     hasMore: Boolean,
     lastSentMsgId: String?,
+    lastIncomingMsgId: String? = null,
+    menuTrigger: String,
     onLoadMore: () -> Unit,
     onResend: (ChatMessage) -> Unit,
     onImageClick: (String) -> Unit,
     onEditClick: (ChatMessage) -> Unit,
-    onLongClick: (ChatMessage, IntOffset) -> Unit,
+    onMenuRequest: (ChatMessage, IntOffset) -> Unit,
     onQuoteClick: (String) -> Unit,
     jumpToMsgId: String?,
     highlightMsgId: String?,
@@ -723,6 +742,13 @@ private fun MessageList(
     // 把新消息"顶"上来。仅在 lastSentMsgId 变化时触发，不影响加载更多的锚点恢复。
     LaunchedEffect(lastSentMsgId) {
         if (!lastSentMsgId.isNullOrBlank()) {
+            listState.animateScrollToItem(index = 0)
+        }
+    }
+
+    // 对方发来新消息：仅当用户已在底部附近（未在翻历史）时，把消息顶上去
+    LaunchedEffect(lastIncomingMsgId) {
+        if (!lastIncomingMsgId.isNullOrBlank() && !showJumpToBottom) {
             listState.animateScrollToItem(index = 0)
         }
     }
@@ -776,7 +802,8 @@ private fun MessageList(
                     onResend = { onResend(message) },
                     onImageClick = onImageClick,
                     onEditClick = { onEditClick(message) },
-                    onLongClick = { pos -> onLongClick(message, pos) },
+                    menuTrigger = menuTrigger,
+                    onMenuRequest = { pos -> onMenuRequest(message, pos) },
                     onQuoteClick = onQuoteClick
                 )
             }
@@ -905,10 +932,11 @@ private fun MessageRow(
     myAvatarUrl: String,
     animateEntry: Boolean,
     highlighted: Boolean,
+    menuTrigger: String,
     onResend: () -> Unit,
     onImageClick: (String) -> Unit,
     onEditClick: () -> Unit,
-    onLongClick: (IntOffset) -> Unit,
+    onMenuRequest: (IntOffset) -> Unit,
     onQuoteClick: (String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1023,10 +1051,11 @@ private fun MessageRow(
             isGroupTop = isGroupTop,
             isGroupBottom = isGroupBottom,
             showSenderName = showSenderName,
+            menuTrigger = menuTrigger,
             onImageClick = onImageClick,
             onEditClick = onEditClick,
             onQuoteClick = onQuoteClick,
-            onLongClick = onLongClick
+            onMenuRequest = onMenuRequest
         )
 
         if (outgoing) {
@@ -1084,10 +1113,11 @@ private fun MessageBubble(
     isGroupTop: Boolean,
     isGroupBottom: Boolean,
     showSenderName: Boolean,
+    menuTrigger: String,
     onImageClick: (String) -> Unit,
     onEditClick: () -> Unit,
     onQuoteClick: (String) -> Unit,
-    onLongClick: (IntOffset) -> Unit
+    onMenuRequest: (IntOffset) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -1168,8 +1198,13 @@ private fun MessageBubble(
                     )
                 }
                 .combinedClickable(
-                    onClick = {},
-                    onLongClick = { onLongClick(bubbleWindowOffset) }
+                    // 触发方式可配置：单击或长按气泡本体弹出操作菜单（对齐 Murexide 的单击菜单）
+                    onClick = {
+                        if (menuTrigger == "single_click") onMenuRequest(bubbleWindowOffset)
+                    },
+                    onLongClick = {
+                        if (menuTrigger != "single_click") onMenuRequest(bubbleWindowOffset)
+                    }
                 )
         ) {
             Column {
@@ -1665,20 +1700,22 @@ private fun ChatInputBar(
     val colors = MaterialTheme.colorScheme
     val hasText = value.isNotEmpty()
     val isEditing = editingTarget != null
+    // 有引用/编辑提示条时，输入胶囊与上方提示条连通：顶部圆角收平、贴合无断层
+    val hasCompanion = quote != null || isEditing
     val glassBackdrop = LocalLiquidGlassBackdrop.current
     val glassEnabled = LocalLiquidGlassEnabled.current
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // 引用 / 编辑提示条：贴在输入胶囊上方，标明当前正在回复或编辑的目标
-        if (quote != null || isEditing) {
+        // 引用 / 编辑提示条：贴在输入胶囊正上方，与胶囊同宽、底边贴合，形成连通的圆角容器
+        if (hasCompanion) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
-                    .padding(horizontal = 18.dp)
-                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 0.dp, bottomEnd = 0.dp))
+                    .padding(horizontal = 12.dp)
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 0.dp, bottomEnd = 0.dp))
                     .background(colors.surfaceContainerHigh.copy(alpha = 0.96f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -1719,9 +1756,14 @@ private fun ChatInputBar(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp)
+            .padding(top = if (hasCompanion) 0.dp else 8.dp, bottom = 8.dp)
             .glassControl(
-                shape = RoundedCornerShape(28.dp),
+                shape = if (hasCompanion) {
+                    RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 28.dp, bottomEnd = 28.dp)
+                } else {
+                    RoundedCornerShape(28.dp)
+                },
                 liquidBackdrop = glassBackdrop,
                 hazeState = hazeState,
                 useGlassBar = glassEnabled,
@@ -1824,97 +1866,131 @@ private fun ChatInputBar(
 }
 
 // ------------------------------------------------------------
-// 长按消息的操作菜单
+// 消息操作菜单：canary 风格（浮动深色圆角卡片）/ murexide 风格（MD3 下拉菜单）
 // ------------------------------------------------------------
 
+/** 菜单动作回调集合：两种样式共用同一组行为。 */
+private data class MessageMenuCallbacks(
+    val onQuote: () -> Unit,
+    val onCopy: () -> Unit,
+    val onEdit: () -> Unit,
+    val onRecall: () -> Unit
+)
+
+/** 一条菜单动作的定义：图标 + 文案 + 是否危险色。 */
+private data class MenuAction(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val label: String,
+    val destructive: Boolean = false,
+    val onClick: () -> Unit
+)
+
+/** 根据消息能力算出当前可用的动作列表。 */
+private fun messageActions(message: ChatMessage, c: MessageMenuCallbacks): List<MenuAction> {
+    val actions = mutableListOf<MenuAction>()
+    actions += MenuAction(Icons.Default.Share, "引用", onClick = c.onQuote)
+    if (message.content.text.isNotBlank()) {
+        actions += MenuAction(Icons.Default.Create, "复制", onClick = c.onCopy)
+    }
+    if (message.isOutgoing && MessageType.isTextual(message.contentType)) {
+        actions += MenuAction(Icons.Default.Edit, "编辑", onClick = c.onEdit)
+    }
+    if (message.isOutgoing) {
+        actions += MenuAction(Icons.AutoMirrored.Filled.ArrowBack, "撤回", destructive = true, onClick = c.onRecall)
+    }
+    return actions
+}
+
+/** canary 风格：浮动圆角卡片，图标 + 文字紧凑、条目间细分隔线。 */
 @Composable
 private fun MessageActionMenu(
     message: ChatMessage,
-    onQuote: () -> Unit,
-    onCopy: () -> Unit,
-    onEdit: () -> Unit,
-    onRecall: () -> Unit
+    callbacks: MessageMenuCallbacks
 ) {
     val colors = MaterialTheme.colorScheme
-    val canEdit = message.isOutgoing && MessageType.isTextual(message.contentType)
-    val canRecall = message.isOutgoing
-    val canCopy = message.content.text.isNotBlank()
-
-    Column(
-        modifier = Modifier
-            .width(186.dp)
-            .shadow(12.dp, RoundedCornerShape(22.dp))
-            .clip(RoundedCornerShape(22.dp))
-            .background(colors.surfaceContainerHigh)
-            .padding(vertical = 5.dp)
+    val actions = messageActions(message, callbacks)
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier.width(180.dp)
     ) {
-        MenuActionItem(
-            icon = {
-                Text(
-                    text = "❝",
-                    fontSize = 20.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onSurface
-                )
-            },
-            label = "引用",
-            tint = colors.onSurface,
-            onClick = onQuote
-        )
-        if (canCopy) {
-            MenuActionItem(
-                icon = { MenuVectorIcon(Icons.Default.Create, colors.onSurface) },
-                label = "复制与分享",
-                tint = colors.onSurface,
-                onClick = onCopy
-            )
-        }
-        if (canEdit) {
-            MenuActionItem(
-                icon = { MenuVectorIcon(Icons.Default.Edit, colors.onSurface) },
-                label = "编辑",
-                tint = colors.onSurface,
-                onClick = onEdit
-            )
-        }
-        if (canRecall) {
-            MenuActionItem(
-                icon = { MenuVectorIcon(Icons.AutoMirrored.Filled.ArrowBack, colors.error) },
-                label = "撤回",
-                tint = colors.error,
-                onClick = onRecall
-            )
+        Column(modifier = Modifier.padding(vertical = 5.dp)) {
+            actions.forEachIndexed { index, action ->
+                if (index > 0) {
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+                }
+                CanaryMenuItem(action)
+            }
         }
     }
 }
 
 @Composable
-private fun MenuVectorIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color) {
-    Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-}
-
-@Composable
-private fun MenuActionItem(
-    icon: @Composable () -> Unit,
-    label: String,
-    tint: Color,
-    onClick: () -> Unit
-) {
+private fun CanaryMenuItem(action: MenuAction) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (action.destructive) colors.error else colors.onSurface
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(onClick = action.onClick)
             .padding(horizontal = 15.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
+        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = action.icon,
+                contentDescription = null,
+                tint = if (action.destructive) colors.error else colors.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Spacer(Modifier.width(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-            color = tint
+        Text(text = action.label, fontSize = 15.sp, color = tint)
+    }
+}
+
+/** murexide 风格：MD3 DropdownMenu 观感——surfaceContainer 底、菜单项带图标、行距舒展。 */
+@Composable
+private fun MurexideActionMenu(
+    message: ChatMessage,
+    callbacks: MessageMenuCallbacks
+) {
+    val colors = MaterialTheme.colorScheme
+    val actions = messageActions(message, callbacks)
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surfaceContainer,
+        tonalElevation = 2.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier.width(192.dp)
+    ) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            actions.forEach { action -> MurexideMenuItem(action) }
+        }
+    }
+}
+
+@Composable
+private fun MurexideMenuItem(action: MenuAction) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (action.destructive) colors.error else colors.onSurface
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = action.onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = action.icon,
+            contentDescription = null,
+            tint = if (action.destructive) colors.error else colors.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
         )
+        Spacer(Modifier.width(12.dp))
+        Text(text = action.label, style = MaterialTheme.typography.bodyMedium, color = tint)
     }
 }
 

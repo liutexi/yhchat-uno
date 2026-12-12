@@ -14,6 +14,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,11 +48,14 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -112,6 +117,7 @@ private const val PAGE_ABOUT = 4
 private const val PAGE_GLASS_PREVIEW = 5
 private const val PAGE_BUBBLE_PREVIEW = 6
 private const val PAGE_CHAT_LIST = 7
+private const val PAGE_MENU_PREVIEW = 8
 
 /** WS 连接测试状态。 */
 private sealed interface WsTestState {
@@ -191,6 +197,10 @@ fun SettingsScreen(
     val stickyAlign by settings.stickyAlignmentFlow.collectAsState(initial = "center")
     val stickyCollapse by settings.showStickyCollapseToggleFlow.collectAsState(initial = true)
 
+    // 消息操作菜单设置
+    val menuTrigger by settings.menuTriggerFlow.collectAsState(initial = "long_press")
+    val menuStyle by settings.menuStyleFlow.collectAsState(initial = "canary")
+
     var page by remember { mutableIntStateOf(PAGE_HOME) }
 
     // WS 连接测试状态（消息子页用）
@@ -204,6 +214,10 @@ fun SettingsScreen(
     var showStickyLayoutDialog by remember { mutableStateOf(false) }
     var showStickyDisplayDialog by remember { mutableStateOf(false) }
     var showStickyAlignDialog by remember { mutableStateOf(false) }
+
+    // 消息菜单设置对话框
+    var showMenuTriggerDialog by remember { mutableStateOf(false) }
+    var showMenuStyleDialog by remember { mutableStateOf(false) }
 
     // 返回键：子页先回主页，主页才退出设置
     androidx.activity.compose.BackHandler(enabled = page != PAGE_HOME) {
@@ -312,8 +326,20 @@ fun SettingsScreen(
                                     enabled = wsEnabled
                                 ) { wsTestState = it }
                             }
-                        }
+                        },
+                        menuTrigger = menuTrigger,
+                        menuStyle = menuStyle,
+                        onMenuTrigger = { showMenuTriggerDialog = true },
+                        onMenuStyle = { showMenuStyleDialog = true },
+                        onPreview = { page = PAGE_MENU_PREVIEW }
                     )
+                }
+
+                PAGE_MENU_PREVIEW -> SettingsSubPage(
+                    title = "消息菜单预览",
+                    onBack = { page = PAGE_MESSAGE }
+                ) {
+                    MessageMenuPreviewContent(menuStyle = menuStyle)
                 }
 
                 PAGE_CHAT_LIST -> SettingsSubPage(
@@ -516,6 +542,48 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showStickyAlignDialog = false }) { Text("取消") } },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    }
+
+    if (showMenuTriggerDialog) {
+        AlertDialog(
+            onDismissRequest = { showMenuTriggerDialog = false },
+            title = { Text("触发方式") },
+            text = {
+                Column {
+                    ThemeOption("长按气泡", menuTrigger == "long_press", {
+                        showMenuTriggerDialog = false
+                        scope.launch { settings.setMenuTrigger("long_press") }
+                    })
+                    ThemeOption("单击气泡", menuTrigger == "single_click", {
+                        showMenuTriggerDialog = false
+                        scope.launch { settings.setMenuTrigger("single_click") }
+                    })
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMenuTriggerDialog = false }) { Text("取消") } },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    }
+
+    if (showMenuStyleDialog) {
+        AlertDialog(
+            onDismissRequest = { showMenuStyleDialog = false },
+            title = { Text("菜单样式") },
+            text = {
+                Column {
+                    ThemeOption("Canary 风格", menuStyle == "canary", {
+                        showMenuStyleDialog = false
+                        scope.launch { settings.setMenuStyle("canary") }
+                    })
+                    ThemeOption("Murexide 风格", menuStyle == "murexide", {
+                        showMenuStyleDialog = false
+                        scope.launch { settings.setMenuStyle("murexide") }
+                    })
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMenuStyleDialog = false }) { Text("取消") } },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     }
@@ -1043,7 +1111,12 @@ private fun MessageContent(
     wsState: WebSocketManager.WsState,
     onToggle: (Boolean) -> Unit,
     testState: WsTestState,
-    onTest: () -> Unit
+    onTest: () -> Unit,
+    menuTrigger: String = "long_press",
+    menuStyle: String = "canary",
+    onMenuTrigger: () -> Unit = {},
+    onMenuStyle: () -> Unit = {},
+    onPreview: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     MxGroupHeader("接收")
@@ -1090,7 +1163,35 @@ private fun MessageContent(
             )
         }
     }
+
+    MxGroupHeader("消息菜单")
+    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "触发方式",
+                subtitle = menuTriggerLabel(menuTrigger),
+                isTop = isTop, isBottom = isBottom,
+                onClick = onMenuTrigger, showArrow = true
+            )
+            1 -> MxSettingsItem(
+                title = "菜单样式",
+                subtitle = menuStyleLabel(menuStyle),
+                isTop = isTop, isBottom = isBottom,
+                onClick = onMenuStyle, showArrow = true
+            )
+            else -> MxSettingsItem(
+                title = "预览菜单",
+                subtitle = "查看两种样式的实际效果",
+                isTop = isTop, isBottom = isBottom,
+                onClick = onPreview, showArrow = true
+            )
+        }
+    }
 }
+
+private fun menuTriggerLabel(v: String): String = if (v == "single_click") "单击气泡" else "长按气泡"
+
+private fun menuStyleLabel(v: String): String = if (v == "murexide") "Murexide 风格" else "Canary 风格"
 
 // ------------------------------------------------------------
 // 会话列表子页：置顶会话显示设置
@@ -1557,5 +1658,163 @@ private fun GlassPreviewContent(
                 color = colors.onSurfaceVariant
             )
         }
+    }
+}
+
+// ------------------------------------------------------------
+// 消息菜单预览页：按当前触发方式点击示例气泡，弹出当前样式的菜单，并对比两种样式
+// ------------------------------------------------------------
+@Composable
+private fun MessageMenuPreviewContent(menuStyle: String) {
+    val colors = MaterialTheme.colorScheme
+    var menuOpen by remember { mutableStateOf(true) }
+    val isMurexide = menuStyle == "murexide"
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            text = "点击下方气泡模拟消息操作菜单。菜单样式与触发方式跟随设置，可前往上一页切换后回来对比。",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant
+        )
+
+        MxGroupHeader("交互预览 · 当前：${if (isMurexide) "Murexide" else "Canary"}")
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.surfaceContainerLowest)
+                .padding(20.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // 模拟一条对方消息气泡
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        color = colors.surfaceContainerHigh,
+                        shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp))
+                            .clickable { menuOpen = !menuOpen }
+                    ) {
+                        Text(
+                            text = "这是一条示例消息，点我试试菜单",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurface,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+
+                androidx.compose.animation.AnimatedVisibility(visible = menuOpen) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        if (isMurexide) PreviewMenuMurexide() else PreviewMenuCanary()
+                    }
+                }
+            }
+        }
+
+        MxGroupHeader("样式对比")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Canary", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                Spacer(Modifier.height(8.dp))
+                PreviewMenuCanary()
+            }
+            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Murexide", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                Spacer(Modifier.height(8.dp))
+                PreviewMenuMurexide()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewMenuCanary() {
+    val colors = MaterialTheme.colorScheme
+    val items = listOf(
+        Triple(Icons.Default.Share, "引用", false),
+        Triple(Icons.Default.Create, "复制", false),
+        Triple(Icons.Default.Edit, "编辑", false),
+        Triple(Icons.AutoMirrored.Filled.ArrowBack, "撤回", true)
+    )
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier.width(150.dp)
+    ) {
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            items.forEachIndexed { index, item ->
+                if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+                PreviewMenuItemRow(item.first, item.second, item.third, 14.dp, 9.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewMenuMurexide() {
+    val colors = MaterialTheme.colorScheme
+    val items = listOf(
+        Triple(Icons.Default.Share, "引用", false),
+        Triple(Icons.Default.Create, "复制", false),
+        Triple(Icons.Default.Edit, "编辑", false),
+        Triple(Icons.AutoMirrored.Filled.ArrowBack, "撤回", true)
+    )
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surfaceContainer,
+        tonalElevation = 2.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier.width(150.dp)
+    ) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            items.forEach { item ->
+                PreviewMenuItemRow(item.first, item.second, item.third, 18.dp, 10.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewMenuItemRow(
+    icon: ImageVector,
+    label: String,
+    destructive: Boolean,
+    iconSize: androidx.compose.ui.unit.Dp,
+    verticalPad: androidx.compose.ui.unit.Dp
+) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (destructive) colors.error else colors.onSurface
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = verticalPad),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (destructive) colors.error else colors.onSurfaceVariant,
+            modifier = Modifier.size(iconSize)
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(text = label, fontSize = 14.sp, color = tint)
     }
 }
