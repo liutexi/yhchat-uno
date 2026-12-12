@@ -7,7 +7,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
+    // AGP 9.0+ 内置 Kotlin 支持，不再需要 kotlin-android 插件
     alias(libs.plugins.kotlin.compose)         // Kotlin 2.x 的 Compose 编译器插件
     alias(libs.plugins.kotlin.serialization)   // Kotlinx Serialization：登录等 JSON 接口
     alias(libs.plugins.protobuf)               // Protobuf 插件：编译 .proto 生成 Kotlin/Java 类
@@ -33,13 +33,13 @@ val hasReleaseSigning = releaseStoreBase64 != null && releaseStorePassword != nu
 
 android {
     namespace = "com.uno.yhchat"
-    // Material 3 Expressive 组件（material3 1.3+ 的 SegmentedButton 等）需要 compileSdk 36
-    compileSdk = 36
+    // haze 2.2.0 / Compose BOM 2026.09 要求 compileSdk 37（对齐 murexide 工具链）
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.uno.yhchat"   // 用户指定包名
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.0.1"   // CI 会拼成 0.0.1-<提交哈希>
 
@@ -186,12 +186,17 @@ dependencies {
     implementation(libs.coil.video)
     implementation(libs.coil.svg)
 
-    // ---- Markdown 渲染：富文本消息（m3 主题，0.39.0 匹配 Kotlin 2.3.0）----
+    // ---- Markdown 渲染：富文本消息（m3 主题，0.46.0 匹配 Kotlin 2.4.21）----
     implementation(libs.markdown.renderer.m3)
 
-    // ---- 液态玻璃：Kyant0 Backdrop（1.0.5 匹配 Kotlin 2.3.0 / Compose 1.10）----
+    // ---- 液态玻璃双库（对齐 murexide）----
+    // Kyant0 Backdrop：折射玻璃；Kyant Shapes：轮廓形状
     implementation(libs.backdrop)
     implementation(libs.kyant.shapes)
+    // Chrisbanes Haze：关闭液态玻璃时的毛玻璃降级（materialBlur / HazeMaterials）
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
+    implementation(libs.haze.blur.materials)
 
     // ---- 调试工具 ----
     debugImplementation(libs.androidx.compose.ui.tooling)

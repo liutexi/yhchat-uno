@@ -28,8 +28,10 @@ import com.uno.yhchat.ui.main.MainScreen
 import com.uno.yhchat.ui.login.LoginScreen
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.MotionConfig
+import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.UnoTheme
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.firstOrNull
 
 class MainActivity : ComponentActivity() {
@@ -46,10 +48,13 @@ class MainActivity : ComponentActivity() {
             // 动效强度 / 玻璃模糊倍率：设置页调节后整棵树重组，实时生效
             val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
             val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
+            // 全局毛玻璃采样状态（haze），供普通材质玻璃控件（如设置按钮）跨页面共享
+            val hazeState = rememberHazeState()
 
             CompositionLocalProvider(
                 LocalLiquidGlassEnabled provides liquidGlassEnabled,
-                LocalMotionConfig provides MotionConfig(motionIntensity)
+                LocalMotionConfig provides MotionConfig(motionIntensity),
+                LocalHazeState provides hazeState
             ) {
             UnoTheme(themeMode = themeMode, glassBlur = glassBlur) {
                 // null = 还在读本地 Token，先不渲染导航，避免登录页闪一下

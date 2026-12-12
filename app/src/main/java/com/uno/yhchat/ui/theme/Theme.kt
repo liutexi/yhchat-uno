@@ -16,6 +16,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -129,6 +130,8 @@ fun UnoTheme(
         else -> true
     }
     val colorScheme = if (dark) UnoColorScheme else UnoLightColorScheme
+    // 普通材质毛玻璃（haze）在 API<31 的降级截图缓存，按主题生命周期保持
+    val legacyBlurRegistry = remember { LegacyBlurRegistry() }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -153,6 +156,7 @@ fun UnoTheme(
             CompositionLocalProvider(
                 LocalMaterialOutline provides MaterialOutline.STROKE,
                 LocalAdvancedMaterialsEnabled provides true,
+                LocalLegacyBlurRegistry provides legacyBlurRegistry,
                 LocalLiquidGlassBlur provides glassBlur
             ) {
                 content()

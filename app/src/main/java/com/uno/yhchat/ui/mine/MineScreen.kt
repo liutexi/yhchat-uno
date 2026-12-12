@@ -76,8 +76,12 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
-import com.uno.yhchat.ui.theme.liquidGlass
+import com.uno.yhchat.ui.theme.liquidglass.glassControl
+import com.uno.yhchat.ui.theme.materialSource
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.rememberHazeState
 
 @Composable
 fun MineScreen(
@@ -121,6 +125,8 @@ fun MineScreen(
     }
 
     val glassEnabled = LocalLiquidGlassEnabled.current
+    // hazeState 由主题层全局提供；缺失时兜底创建，保证设置按钮始终是真毛玻璃
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
     val mineBackdrop = rememberLayerBackdrop {
         drawRect(colors.background)
         drawContent()
@@ -139,7 +145,8 @@ fun MineScreen(
             MineHeader(
                 onOpenSettings = onOpenSettings,
                 glassEnabled = glassEnabled,
-                backdrop = mineBackdrop
+                backdrop = mineBackdrop,
+                hazeState = hazeState
             )
         }
 
@@ -155,6 +162,7 @@ fun MineScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
+                .materialSource(hazeState)
         ) {
         when {
             state.profile != null -> MineContent(
@@ -204,7 +212,8 @@ fun MineScreen(
 private fun MineHeader(
     onOpenSettings: () -> Unit,
     glassEnabled: Boolean,
-    backdrop: Backdrop?
+    backdrop: Backdrop?,
+    hazeState: HazeState
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -223,14 +232,12 @@ private fun MineHeader(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .liquidGlass(
-                    enabled = glassEnabled,
-                    backdrop = backdrop,
+                .glassControl(
                     shape = RoundedCornerShape(16.dp),
-                    surfaceColor = colors.surfaceContainerHigh.copy(alpha = 0.82f),
-                    blurRadius = 10.dp
+                    liquidBackdrop = backdrop,
+                    hazeState = hazeState,
+                    useGlassBar = glassEnabled
                 )
-                .clip(RoundedCornerShape(16.dp))
                 .clickable(onClick = onOpenSettings),
             contentAlignment = Alignment.Center
         ) {

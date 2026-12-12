@@ -2,23 +2,23 @@
 # Uno — Gradle Version Catalog（版本目录）
 # 统一管理所有依赖版本，避免版本散落在多个 build.gradle.kts 中。
 #
-# 构建工具链：Kotlin 2.3.0 + Compose BOM 2025.04.01 + compileSdk 36。
+# 构建工具链：Kotlin 2.4.21 + Compose BOM 2026.09.00 + compileSdk 36。
 # ============================================================
 
 [versions]
-# 构建工具：AGP 8.11.1 支持 compileSdk 36，Gradle 8.13 为其最低要求
-agp = "8.11.1"
-kotlin = "2.3.0"
-protobufPlugin = "0.9.4"
+# 构建工具：AGP 9.4.1 支持 compileSdk 37，Gradle 9.9.2（对齐 murexide 工具链）
+agp = "9.4.1"
+kotlin = "2.4.21"
+protobufPlugin = "0.10.1"
 protobuf = "3.25.1"
 
 # AndroidX 基础
 coreKtx = "1.16.0"
 lifecycle = "2.8.7"
 activityCompose = "1.10.1"
-# Markdown 渲染库 0.39.0 用 Compose 1.10.0 编译；BOM 必须对齐到 1.10.0，
-# 否则运行时 NoSuchMethodError（Kotlin 编译期能过，运行期找不到新方法）导致进会话闪退
-composeBom = "2025.12.00"
+# Compose BOM 2026.09.00：ui/foundation 1.12.1、material3 1.4.0。
+# backdrop 2.0.2 依赖 KMP 版 1.13.0，Gradle 取较高版本，向前兼容。
+composeBom = "2026.09.00"
 navigation = "2.8.9"
 
 # 网络与序列化
@@ -27,13 +27,13 @@ okhttp = "4.12.0"
 serialization = "1.8.0"
 datastore = "1.1.1"
 coil = "2.7.0"
-# Markdown 渲染：0.39.0 依赖 Kotlin 2.3.0，与本项目 Kotlin 版本一致
-# （0.40+ 需要 Kotlin 2.3.2x / 2.4，版本不匹配会导致元数据编译失败）
-markdownRenderer = "0.39.0"
-# 液态玻璃：1.0.5 由 Kotlin 2.3.0 + Compose 1.10.1 编译，与本项目工具链一致；
-# 更高版本（2.x）要求 Kotlin 2.4+ / Compose 1.13，会导致元数据版本不兼容。
-backdrop = "1.0.5"
-kyantShapes = "1.0.0"
+# Markdown 渲染：0.46.0 由 Kotlin 2.4.21 编译，与本项目 Kotlin 版本一致
+markdownRenderer = "0.46.0"
+# 液态玻璃双库（对齐 murexide）：backdrop 负责折射玻璃，haze 负责毛玻璃降级。
+# 均要求 Kotlin 2.4.21；haze 2.2.0 另带 blur / blur-materials 模块。
+backdrop = "2.0.2"
+kyantShapes = "1.2.1"
+haze = "2.2.0"
 
 # 测试
 junit = "4.13.2"
@@ -82,9 +82,14 @@ coil-svg = { group = "io.coil-kt", name = "coil-svg", version.ref = "coil" }
 # ---- Markdown 渲染（m3 模块已传递依赖 core，Gradle 按 module metadata 自动选 Android 变体）----
 markdown-renderer-m3 = { group = "com.mikepenz", name = "multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 
-# ---- 液态玻璃（Kyant0 Backdrop：Modifier.drawBackdrop + blur/lens/vibrancy）----
+# ---- 液态玻璃双库 ----
+# Kyant0 Backdrop：折射玻璃（Modifier.drawBackdrop + blur/lens/vibrancy）
 backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
 kyant-shapes = { module = "io.github.kyant0:shapes", version.ref = "kyantShapes" }
+# Chrisbanes Haze：普通材质毛玻璃（关闭液态玻璃时的玻璃降级，32dp 模糊）
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
+haze-blur-materials = { module = "dev.chrisbanes.haze:haze-blur-materials", version.ref = "haze" }
 
 # ---- 测试 ----
 junit = { group = "junit", name = "junit", version.ref = "junit" }

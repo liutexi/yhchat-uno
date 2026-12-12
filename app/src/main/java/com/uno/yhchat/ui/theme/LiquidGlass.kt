@@ -24,9 +24,17 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.shadow.Shadow
+import dev.chrisbanes.haze.HazeState
 
 /** 全局液态玻璃开关（由 Theme 从设置读取后提供）。 */
 val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
+
+/**
+ * 全局毛玻璃采样状态（haze）。在主题层创建并全局提供，
+ * 页面内容根节点用 materialSource(hazeState) 标记采样源，
+ * 玻璃控件用 glassControl(hazeState = hazeState) 消费模糊。
+ */
+val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
 
 /** 液态玻璃模糊强度倍率。用 compositionLocalOf：值变化需触发玻璃组件重组重绘。 */
 val LocalLiquidGlassBlur = compositionLocalOf { 1f }
