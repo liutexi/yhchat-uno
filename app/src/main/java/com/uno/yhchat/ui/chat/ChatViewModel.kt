@@ -48,7 +48,9 @@ class ChatViewModel(
         /** 正在加载更早的历史消息 */
         val isLoadingMore: Boolean = false,
         /** 是否还有更早的消息可加载 */
-        val hasMore: Boolean = true
+        val hasMore: Boolean = true,
+        /** 刚发出的消息 id，用于触发「顶上去」滚动 + 入场动画 */
+        val lastSentMsgId: String? = null
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -320,7 +322,9 @@ class ChatViewModel(
             isSending = true
         )
 
-        _uiState.update { it.copy(messages = it.messages + pending) }
+        _uiState.update {
+            it.copy(messages = it.messages + pending, lastSentMsgId = msgId)
+        }
         dispatch(msgId, body)
     }
 

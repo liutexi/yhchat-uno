@@ -10,6 +10,8 @@ package com.uno.yhchat.ui.chat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +71,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -231,6 +234,7 @@ fun ChatScreen(
                     myAvatarUrl = state.myAvatarUrl,
                     isLoadingMore = state.isLoadingMore,
                     hasMore = state.hasMore,
+                    lastSentMsgId = state.lastSentMsgId,
                     onLoadMore = viewModel::loadOlderMessages,
                     onResend = viewModel::resend,
                     onImageClick = { viewerUrl = it }
@@ -367,6 +371,7 @@ private fun MessageList(
     myAvatarUrl: String,
     isLoadingMore: Boolean,
     hasMore: Boolean,
+    lastSentMsgId: String?,
     onLoadMore: () -> Unit,
     onResend: (ChatMessage) -> Unit,
     onImageClick: (String) -> Unit
@@ -387,6 +392,14 @@ private fun MessageList(
                 listState.scrollToItem(index = restoredIndex, scrollOffset = anchor.second)
             }
             restoreAnchor = null
+        }
+    }
+
+    // 自己发送消息后：平滑滚动到最新消息（reverseLayout 下 index 0 = 视觉底部），
+    // 把新消息"顶"上来。仅在 lastSentMsgId 变化时触发，不影响加载更多的锚点恢复。
+    LaunchedEffect(lastSentMsgId) {
+        if (!lastSentMsgId.isNullOrBlank()) {
+            listState.animateScrollToItem(index = 0)
         }
     }
 
@@ -421,6 +434,7 @@ private fun MessageList(
                     isGroupBottom = isGroupBottom,
                     showSenderName = isGroup && !message.isOutgoing && isGroupTop,
                     myAvatarUrl = myAvatarUrl,
+                    animateEntry = message.msgId == lastSentMsgId,
                     onResend = { onResend(message) },
                     onImageClick = onImageClick
                 )
@@ -658,6 +672,7 @@ private fun MessageRow(
     isGroupBottom: Boolean,
     showSenderName: Boolean,
     myAvatarUrl: String,
+    animateEntry: Boolean,
     onResend: () -> Unit,
     onImageClick: (String) -> Unit
 ) {
@@ -665,10 +680,28 @@ private fun MessageRow(
     val outgoing = message.isOutgoing
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
 
+    // 自己刚发出的消息：从下方 12px 轻微上滑 + 淡入，200ms 收尾减速，克制不花哨。
+    // 用 mutableFloatStateOf + animateFloatAsState：目标值从 0→1 触发一次动画，
+    // 且 animateFloatAsState 返回 State，动画推进会重组，graphicsLayer 能正确刷新。
+    // 每条消息的 msgId 唯一，状态随 LazyColumn 的 key 销毁重建，只播一次。
+    var entryTarget by remember(message.msgId) { mutableFloatStateOf(if (animateEntry) 0f else 1f) }
+    LaunchedEffect(animateEntry) {
+        if (animateEntry) entryTarget = 1f
+    }
+    val entry by animateFloatAsState(
+        targetValue = entryTarget,
+        animationSpec = tween(200),
+        label = "message-entry"
+    )
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = if (isGroupTop) 8.dp else 2.dp),
+            .padding(top = if (isGroupTop) 8.dp else 2.dp)
+            .graphicsLayer {
+                alpha = entry
+                translationY = (1f - entry) * 12f
+            },
         horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
         // 经典风格头像交给悬浮层，气泡贴底对齐；Uno 行内头像与气泡顶部对齐
         verticalAlignment = if (isUno) Alignment.Top else Alignment.Bottom
