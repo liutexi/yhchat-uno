@@ -38,7 +38,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,7 +52,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -195,16 +193,7 @@ fun ChatListScreen(
                 label = "chat-list-phase"
             ) { current ->
                 when (current) {
-                    ListPhase.Loading -> Box(modifier = Modifier.fillMaxSize()) {
-                        LinearProgressIndicator(
-                            color = colors.primary,
-                            trackColor = Color.Transparent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .align(Alignment.TopCenter)
-                        )
-                    }
+                    ListPhase.Loading -> Box(modifier = Modifier.fillMaxSize())
 
                     ListPhase.Error -> Box(
                         modifier = Modifier.fillMaxSize(),

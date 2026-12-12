@@ -62,7 +62,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -343,22 +342,11 @@ fun ChatScreen(
                         onAction = viewModel::loadMessages
                     )
 
-                    state.isLoading -> Unit   // 加载态只给顶部一条细进度条，不铺骨架
+                    state.isLoading -> Unit   // 加载态留白，不再铺顶部进度条与骨架
                     else -> ChatHint(
                         text = "这里还没有消息",
                         action = null,
                         onAction = null
-                    )
-                }
-
-                if (state.isLoading && state.messages.isEmpty()) {
-                    LinearProgressIndicator(
-                        color = colors.primary,
-                        trackColor = Color.Transparent,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .align(Alignment.TopCenter)
                     )
                 }
             }
