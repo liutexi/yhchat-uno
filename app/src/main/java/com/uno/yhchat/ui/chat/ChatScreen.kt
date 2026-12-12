@@ -664,23 +664,44 @@ private fun sameGroup(a: ChatMessage, b: ChatMessage): Boolean =
             a.sender.name == b.sender.name &&
             kotlin.math.abs(a.sendTimestampMs - b.sendTimestampMs) <= GROUP_WINDOW_MS
 
-/** 撤回提示：淡色胶囊里一行小字，与消息一样参与左右布局，可带头像。 */
+/** 撤回提示：居中的淡色胶囊，头像嵌在胶囊左端成为整体，不割裂。 */
 @Composable
 private fun RecalledNotice(
     text: String,
-    modifier: Modifier = Modifier
+    avatarUrl: String
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.onSurfaceVariant.copy(alpha = 0.08f))
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.onSurfaceVariant.copy(alpha = 0.10f))
+            .padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        // 头像嵌在胶囊内部左侧，尺寸与胶囊高度相当
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(colors.surfaceContainerHighest),
+            contentAlignment = Alignment.Center
+        ) {
+            if (avatarUrl.isNotBlank()) {
+                RemoteAvatar(url = avatarUrl, size = 22.dp)
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(9.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-            color = colors.onSurfaceVariant.copy(alpha = 0.75f),
+            color = colors.onSurfaceVariant.copy(alpha = 0.85f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -706,38 +727,27 @@ private fun MessageRow(
     // 经典风格没有尾巴，头像沿用垂直居中
     val rowAlignment = if (isUno) Alignment.Bottom else Alignment.CenterVertically
 
-    // 已撤回：淡色胶囊提示，和普通消息一样按发送方排布并带头像
+    // 已撤回：居中胶囊，头像嵌在胶囊左端，与提示是一体的
     if (message.isRecalled) {
-        Row(
+        val recallTime = formatBubbleTime(message.sendTimestampMs)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 2.dp),
-            horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
-            verticalAlignment = rowAlignment
+                .padding(vertical = 6.dp),
+            contentAlignment = Alignment.Center
         ) {
-            if (!outgoing) {
-                InlineAvatar(
-                    url = message.sender.avatarUrl,
-                    label = message.sender.name,
-                    modifier = Modifier.padding(end = if (isUno) 6.dp else 8.dp)
-                )
-            }
             RecalledNotice(
                 text = if (outgoing) {
-                    "你撤回了一条消息"
+                    "你 在 $recallTime 撤回了一条消息"
                 } else {
-                    "${message.sender.name.ifBlank { "对方" }}撤回了一条消息"
+                    "${message.sender.name.ifBlank { "对方" }} 在 $recallTime 撤回了一条消息"
                 },
-                modifier = Modifier.weight(1f, fill = false)
+                avatarUrl = (if (outgoing) {
+                    myAvatarUrl.takeIf { it.isNotBlank() } ?: message.sender.avatarUrl
+                } else {
+                    message.sender.avatarUrl
+                })
             )
-            if (outgoing) {
-                InlineAvatar(
-                    url = myAvatarUrl.takeIf { it.isNotBlank() }
-                        ?: message.sender.avatarUrl,
-                    label = "我",
-                    modifier = Modifier.padding(start = if (isUno) 6.dp else 8.dp)
-                )
-            }
         }
         return
     }
