@@ -98,6 +98,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
@@ -135,6 +136,7 @@ import com.mikepenz.markdown.m3.markdownTypography
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
+import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.avatarImageUrl
 import com.uno.yhchat.ui.theme.BubbleStyle
@@ -851,7 +853,7 @@ private fun MessageRow(
         return
     }
 
-    // 自己刚发出的消息：从下方 12px 轻微上滑 + 淡入，200ms 收尾减速，克制不花哨。
+    // 自己刚发出的消息：MD3 Expressive 弹簧入场——从下方上滑 + 缩放回弹 + 淡入。
     // 用 mutableFloatStateOf + animateFloatAsState：目标值从 0→1 触发一次动画，
     // 且 animateFloatAsState 返回 State，动画推进会重组，graphicsLayer 能正确刷新。
     // 每条消息的 msgId 唯一，状态随 LazyColumn 的 key 销毁重建，只播一次。
@@ -861,7 +863,7 @@ private fun MessageRow(
     }
     val entry by animateFloatAsState(
         targetValue = entryTarget,
-        animationSpec = tween(200),
+        animationSpec = Motion.SpringBouncy,
         label = "message-entry"
     )
 
@@ -871,7 +873,11 @@ private fun MessageRow(
             .padding(top = if (isGroupTop) 8.dp else 2.dp)
             .graphicsLayer {
                 alpha = entry
-                translationY = (1f - entry) * 12f
+                translationY = (1f - entry) * 24f
+                val scale = 0.88f + 0.12f * entry
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0.5f, 1f)   // 从底部气泡尖端弹出
             },
         horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
         // 经典风格头像交给悬浮层，气泡贴底对齐；Uno 行内头像与气泡顶部对齐
