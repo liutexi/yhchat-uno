@@ -1,7 +1,7 @@
 // ============================================================
 // Uno — MxSettingsStyle.kt
 // 设置页的视觉语汇：分段圆角列表 + 纯图标 + primary 组标题 + 带勾选的开关。
-// 参考 murexide 的设置卡片写法，用基础 Compose 组件复刻（不依赖 Expressive API）。
+// 设置卡片基础组件：用公开 Compose API 实现，不依赖实验性分段列表接口。
 // 关键：一组内首尾 24dp、中间 4dp 圆角，同色连续拼接，视觉上是一张分段卡而不是多个方块。
 // ============================================================
 package com.uno.yhchat.ui.settings
@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,42 +35,43 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** 分段圆角：一组内首项上方大圆角、末项下方大圆角、中间小圆角。 */
+/** 分段圆角：一组内首项上方大圆角、末项下方大圆角，中间完全贴合（连续分段卡）。 */
 internal fun settingsItemShape(isTop: Boolean, isBottom: Boolean): Shape {
-    val corner = 24.dp
-    val small = 4.dp
+    val corner = 28.dp
+    val middle = 0.dp
     return when {
         isTop && isBottom -> RoundedCornerShape(corner)
         isTop -> RoundedCornerShape(
             topStart = corner, topEnd = corner,
-            bottomStart = small, bottomEnd = small
+            bottomStart = middle, bottomEnd = middle
         )
         isBottom -> RoundedCornerShape(
-            topStart = small, topEnd = small,
+            topStart = middle, topEnd = middle,
             bottomStart = corner, bottomEnd = corner
         )
-        else -> RoundedCornerShape(small)
+        else -> RoundedCornerShape(middle)
     }
 }
 
-/** 分组标题：primary 色、titleSmall、start 32dp，无字间距/加粗。 */
+/** 分组标题：次要灰紫、labelLarge、start 16dp，克制不抢眼。 */
 @Composable
 internal fun MxGroupHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 32.dp, top = 16.dp, bottom = 8.dp)
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp)
     )
 }
 
 /**
- * 分段列表项：纯色图标（无背景块）+ 标题 + 可选副标题 + 右侧内容。
+ * 分段列表项：彩色纯图标（无背景块）+ 标题 + 可选副标题 + 右侧内容。
  * [isTop]/[isBottom] 决定首尾圆角，使同组项拼成一张连续卡片。
  */
 @Composable
@@ -77,6 +79,7 @@ internal fun MxSettingsItem(
     title: String,
     subtitle: String? = null,
     icon: ImageVector? = null,
+    iconTint: Color? = null,
     isTop: Boolean = false,
     isBottom: Boolean = false,
     enabled: Boolean = true,
@@ -97,10 +100,10 @@ internal fun MxSettingsItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 1.dp)
+            .padding(horizontal = 16.dp)
             .clip(shape)
             .background(colors.surfaceContainerHigh)
-            // 单行 56dp / 双行 72dp，与 mx 的分段列表项一致
+            // 单行 56dp / 双行 72dp，保证行高统一
             .heightIn(min = if (subtitle != null) 72.dp else 56.dp)
             .border(
                 width = 0.5.dp,
@@ -108,7 +111,7 @@ internal fun MxSettingsItem(
                 shape = shape
             )
             .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
@@ -116,9 +119,9 @@ internal fun MxSettingsItem(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(24.dp),
-                tint = contentColor
+                tint = if (enabled) (iconTint ?: contentColor) else contentColor
             )
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(18.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -129,11 +132,12 @@ internal fun MxSettingsItem(
                 overflow = TextOverflow.Ellipsis
             )
             if (subtitle != null) {
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -143,7 +147,7 @@ internal fun MxSettingsItem(
             trailing()
         }
         if (showArrow) {
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(6.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
@@ -154,7 +158,7 @@ internal fun MxSettingsItem(
     }
 }
 
-/** 带勾选图标的开关，复刻 mx 的 StyledSwitch 观感；配色沿用 Uno 主色，深色下不刺眼。 */
+/** 带勾选图标的开关，配色沿用 Uno 主色，深色下不刺眼。 */
 @Composable
 internal fun MxSwitch(
     checked: Boolean,
@@ -202,7 +206,7 @@ internal fun MxSettingsGroup(
     }
 }
 
-/** 下拉选择行右侧的箭头（mx 风格：alpha 0.5、20dp）。 */
+/** 下拉选择行右侧的箭头（alpha 0.5、20dp）。 */
 @Composable
 internal fun MxDropdownArrow() {
     Icon(

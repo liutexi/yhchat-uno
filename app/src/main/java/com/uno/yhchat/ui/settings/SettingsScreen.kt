@@ -16,10 +16,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +31,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,6 +64,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,11 +75,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -410,7 +417,6 @@ fun SettingsScreen(
 // ------------------------------------------------------------
 // 设置主页：账号卡 + 分类入口
 // ------------------------------------------------------------
-
 @Composable
 private fun SettingsHomePage(
     onBack: () -> Unit,
@@ -420,6 +426,84 @@ private fun SettingsHomePage(
     val colors = MaterialTheme.colorScheme
     var searchActive by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    // 滚动约 90dp 内完成"大搜索框 → 顶栏小搜索框"的收缩过渡
+    val collapseThreshold = with(density) { 90.dp.toPx() }
+
+    // 顶部大搜索框随列表上滑，自动收缩成顶栏的小搜索框
+    val collapse by remember {
+        derivedStateOf {
+            when {
+                searchActive -> 1f
+                listState.firstVisibleItemIndex > 0 -> 1f
+                else -> (listState.firstVisibleItemScrollOffset / collapseThreshold).coerceIn(0f, 1f)
+            }
+        }
+    }
+
+    // 搜索过滤：标题或副标题命中即显示
+    val q = query.trim()
+    fun matches(title: String, subtitle: String): Boolean =
+        q.isEmpty() || title.contains(q, true) || subtitle.contains(q, true)
+
+    val personal = buildList {
+        if (matches("外观与界面", "主题、布局、字体与个性化"))
+            add(
+                HomeEntry(
+                    icon = Icons.Default.Create,
+                    tint = colors.primary,
+                    title = "外观与界面",
+                    subtitle = "主题、布局、字体与个性化",
+                    onClick = { onOpenPage(PAGE_APPEARANCE) }
+                )
+            )
+        if (matches("聊天背景", "全局或单个会话的背景图"))
+            add(
+                HomeEntry(
+                    icon = Icons.Default.Star,
+                    tint = colors.tertiary,
+                    title = "聊天背景",
+                    subtitle = "全局或单个会话的背景图",
+                    onClick = { onOpenBackground("all", "全局背景") }
+                )
+            )
+    }
+    val feature = buildList {
+        if (matches("消息与连接", "WebSocket 状态与连接测试"))
+            add(
+                HomeEntry(
+                    icon = Icons.Default.Email,
+                    tint = colors.secondary,
+                    title = "消息与连接",
+                    subtitle = "WebSocket 状态与连接测试",
+                    onClick = { onOpenPage(PAGE_MESSAGE) }
+                )
+            )
+        if (matches("存储", "清除图片缓存"))
+            add(
+                HomeEntry(
+                    icon = Icons.Default.Build,
+                    tint = colors.primary,
+                    title = "存储",
+                    subtitle = "清除图片缓存",
+                    onClick = { onOpenPage(PAGE_STORAGE) }
+                )
+            )
+    }
+    val other = buildList {
+        if (matches("关于", "版本信息、项目主页"))
+            add(
+                HomeEntry(
+                    icon = Icons.Default.Info,
+                    tint = colors.secondary,
+                    title = "关于",
+                    subtitle = "版本信息、项目主页",
+                    onClick = { onOpenPage(PAGE_ABOUT) }
+                )
+            )
+    }
+    val anyMatch = personal.isNotEmpty() || feature.isNotEmpty() || other.isNotEmpty()
 
     Column(
         modifier = Modifier
@@ -429,93 +513,235 @@ private fun SettingsHomePage(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
     ) {
-        // mx 风格顶栏：返回 + 标题 + 搜索图标（搜索图标展开搜索栏）
-        MxSettingsTopBar(
-            title = "设置",
-            onBack = onBack,
-            onSearch = { searchActive = true },
-            isSearching = searchActive
-        )
-
-        if (searchActive) {
-            MxSearchField(
-                query = query,
-                onQueryChange = { query = it },
-                onClose = { query = ""; searchActive = false }
-            )
-        }
-
-        Column(
+        // 固定顶栏：返回 + 收缩后的搜索框（搜索态时直接变成输入框）
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                val q = query.trim()
-                fun matches(title: String, subtitle: String): Boolean =
-                    q.isEmpty() || title.contains(q, true) || subtitle.contains(q, true)
-
-                // 每段：标题 + 该段命中项（分段圆角列表）
-                val personal = buildList {
-                    if (matches("外观", "主题、气泡风格、图标配色、动效强度、玻璃模糊、大屏模式"))
-                        add(Triple(Icons.Default.Create, "外观", { onOpenPage(PAGE_APPEARANCE) }))
-                    if (matches("聊天背景", "设置全局或单个会话的背景图"))
-                        add(Triple(Icons.Default.Star, "聊天背景", { onOpenBackground("all", "全局背景") }))
+            IconButton(
+                onClick = {
+                    if (searchActive) {
+                        searchActive = false
+                        query = ""
+                    } else {
+                        onBack()
+                    }
                 }
-                val feature = buildList {
-                    if (matches("消息", "WebSocket 连接状态与连接测试"))
-                        add(Triple(Icons.Default.Email, "消息", { onOpenPage(PAGE_MESSAGE) }))
-                    if (matches("存储", "清除图片缓存"))
-                        add(Triple(Icons.Default.Build, "存储", { onOpenPage(PAGE_STORAGE) }))
-                }
-                val other = buildList {
-                    if (matches("关于", "版本信息、项目主页"))
-                        add(Triple(Icons.Default.Info, "关于", { onOpenPage(PAGE_ABOUT) }))
-                }
+            ) {
+                Icon(
+                    imageVector = if (searchActive) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = if (searchActive) "关闭搜索" else "返回",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
 
-                MxHomeGroup("个性化", personal)
-                MxHomeGroup("功能", feature)
-                MxHomeGroup("其他", other)
+            if (searchActive) {
+                SettingsSearchTextField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    // 折叠态小搜索框：透明度跟随 collapse，滚动到位后才可点
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .widthIn(max = 220.dp)
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .graphicsLayer { alpha = collapse }
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(colors.surfaceContainerHigh)
+                            .border(
+                                width = 0.5.dp,
+                                color = colors.outlineVariant.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(20.dp)
+                            )
+                            .clickable(enabled = collapse > 0.5f) { searchActive = true }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = "搜索设置",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
 
-                if (personal.isEmpty() && feature.isEmpty() && other.isEmpty()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(bottom = 32.dp)
+        ) {
+            if (!searchActive) {
+                item(key = "settings-header") {
+                    // 大标题 + 大搜索框：随列表上滑淡出并微微上移
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .graphicsLayer {
+                                alpha = 1f - collapse
+                                translationY = -collapse * 24f
+                            }
+                    ) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "设置",
+                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.onSurface
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(colors.surfaceContainerHigh)
+                                .border(
+                                    width = 0.5.dp,
+                                    color = colors.outlineVariant.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(28.dp)
+                                )
+                                .clickable { searchActive = true }
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.size(12.dp))
+                            Text(
+                                text = "搜索设置",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+
+            if (personal.isNotEmpty()) {
+                item(key = "group-personal") { MxHomeGroup("个性化", personal) }
+            }
+            if (feature.isNotEmpty()) {
+                item(key = "group-feature") { MxHomeGroup("功能", feature) }
+            }
+            if (other.isNotEmpty()) {
+                item(key = "group-other") { MxHomeGroup("其他", other) }
+            }
+
+            if (!anyMatch) {
+                item(key = "empty") {
                     Box(
-                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text("没有找到相关设置", color = colors.onSurfaceVariant)
                     }
                 }
-
-                Spacer(Modifier.height(28.dp))
             }
         }
     }
 }
 
-/** 主页分类段：组标题 + 分段圆角列表。 */
+/** 主页分类入口的数据：图标 + 图标色 + 标题 + 副标题 + 点击。 */
+private data class HomeEntry(
+    val icon: ImageVector,
+    val tint: Color,
+    val title: String,
+    val subtitle: String,
+    val onClick: () -> Unit
+)
+
+/** 主页分类段：组标题 + 连续分段卡。 */
 @Composable
-private fun MxHomeGroup(
-    header: String,
-    items: List<Triple<ImageVector, String, () -> Unit>>
-) {
+private fun MxHomeGroup(header: String, items: List<HomeEntry>) {
     if (items.isEmpty()) return
-    MxGroupHeader(header)
-    MxSettingsGroup(count = items.size) { index, isTop, isBottom ->
-        val (icon, title, onClick) = items[index]
-        MxSettingsItem(
-            title = title,
-            icon = icon,
-            isTop = isTop,
-            isBottom = isBottom,
-            onClick = onClick,
-            showArrow = true
-        )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        MxGroupHeader(header)
+        MxSettingsGroup(count = items.size) { index, isTop, isBottom ->
+            val item = items[index]
+            MxSettingsItem(
+                title = item.title,
+                subtitle = item.subtitle,
+                icon = item.icon,
+                iconTint = item.tint,
+                isTop = isTop,
+                isBottom = isBottom,
+                onClick = item.onClick,
+                showArrow = true
+            )
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }
 
-/** mx 风格顶栏：返回 + 标题；右侧搜索按钮点击后展开搜索。 */
+/** 搜索态顶栏输入框：胶囊形、无下划线。 */
+@Composable
+private fun SettingsSearchTextField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = modifier.clip(RoundedCornerShape(26.dp)),
+        placeholder = { Text("搜索设置") },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(26.dp),
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            focusedContainerColor = colors.surfaceContainerHigh,
+            unfocusedContainerColor = colors.surfaceContainerHigh
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { })
+    )
+}
+
+/** 设置顶栏：返回 + 标题；右侧搜索按钮点击后展开搜索。 */
 @Composable
 private fun MxSettingsTopBar(
     title: String,
@@ -556,43 +782,6 @@ private fun MxSettingsTopBar(
         }
     }
 }
-
-/** mx 风格搜索栏：圆角胶囊输入框，实时过滤下方列表。 */
-@Composable
-private fun MxSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    TextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(28.dp)),
-        placeholder = { Text("搜索设置") },
-        leadingIcon = {
-            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp))
-        },
-        trailingIcon = {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Default.Close, contentDescription = "关闭搜索", modifier = Modifier.size(20.dp))
-            }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(28.dp),
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
-        ),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { })
-    )
-}
-
-
 
 // ------------------------------------------------------------
 // 子页面通用容器
@@ -859,7 +1048,6 @@ private fun bubbleStyleLabel(style: String): String = when (style) {
     else -> "Uno 原创"
 }
 
-
 private fun wsStatusText(enabled: Boolean, state: WebSocketManager.WsState): String = when {
     !enabled -> "已关闭，只在下拉刷新时更新"
     state is WebSocketManager.WsState.Connected -> "已连接，新消息会自动推送"
@@ -868,10 +1056,9 @@ private fun wsStatusText(enabled: Boolean, state: WebSocketManager.WsState): Str
     else -> "未连接"
 }
 
-
 /** 带数值标签与说明的滑块行，用于动效强度 / 玻璃模糊等连续设置。 */
 
-/** mx 风格滑块行：带分段圆角背景。 */
+/** 滑块行：带分段圆角背景。 */
 @Composable
 private fun MxSliderRow(
     title: String,
@@ -947,10 +1134,6 @@ private fun glassBlurLabel(value: Float): String = when {
     value <= 0.01f -> "无"
     else -> "${(value * 100).toInt()}%"
 }
-
-
-
-
 
 // ------------------------------------------------------------
 // 气泡风格预览：用与聊天页一致的形状逻辑，收发各一条示例消息
