@@ -1672,10 +1672,8 @@ private fun MessageMenuPreviewContent(menuStyle: String) {
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
-            .padding(bottom = 24.dp),
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
