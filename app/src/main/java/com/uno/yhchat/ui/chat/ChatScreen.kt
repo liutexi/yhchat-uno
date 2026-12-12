@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -674,11 +675,10 @@ private fun MessageRow(
     ) {
         if (!outgoing) {
             if (isUno) {
-                // Uno 原创：行内头像，与气泡顶部对齐；无地址时用名字首字兜底
+                // Uno 原创：行内头像，与气泡顶部对齐；无地址时用默认人形图标兜底
                 InlineAvatar(
                     url = message.sender.avatarUrl,
                     label = message.sender.name,
-                    isMine = false,
                     modifier = Modifier.padding(end = 8.dp)
                 )
             } else {
@@ -726,7 +726,6 @@ private fun MessageRow(
                 url = myAvatarUrl.takeIf { it.isNotBlank() }
                     ?: message.sender.avatarUrl,
                 label = "我",
-                isMine = true,
                 modifier = Modifier.padding(start = 8.dp)
             )
         } else if (!isUno) {
@@ -744,24 +743,26 @@ private fun MessageRow(
 private fun InlineAvatar(
     url: String,
     label: String,
-    isMine: Boolean,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    // 参考 yhchat_md3：无头像时不再用彩色底 + 首字，改为中性默认人形图标；
+    // 有地址则正常加载真实头像（RemoteAvatar 已处理动态头像与失败兜底）。
     Box(
         modifier = modifier
             .size(AvatarSize)
             .clip(CircleShape)
-            .background(if (isMine) colors.primary else Color(0xFFFF7A7A)),
+            .background(colors.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
         if (url.isNotBlank()) {
             RemoteAvatar(url = url, size = AvatarSize)
         } else {
-            Text(
-                text = label.take(1).ifBlank { if (isMine) "我" else "?" },
-                color = Color.White,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            Icon(
+                imageVector = Icons.Default.Person,
+                contentDescription = label,
+                tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(AvatarSize * 0.6f)
             )
         }
     }
