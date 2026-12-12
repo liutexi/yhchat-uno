@@ -82,7 +82,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
-import com.uno.yhchat.ui.theme.liquidGlass
+import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -1011,15 +1011,17 @@ private fun PreviewBubble(outgoing: Boolean, isUno: Boolean, text: String) {
 @Composable
 private fun GlassPreviewContent(enabled: Boolean, onToggle: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    // 背景层录制为 backdrop；玻璃卡片在其外部采样同一个实例（避免自引用）
-    val glassBackdrop = if (enabled) {
-        rememberLayerBackdrop {
-            drawRect(colors.surface)
-            drawContent()
-        }
-    } else {
-        null
+    // 背景层录制为 backdrop；玻璃底栏在其外部采样同一个实例（避免自引用）
+    val glassBackdrop = rememberLayerBackdrop {
+        drawRect(colors.surface)
+        drawContent()
     }
+    var previewTab by remember { mutableIntStateOf(0) }
+    val previewIcons = listOf(
+        Icons.Default.Email, Icons.Default.Star,
+        Icons.Default.Create, Icons.Default.Build, Icons.Default.Info
+    )
+    val previewLabels = listOf("会话", "发现", "社区", "工具", "关于")
 
     SectionLabel("开关")
     GroupCard {
@@ -1049,66 +1051,71 @@ private fun GlassPreviewContent(enabled: Boolean, onToggle: (Boolean) -> Unit) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(
-                            if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier
-                        )
+                        .then(if (enabled) Modifier.layerBackdrop(glassBackdrop) else Modifier)
                         .background(colors.surfaceContainerLow)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(120.dp)
+                            .size(140.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF6750A4))
                             .align(Alignment.TopStart)
                     )
                     Box(
                         modifier = Modifier
-                            .size(96.dp)
+                            .size(110.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF00BFA5))
                             .align(Alignment.CenterEnd)
                     )
                     Box(
                         modifier = Modifier
-                            .size(80.dp)
+                            .size(96.dp)
                             .clip(CircleShape)
                             .background(Color(0xFFFF7043))
                             .align(Alignment.BottomCenter)
                     )
                 }
 
-                // 玻璃卡片：在背景层外部采样 backdrop
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth(0.8f)
-                        .liquidGlass(
-                            enabled = enabled,
-                            backdrop = glassBackdrop,
-                            shape = RoundedCornerShape(20.dp),
-                            surfaceColor = colors.surfaceContainerHigh.copy(alpha = 0.5f),
-                            blurRadius = 8.dp
-                        )
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "液态玻璃",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.onSurface
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (enabled) "模糊 · 鲜艳度 · 折射" else "已关闭：普通纯色材质",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
+                if (enabled) {
+                    // 真实液态玻璃底栏：在背景层外部采样 backdrop
+                    LiquidBottomTabs(
+                        selectedTabIndex = previewTab,
+                        onTabSelected = { previewTab = it },
+                        backdrop = glassBackdrop,
+                        tabsCount = previewIcons.size,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp)
+                    ) { index, selected, _ ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = previewIcons[index],
+                                contentDescription = previewLabels[index],
+                                tint = if (selected) colors.primary else colors.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = previewLabels[index],
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) colors.primary else colors.onSurfaceVariant
+                            )
+                        }
                     }
+                } else {
+                    Text(
+                        text = "已关闭：底栏为普通纯色材质",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
                 }
             }
             Text(
-                text = "玻璃卡片会采样背后的彩色色块；关闭开关可对比效果差异。",
+                text = "可左右拖动底部玻璃条切换标签，松手自动吸附。关闭开关可对比效果差异。",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant
             )

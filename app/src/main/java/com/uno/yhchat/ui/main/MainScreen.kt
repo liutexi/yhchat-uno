@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -73,12 +72,13 @@ import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
 import com.uno.yhchat.ui.chatlist.ChatListScreen
 import com.uno.yhchat.ui.common.Motion
+import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
+import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.common.isLargeScreenLayout
 import com.uno.yhchat.ui.common.rememberPagePushPx
 import com.uno.yhchat.ui.mine.MineScreen
 import com.uno.yhchat.ui.settings.ChatBackgroundScreen
 import com.uno.yhchat.ui.settings.SettingsScreen
-import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidGlass
 
 @Composable
@@ -282,22 +282,71 @@ private fun MainTabs(
             }
 
             if (!isLargeScreen) {
-                FloatingNavBar(
-                    items = navItems,
-                    selectedTab = selectedTab,
-                    onSelect = { selectedTab = it },
-                    backdrop = navBackdrop,
-                    glassEnabled = glassEnabled,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp)
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                if (glassEnabled && navBackdrop != null) {
+                    LiquidBottomTabs(
+                        selectedTabIndex = selectedTab,
+                        onTabSelected = { selectedTab = it },
+                        backdrop = navBackdrop,
+                        tabsCount = navItems.size,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 16.dp)
+                            .windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                            )
+                            .padding(bottom = 12.dp)
+                    ) { index, selected, _ ->
+                        FloatingTabContent(
+                            icon = navItems[index].first,
+                            label = navItems[index].second,
+                            selected = selected
                         )
-                        .padding(bottom = 12.dp)
-                )
+                    }
+                } else {
+                    FloatingNavBar(
+                        items = navItems,
+                        selectedTab = selectedTab,
+                        onSelect = { selectedTab = it },
+                        backdrop = navBackdrop,
+                        glassEnabled = glassEnabled,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 16.dp)
+                            .windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                            )
+                            .padding(bottom = 12.dp)
+                    )
+                }
             }
         }
+    }
+}
+
+/** 液态玻璃底栏的单个标签内容：图标 + 文字，选中态用主题色。 */
+@Composable
+private fun FloatingTabContent(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (selected) colors.primary else colors.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) colors.primary else colors.onSurfaceVariant
+        )
     }
 }
 

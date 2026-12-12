@@ -14,6 +14,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -145,7 +146,16 @@ fun UnoTheme(
         colorScheme = colorScheme,
         shapes = UnoShapes,
         typography = UnoTypography,
-        content = content
+        content = {
+            // 液态玻璃材质：轮廓样式、模糊倍率、高级材质开关
+            CompositionLocalProvider(
+                LocalMaterialOutline provides MaterialOutline.STROKE,
+                LocalAdvancedMaterialsEnabled provides true,
+                LocalLiquidGlassBlur provides 1f
+            ) {
+                content()
+            }
+        }
     )
 }
 
