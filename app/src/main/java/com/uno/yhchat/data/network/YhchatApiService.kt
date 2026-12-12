@@ -34,6 +34,17 @@ interface YhchatApiService {
     @GET("v1/user/info")
     suspend fun getUserInfo(@Header("token") token: String): Response<ResponseBody>
 
+    /** 获取自身勋章（响应体为 Protobuf，见 GetSelfMedal） */
+    @POST("v1/user/medal")
+    suspend fun getSelfMedal(@Header("token") token: String): Response<ResponseBody>
+
+    /** 按 id 查用户详情（响应体为 Protobuf，见 GetUserResponse，含在线天数） */
+    @POST("v1/user/get-user")
+    suspend fun getUserDetail(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
+
     /** 退出登录 */
     @POST("v1/user/logout")
     suspend fun logout(

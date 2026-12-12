@@ -143,6 +143,42 @@ message UserInfo {
   Data data = 2;
 }
 
+// ---------------- 勋章 / 用户详情（我的页标签与在线天数）----------------
+
+// 勋章信息：name 即"内测用户""1000用户"这类标签
+message MedalInfo {
+  uint64 id = 1;
+  string name = 2;
+  uint64 sort = 5;
+}
+
+// POST /v1/user/medal 响应：自身勋章列表
+message GetSelfMedal {
+  ResponseHeader header = 1;
+  repeated MedalInfo medal = 2;
+}
+
+// POST /v1/user/get-user 请求：按 id 查用户（可查自己，拿在线天数）
+message GetUserRequest {
+  string id = 2;
+}
+
+// POST /v1/user/get-user 响应：只保留「我的」页需要的字段。
+// 字段编号与官方 full.proto 的 GetUserResponse.Data 严格一致。
+message GetUserResponse {
+  ResponseHeader header = 1;
+  message Data {
+    string id = 1;
+    string name = 2;
+    string avatar_url = 4;
+    repeated MedalInfo medal = 6;          // 勋章信息
+    string register_time = 7;              // 注册时间 YYYY-MM-DD hh:mm:ss
+    int32 online_day = 11;                 // 在线天数
+    int32 continuous_online_day = 12;      // 连续在线天数
+  }
+  Data data = 2;
+}
+
 // ---------------- 消息 ----------------
 
 // 发送消息请求

@@ -11,11 +11,16 @@ import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.SessionExpiredException
+import com.uno.yhchat.proto.GetUserRequest
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
 class MineViewModel(
@@ -61,7 +66,49 @@ class MineViewModel(
                 val bytes = response.body()?.bytes()
                     ?: throw IllegalStateException("用户信息响应为空")
                 val profile = ProtoDecoder.decodeUserInfo(bytes).getOrThrow()
-                _uiState.value = UiState(isLoading = false, profile = profile)
+
+                // 附加数据（勋章 / 在线天数）失败不影响基础资料展示：
+                // 并行拉取、各自降级，任一接口异常都只丢这一块数据。
+                val extras = coroutineScope {
+                    val detailDeferred = async {
+                        runCatching {
+                            val req = GetUserRequest.newBuilder()
+                                .setId(profile.id)
+                                .build()
+                                .toByteArray()
+                                .toRequestBody(PROTO_MEDIA_TYPE)
+                            val resp = ApiClient.apiService.getUserDetail(token, req)
+                            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code()}")
+                            val body = resp.body()?.bytes()
+                                ?: throw IllegalStateException("用户详情为空")
+                            ProtoDecoder.decodeUserDetail(body).getOrThrow()
+                        }.getOrNull()
+                    }
+                    val medalDeferred = async {
+                        runCatching {
+                            val resp = ApiClient.apiService.getSelfMedal(token)
+                            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code()}")
+                            val body = resp.body()?.bytes()
+                                ?: throw IllegalStateException("勋章响应为空")
+                            ProtoDecoder.decodeSelfMedal(body).getOrThrow()
+                        }.getOrDefault(emptyList())
+                    }
+                    val detail = detailDeferred.await()
+                    val medalNames = medalDeferred.await()
+                    // get-user 自带 medal 字段；与 medal 接口结果合并去重
+                    com.uno.yhchat.data.network.UserExtras(
+                        medals = ((detail?.medals ?: emptyList()) + medalNames).distinct(),
+                        onlineDay = detail?.onlineDay ?: 0,
+                        continuousOnlineDay = detail?.continuousOnlineDay ?: 0
+                    )
+                }
+
+                val merged = profile.copy(
+                    medals = extras.medals,
+                    onlineDay = extras.onlineDay,
+                    continuousOnlineDay = extras.continuousOnlineDay
+                )
+                _uiState.value = UiState(isLoading = false, profile = merged)
             } catch (e: SessionExpiredException) {
                 tokenDataStore.clear()
                 _uiState.value = UiState(isLoading = false, sessionExpired = true)
@@ -79,5 +126,9 @@ class MineViewModel(
             tokenDataStore.clear()
             _uiState.value = UiState(isLoading = false, sessionExpired = true)
         }
+    }
+
+    companion object {
+        private val PROTO_MEDIA_TYPE = "application/x-protobuf".toMediaType()
     }
 }

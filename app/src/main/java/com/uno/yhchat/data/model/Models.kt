@@ -62,7 +62,11 @@ data class UserInfo(
     val vipStatus: Int = 0,             // VipStatus：0=未开通 1=有效 2=已过期
     val vipExpiredTimestamp: Long = 0L, // VIP 到期时间（秒）
     val coin: Double = 0.0,
-    val invitationCode: String = ""
+    val invitationCode: String = "",
+    // 「我的」页：勋章名即标签（内测用户 / 1000用户…），在线天数来自 get-user
+    val medals: List<String> = emptyList(),
+    val onlineDay: Int = 0,
+    val continuousOnlineDay: Int = 0
 )
 
 /** 发送者信息：对应 full.proto 的 Sender */

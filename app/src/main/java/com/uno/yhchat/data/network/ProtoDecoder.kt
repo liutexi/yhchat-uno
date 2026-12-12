@@ -13,12 +13,51 @@ import com.uno.yhchat.data.model.Sender
 import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.proto.Content
 import com.uno.yhchat.proto.ConversationListResponse
+import com.uno.yhchat.proto.GetSelfMedal
+import com.uno.yhchat.proto.GetUserResponse
 import com.uno.yhchat.proto.ListMsgResponse
 import com.uno.yhchat.proto.MsgSendResponse
 import com.uno.yhchat.proto.Sender as SenderProto
 import com.uno.yhchat.proto.UserInfo as UserInfoProto
 
+/** 用户详情补充数据：在线天数 + 勋章（供「我的」页使用） */
+data class UserExtras(
+    val medals: List<String> = emptyList(),
+    val onlineDay: Int = 0,
+    val continuousOnlineDay: Int = 0
+)
+
 object ProtoDecoder {
+
+    /**
+     * 解码 POST /v1/user/get-user 的响应体 → 在线天数 + 勋章
+     */
+    fun decodeUserDetail(bytes: ByteArray): Result<UserExtras> = runCatching {
+        val response = GetUserResponse.parseFrom(bytes)
+        val header = response.header
+        if (header.codeValue == 2) throw SessionExpiredException()
+        if (header.codeValue != 1 && header.codeValue != 0) {
+            throw IllegalStateException(
+                header.message.takeIf { it.isNotBlank() } ?: "获取用户详情失败（code=${header.codeValue}）"
+            )
+        }
+        val d = response.data
+        UserExtras(
+            medals = d.medalList.map { it.name }.filter { it.isNotBlank() },
+            onlineDay = d.onlineDay,
+            continuousOnlineDay = d.continuousOnlineDay
+        )
+    }
+
+    /**
+     * 解码 POST /v1/user/medal 的响应体 → 勋章名列表（get-user 失败时的兜底）
+     */
+    fun decodeSelfMedal(bytes: ByteArray): Result<List<String>> = runCatching {
+        val response = GetSelfMedal.parseFrom(bytes)
+        val header = response.header
+        if (header.codeValue == 2) throw SessionExpiredException()
+        response.medalList.map { it.name }.filter { it.isNotBlank() }
+    }
 
     /**
      * 解码 GET /v1/user/info 的响应体 → UserInfo
