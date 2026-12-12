@@ -251,7 +251,7 @@ fun ChatScreen(
         if (state.sessionExpired) onSessionExpired()
     }
 
-    // 液态玻璃：把整页内容录制成 backdrop，供顶栏 / 输入栏采样。
+    // 液态玻璃：把消息区录制成 backdrop，供输入栏在其外部采样（避免录制层包含玻璃组件导致递归崩溃）。
     // 关闭时 backdrop 为 null，所有玻璃组件自动退化为普通背景，零额外开销。
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
     val liquidBackdrop = if (liquidGlassEnabled) {
@@ -271,7 +271,6 @@ fun ChatScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
@@ -285,7 +284,12 @@ fun ChatScreen(
             onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
         )
 
-        Box(modifier = Modifier.weight(1f)) {
+        // 消息区作为 backdrop 源层（背景图 + 列表）；玻璃输入栏在其外部采样，避免自引用递归。
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
+        ) {
             // 聊天背景：底层铺云端设置的背景图（半透明保证气泡可读）
             state.chatBackgroundUrl?.let { bgUrl ->
                 AsyncImage(
