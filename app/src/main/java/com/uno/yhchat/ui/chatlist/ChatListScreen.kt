@@ -434,28 +434,14 @@ private fun StickySingleLineLayout(
     display: String,
     onOpen: (StickyItem) -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
-    Column {
-        Text(
-            text = "置顶会话",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.primary,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            items(items, key = { it.id }) { sticky ->
-                StickyAvatarCard(sticky = sticky, display = display, onOpen = onOpen)
-            }
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        items(items, key = { it.id }) { sticky ->
+            StickyAvatarCard(sticky = sticky, display = display, onOpen = onOpen)
         }
-        HorizontalDivider(
-            color = colors.outlineVariant.copy(alpha = 0.5f),
-            modifier = Modifier.padding(vertical = 6.dp)
-        )
     }
 }
 
@@ -468,35 +454,21 @@ private fun StickyGridLayout(
     alignment: String,
     onOpen: (StickyItem) -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
     val flowAlign = when (alignment) {
         "start" -> Alignment.Start
         "end" -> Alignment.End
         else -> Alignment.CenterHorizontally
     }
-    Column {
-        Text(
-            text = "置顶会话",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.primary,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
-        )
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, flowAlign),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            items.forEach { sticky ->
-                StickyAvatarCard(sticky = sticky, display = display, onOpen = onOpen)
-            }
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, flowAlign),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        items.forEach { sticky ->
+            StickyAvatarCard(sticky = sticky, display = display, onOpen = onOpen)
         }
-        HorizontalDivider(
-            color = colors.outlineVariant.copy(alpha = 0.5f),
-            modifier = Modifier.padding(vertical = 6.dp)
-        )
     }
 }
 
