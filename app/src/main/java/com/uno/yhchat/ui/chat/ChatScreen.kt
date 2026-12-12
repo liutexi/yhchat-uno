@@ -867,8 +867,9 @@ private fun MessageBubble(
     // 造型来自 DeepSeek 建议，颜色改用 Uno 主题语义色以自适应深浅色。
     // RoundedCornerShape 参数顺序：(topStart, topEnd, bottomEnd, bottomStart)
     val bubbleShape = if (isUno) {
-        if (outgoing) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
-        else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
+        // 收角从 4dp 放宽到 6dp：保留"单侧收角"的辨识度，但不再显得尖锐生硬
+        if (outgoing) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)
+        else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
     } else {
         val full = BUBBLE_CORNER_DP.dp
         val inner = BUBBLE_INNER_CORNER_DP.dp
@@ -881,8 +882,8 @@ private fun MessageBubble(
     }
     // Uno 每条非图片消息都带三角尾巴；经典只有组底才有尾巴
     val hasTail = !isImage && (isUno || isGroupBottom)
-    // Uno 柔和阴影：对方淡黑、自己主色调，对应 0dp/1dp/3dp 的轻投影
-    val shadowColor = if (outgoing) colors.primary.copy(alpha = 0.30f)
+    // Uno 柔和阴影：对方淡黑、自己主色调，对应 0dp/1.5dp 的轻投影
+    val shadowColor = if (outgoing) colors.primary.copy(alpha = 0.28f)
     else Color.Black.copy(alpha = 0.08f)
 
     Row(verticalAlignment = Alignment.Bottom) {
@@ -901,7 +902,7 @@ private fun MessageBubble(
             modifier = Modifier
                 .then(
                     if (isUno) Modifier.shadow(
-                        elevation = 3.dp,
+                        elevation = 2.dp,
                         shape = bubbleShape,
                         ambientColor = shadowColor,
                         spotColor = shadowColor
@@ -915,7 +916,14 @@ private fun MessageBubble(
                     QuoteCard(
                         quoteText = message.quoteMsgText,
                         quoteImageUrl = message.quoteImageUrl,
-                        contentColor = textColor
+                        contentColor = textColor,
+                        // 自己的实心气泡用正文色派生的柔和强调条，
+                        // 对方气泡用主色，深色下是一条淡紫引号条而不是刺眼白条
+                        accentColor = if (outgoing) {
+                            textColor.copy(alpha = 0.65f)
+                        } else {
+                            colors.primary
+                        }
                     )
                 }
 
@@ -950,7 +958,9 @@ private fun MessageBubble(
                             outgoing -> colors.onPrimaryContainer.copy(alpha = 0.6f)
                             else -> colors.onSurfaceVariant.copy(alpha = 0.7f)
                         },
-                        showSenderName = showSenderName
+                        showSenderName = showSenderName,
+                        fillWidth = message.quoteMsgText.isNotBlank() ||
+                                message.quoteImageUrl.isNotBlank()
                     )
                 }
 
@@ -968,7 +978,7 @@ private fun MessageBubble(
                                 letterSpacing = 1.sp
                             ),
                             color = textColor.copy(alpha = 0.55f),
-                            modifier = Modifier.padding(end = 10.dp, bottom = 6.dp)
+                            modifier = Modifier.padding(end = 12.dp, bottom = 6.dp)
                         )
                     }
                 }
@@ -984,7 +994,7 @@ private fun MessageBubble(
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = textColor.copy(alpha = 0.7f),
                             modifier = Modifier
-                                .padding(start = 8.dp, end = 10.dp, bottom = 4.dp)
+                                .padding(start = 8.dp, end = 12.dp, bottom = 4.dp)
                                 .clickable(onClick = onEditClick)
                         )
                     }
@@ -1010,20 +1020,20 @@ private fun MessageBubble(
  */
 @Composable
 private fun TriangleTail(color: Color, isMine: Boolean) {
-    Canvas(modifier = Modifier.size(width = 8.dp, height = 14.dp)) {
+    Canvas(modifier = Modifier.size(width = 7.dp, height = 13.dp)) {
         val w = size.width
         val h = size.height
         val path = Path().apply {
             if (isMine) {
                 // 尖朝右：竖边贴在左侧（靠气泡），顶点在右侧中部偏下
-                moveTo(0f, h * 0.15f)
-                lineTo(w, h * 0.55f)
-                lineTo(0f, h * 0.95f)
+                moveTo(0f, h * 0.18f)
+                lineTo(w, h * 0.52f)
+                lineTo(0f, h * 0.92f)
             } else {
                 // 尖朝左：竖边贴在右侧（靠气泡），顶点在左侧中部偏下
-                moveTo(w, h * 0.15f)
-                lineTo(0f, h * 0.55f)
-                lineTo(w, h * 0.95f)
+                moveTo(w, h * 0.18f)
+                lineTo(0f, h * 0.52f)
+                lineTo(w, h * 0.92f)
             }
             close()
         }
@@ -1062,41 +1072,47 @@ private fun BubbleTail(
 }
 
 /**
- * 引用消息卡片（Uno 原创样式）：
- * 左侧一条强调竖条 + 引用文本（最多两行）+ 可选的引用图片缩略图。
- * 纯展示、不跳转，底色随气泡深浅自动协调，圆角与全局 4dp 语言一致。
+ * 引用消息卡片：
+ * 左侧圆角强调条 + 引用文本（最多两行）+ 可选的引用图片缩略图。
+ * 强调条不给纯色满高（深色气泡上会变成刺眼白条），改用圆角、上下内缩的短条；
+ * 卡片自身带一层极细描边，与气泡主体拉开层次但不抢视线。
  */
 @Composable
 private fun QuoteCard(
     quoteText: String,
     quoteImageUrl: String,
-    contentColor: Color
+    contentColor: Color,
+    accentColor: Color
 ) {
-    // 卡片底/竖条/文字统一由气泡正文色派生，深浅色、两种气泡风格都能自适应，
-    // 避免 outgoing 实心紫气泡上出现浅字浅底的对比度问题。
-    val cardColor = contentColor.copy(alpha = 0.10f)
-    val barColor = contentColor
+    val shape = RoundedCornerShape(10.dp)
     val thumb = remember(quoteImageUrl) {
         quoteImageUrl.takeIf { it.isNotBlank() }?.let { avatarImageUrl(it, sizePx = 120) }
     }
 
     Row(
         modifier = Modifier
-            .padding(start = 11.dp, end = 11.dp, top = 9.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp)
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .clip(RoundedCornerShape(4.dp))
-            .background(cardColor)
+            .clip(shape)
+            .background(contentColor.copy(alpha = 0.15f))
+            .border(
+                width = 0.5.dp,
+                color = contentColor.copy(alpha = 0.10f),
+                shape = shape
+            )
     ) {
-        // 左侧强调竖条
+        // 强调条：圆角 + 上下内缩，像引号而不是分割线
         Box(
             modifier = Modifier
                 .width(3.dp)
                 .fillMaxHeight()
-                .background(barColor)
+                .padding(vertical = 7.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(accentColor)
         )
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            modifier = Modifier.padding(start = 9.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (thumb != null) {
@@ -1105,16 +1121,19 @@ private fun QuoteCard(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(6.dp))
                 )
-                if (quoteText.isNotBlank()) Spacer(Modifier.width(8.dp))
+                if (quoteText.isNotBlank()) Spacer(Modifier.width(9.dp))
             }
             if (quoteText.isNotBlank()) {
                 Text(
                     text = quoteText,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    color = contentColor.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    ),
+                    color = contentColor.copy(alpha = 0.82f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1159,7 +1178,8 @@ private fun TextBubble(
     textColor: Color,
     linkColor: Color,
     timeColor: Color,
-    showSenderName: Boolean
+    showSenderName: Boolean,
+    fillWidth: Boolean = false
 ) {
     val timeText = remember(message.sendTimestampMs) { formatBubbleTime(message.sendTimestampMs) }
     val measurer = rememberTextMeasurer()
@@ -1181,7 +1201,13 @@ private fun TextBubble(
         reserveWidthSp = reserveSp
     )
 
-    Box(modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
+    // 带引用时气泡宽度已由引用卡片撑满，正文也铺满整宽，
+    // 时间戳才会落在气泡右下角，而不是卡在文字末尾
+    Box(
+        modifier = Modifier
+            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+    ) {
         Column {
             if (showSenderName) {
                 Text(
@@ -1191,7 +1217,7 @@ private fun TextBubble(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    modifier = Modifier.padding(bottom = 5.dp)
                 )
             }
 

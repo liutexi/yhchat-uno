@@ -25,7 +25,6 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
@@ -167,8 +166,10 @@ fun rememberMessageAnnotatedString(
                 appendInlineContent(reserveId, "\u00A0")
                 inline[reserveId] = InlineTextContent(
                     Placeholder(
-                        width = (reserveWidthSp + 5).sp,
-                        height = 1.em,
+                        // 除时间文本本身，还要让出时间戳左侧间距与测量误差，
+                        // 否则最后一行文字会压到时间戳上
+                        width = (reserveWidthSp + 12f).sp,
+                        height = 16.sp,
                         placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom
                     )
                 ) { }
