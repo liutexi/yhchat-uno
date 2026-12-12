@@ -4,8 +4,9 @@
 // 通讯录 / 社区 / 发现 为占位页，显示「开发中」。
 // 聊天页与设置页都覆盖整个 Tab 区域（含底部栏），返回键逐层退出。
 //
-// 转场：全部走 ui/common/Motion.kt 的 shared axis，位移只有 24dp，
-// 靠缓动和淡入说明层级，不再做整屏横推。
+// 转场：全部走 ui/common/Motion.kt。
+//  · 有层级的推进（聊天/设置）用 shared axis，位移克制、弹簧回弹；
+//  · 底部 Tab 切换用 murexide 那样的方向感知横滑推进（索引变大向左、变小向右）。
 // 状态：rememberSaveableStateHolder 包住每一层，来回切换后
 // 列表滚动位置、输入内容都还在原位，不会"跳回顶部"。
 // ============================================================
@@ -69,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -200,9 +202,11 @@ private fun MainTabs(
 ) {
     val colors = MaterialTheme.colorScheme
     val motionConfig = LocalMotionConfig.current
+    // 底部 Tab 推进动画：横滑距离取整屏宽，对齐 murexide 的 slideIntoContainer。
+    val density = LocalDensity.current
+    val tabSlidePx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }.toInt()
     // rememberSaveable：切 Tab 或旋转屏幕后仍停在原 Tab
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    // Tab 之间是平级关系，用淡入淡出，不给方向感
     val tabs = rememberSaveableStateHolder()
 
     val navItems = listOf(
@@ -276,6 +280,7 @@ private fun MainTabs(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .clipToBounds()
                         .padding(bottom = innerPadding.calculateBottomPadding())
                         .then(
                             if (navBackdrop != null) Modifier.layerBackdrop(navBackdrop) else Modifier
@@ -284,7 +289,10 @@ private fun MainTabs(
                     AnimatedContent(
                         targetState = selectedTab,
                         transitionSpec = {
-                            Motion.fadeThroughIn(motionConfig) togetherWith Motion.fadeThroughOut(motionConfig)
+                            // 对齐 murexide：目标 tab 索引变大 → 向左推进；变小 → 向右回退。
+                            val forward = targetState > initialState
+                            Motion.tabPushIn(forward, tabSlidePx, motionConfig) togetherWith
+                                Motion.tabPushOut(forward, tabSlidePx, motionConfig)
                         },
                         label = "tab-switch"
                     ) { tab ->

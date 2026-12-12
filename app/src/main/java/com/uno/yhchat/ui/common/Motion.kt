@@ -179,6 +179,48 @@ object Motion {
             targetScale = 1f - (0.03f * config.intensity).coerceAtMost(0.08f)
         )
     }
+
+    // ---------------- 底部 Tab 推进（对齐 murexide 的方向感知横滑） ----------------
+
+    /**
+     * Tab 内容进场：沿 [forward] 方向横滑推进。
+     * 参考 murexide 的 slideIntoContainer + tween：目标 tab 索引变大向左推进、变小向右回退。
+     * Uno 版叠加 expressive 弹簧 + 轻微淡入，位移幅度随动效强度缩放。
+     *
+     * @param forward true=新页从左向右推进方向（目标在右侧索引），false=回退方向
+     * @param distance 横滑距离（px），由调用方按屏宽计算
+     */
+    fun tabPushIn(
+        forward: Boolean,
+        distance: Int,
+        config: MotionConfig = MotionConfig.Default
+    ): EnterTransition {
+        if (!config.enabled) return EnterTransition.None
+        val from = (distance * config.intensity).roundToInt()
+        return slideInHorizontally(
+            animationSpec = springPx(config),
+            initialOffsetX = { if (forward) from else -from }
+        ) + fadeIn(
+            initialAlpha = 0.5f,
+            animationSpec = tweenSpec(FADE_IN_MS, config, EmphasizedDecelerate)
+        )
+    }
+
+    /** Tab 内容退场：与进场反向，让位幅度更小、更快，避免两页同时大幅横移显得拖沓。 */
+    fun tabPushOut(
+        forward: Boolean,
+        distance: Int,
+        config: MotionConfig = MotionConfig.Default
+    ): ExitTransition {
+        if (!config.enabled) return ExitTransition.None
+        val to = (distance * 0.4f * config.intensity).roundToInt()
+        return slideOutHorizontally(
+            animationSpec = springPx(config),
+            targetOffsetX = { if (forward) -to else to }
+        ) + fadeOut(
+            animationSpec = tweenSpec(FADE_OUT_MS, config, EmphasizedAccelerate)
+        )
+    }
 }
 
 /**
