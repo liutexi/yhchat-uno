@@ -6,7 +6,7 @@
 //
 // 转场：全部走 ui/common/Motion.kt。
 //  · 聊天页用 shared axis，位移克制、弹簧回弹；
-//  · 设置页与底部 Tab 切换都用 murexide 那样的方向感知横滑推进（整屏推进）。
+//  · 设置页与底部 Tab 切换用方向感知横滑推进（整屏推进）。
 // 状态：rememberSaveableStateHolder 包住每一层，来回切换后
 // 列表滚动位置、输入内容都还在原位，不会"跳回顶部"。
 // ============================================================
@@ -206,7 +206,7 @@ private fun MainTabs(
 ) {
     val colors = MaterialTheme.colorScheme
     val motionConfig = LocalMotionConfig.current
-    // 底部 Tab 推进动画：横滑距离取整屏宽，对齐 murexide 的 slideIntoContainer。
+    // 底部 Tab 推进动画：横滑距离取整屏宽。
     val density = LocalDensity.current
     val tabSlidePx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }.toInt()
     // rememberSaveable：切 Tab 或旋转屏幕后仍停在原 Tab
@@ -293,7 +293,7 @@ private fun MainTabs(
                     AnimatedContent(
                         targetState = selectedTab,
                         transitionSpec = {
-                            // 对齐 murexide：目标 tab 索引变大 → 向左推进；变小 → 向右回退。
+                            // 目标 tab 索引变大 → 向左推进；变小 → 向右回退。
                             val forward = targetState > initialState
                             Motion.tabPushIn(forward, tabSlidePx, motionConfig) togetherWith
                                 Motion.tabPushOut(forward, tabSlidePx, motionConfig)

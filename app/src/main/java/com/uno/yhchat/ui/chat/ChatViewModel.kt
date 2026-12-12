@@ -268,7 +268,7 @@ class ChatViewModel(
     /**
      * 加载更早的历史消息（向上滑到列表顶部时触发）。
      * 以当前最旧一条的 msgId 为游标，从服务端拉取更早的一页，去重后 prepend 到列表头部。
-     * 移植自 Murexide 的 loadOlderMessages 游标推进思路。
+     * loadOlderMessages 的游标推进逻辑。
      */
     fun loadOlderMessages() {
         if (!loadingMoreGuard.compareAndSet(false, true)) return

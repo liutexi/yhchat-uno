@@ -6,7 +6,7 @@
 # ============================================================
 
 [versions]
-# 构建工具：AGP 9.4.1 支持 compileSdk 37，Gradle 9.9.2（对齐 murexide 工具链）
+# 构建工具：AGP 9.4.1 支持 compileSdk 37，Gradle 9.9.2
 agp = "9.4.1"
 kotlin = "2.4.21"
 protobufPlugin = "0.10.1"
@@ -29,7 +29,7 @@ datastore = "1.1.1"
 coil = "2.7.0"
 # Markdown 渲染：0.46.0 由 Kotlin 2.4.21 编译，与本项目 Kotlin 版本一致
 markdownRenderer = "0.46.0"
-# 液态玻璃双库（对齐 murexide）：backdrop 负责折射玻璃，haze 负责毛玻璃降级。
+# 液态玻璃双库：backdrop 负责折射玻璃，haze 负责毛玻璃降级。
 # 均要求 Kotlin 2.4.21；haze 2.2.0 另带 blur / blur-materials 模块。
 backdrop = "2.0.2"
 kyantShapes = "1.2.1"

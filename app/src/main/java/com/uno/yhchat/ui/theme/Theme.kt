@@ -174,7 +174,7 @@ object ThemeMode {
 
 /** 聊天气泡风格取值，设置页与聊天页共用 */
 object BubbleStyle {
-    /** 经典：照抄 Murexide 的 18dp 大圆角 + 粘连角 + 小尾巴 + 悬浮头像 */
+    /** 经典：18dp 大圆角 + 粘连角 + 小尾巴 + 悬浮头像 */
     const val CLASSIC = "classic"
     /** Uno 原创：单侧收角卡片 + 三角尾巴 + 柔和阴影 + 行内头像（不抄悬浮头像） */
     const val UNO = "uno"

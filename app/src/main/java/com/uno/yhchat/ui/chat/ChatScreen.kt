@@ -1,6 +1,6 @@
 // ============================================================
 // Uno — ChatScreen.kt
-// 单会话聊天页。版式参考 Murexide：
+// 单会话聊天页。
 // · 气泡 18dp 圆角，同一发送者的连续消息把相接的两个角压到 4.5dp，形成粘连。
 // · 时间戳不占行，叠在气泡右下角，正文末尾用 inline 占位让出宽度。
 // · 顶栏 40dp 头像 + 16sp 粗标题；输入栏无边框，只有纯文本区与 36dp 圆按钮。
@@ -149,7 +149,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** 气泡圆角：与 Murexide 一致 */
+/** 气泡圆角 */
 private const val BUBBLE_CORNER_DP = 18f
 
 /** 同一发送者相邻消息之间被压扁的圆角 */
@@ -161,7 +161,7 @@ private val BubbleMaxWidth = 272.dp
 /** 当前气泡风格，由设置页驱动；默认 Uno 原创，与 DataStore 默认值一致 */
 private val LocalBubbleStyle = compositionLocalOf { BubbleStyle.UNO }
 
-/** 匹配 http/https 与 www. 开头的网址（照抄 Murexide） */
+/** 匹配 http/https 与 www. 开头的网址 */
 private val URL_PATTERN = Regex(
     pattern = "(https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|www\\.[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+)",
     option = RegexOption.IGNORE_CASE
@@ -262,7 +262,7 @@ fun ChatScreen(
     // 液态玻璃：把消息区录制成 backdrop，供输入栏在其外部采样（避免录制层包含玻璃组件导致递归崩溃）。
     // 关闭时 backdrop 为 null，所有玻璃组件自动退化为普通背景，零额外开销。
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    // haze 毛玻璃采样状态：液态玻璃关闭时，输入栏用它做真正的毛玻璃（对齐 murexide）。
+    // haze 毛玻璃采样状态：液态玻璃关闭时，输入栏用它做真正的毛玻璃。
     val hazeState = LocalHazeState.current ?: rememberHazeState()
     val liquidBackdrop = if (liquidGlassEnabled) {
         rememberLayerBackdrop {
@@ -535,7 +535,7 @@ private fun MessageList(
     var listHeightPx by remember { mutableIntStateOf(0) }
 
     // 加载更多前的可视锚点（msgId + offset），加载后按 msgId 找回并恢复，避免列表跳动
-    // （Yhchat_MD3 思路：插入头部消息后保持用户当前停留位置）
+    // 插入头部消息后保持用户当前停留位置
     var restoreAnchor by remember { mutableStateOf<Pair<String, Int>?>(null) }
     LaunchedEffect(ordered.size) {
         val anchor = restoreAnchor
@@ -556,7 +556,7 @@ private fun MessageList(
         }
     }
 
-    // Uno 原创风格用行内头像，不再叠加悬浮头像层（悬浮层是 Murexide 的做法）
+    // 用行内头像，不叠加悬浮头像层
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -595,7 +595,7 @@ private fun MessageList(
             }
 
             // 加载更多触发器：reverseLayout 下这个 item 位于列表物理最顶部（最旧端）。
-            // 仅当用户真正滚到顶部看到它时才进入组合并触发加载（Yhchat_MD3 思路）。
+            // 仅当用户真正滚到顶部看到它时才进入组合并触发加载。
             if (hasMore) {
                 item(key = "load_more_trigger") {
                     LaunchedEffect(Unit) {
@@ -627,7 +627,7 @@ private fun MessageList(
             }
         }
 
-        // 悬浮头像：Murexide 的经典做法，仅经典风格启用；
+        // 悬浮头像：仅经典风格启用；
         // Uno 原创风格改用行内头像（见 MessageRow），不再叠加此层。
         if (!isUno) {
             FloatingAvatarsLayer(
@@ -652,7 +652,7 @@ private fun sameGroup(a: ChatMessage, b: ChatMessage): Boolean =
             kotlin.math.abs(a.sendTimestampMs - b.sendTimestampMs) <= GROUP_WINDOW_MS
 
 // ------------------------------------------------------------
-// 悬浮头像层（移植自 Murexide）
+// 悬浮头像层
 // 头像不放在消息行里，而是按「同一发送者的连续消息」分组，浮在每组气泡的
 // 底部。滚动时头像随可见项移动；当两组首尾相接时，靠 maxTopForNext 约束
 // 让上一组头像上移，避免与下一组头像重叠。
@@ -862,7 +862,7 @@ private fun MessageRow(
         return
     }
 
-    // 自己刚发出的消息：MD3 Expressive 弹簧入场——从下方上滑 + 缩放回弹 + 淡入。
+    // 自己刚发出的消息：Material 3 Expressive 弹簧入场——从下方上滑 + 缩放回弹 + 淡入。
     // 用 mutableFloatStateOf + animateFloatAsState：目标值从 0→1 触发一次动画，
     // 且 animateFloatAsState 返回 State，动画推进会重组，graphicsLayer 能正确刷新。
     // 每条消息的 msgId 唯一，状态随 LazyColumn 的 key 销毁重建，只播一次。
@@ -967,7 +967,7 @@ private fun InlineAvatar(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    // 参考 yhchat_md3：无头像时不再用彩色底 + 首字，改为中性默认人形图标；
+    // 无头像时不再用彩色底 + 首字，改为中性默认人形图标；
     // 有地址则正常加载真实头像（RemoteAvatar 已处理动态头像与失败兜底）。
     Box(
         modifier = modifier
@@ -1019,7 +1019,7 @@ private fun MessageBubble(
                     message.content.imageUrl.isNotBlank())
     val isMarkdown = message.contentType == MessageType.MARKDOWN
 
-    // 经典（Murexide）：18dp 大圆角 + 组内粘连 + 仅组底收直角画四分之一圆尾巴。
+    // 经典风格：18dp 大圆角 + 组内粘连 + 仅组底收直角画四分之一圆尾巴。
     // Uno 原创：单侧收角的卡片式气泡（左下/右下 4dp），每条独立、带三角尾巴与柔和阴影——
     // 造型来自 DeepSeek 建议，颜色改用 Uno 主题语义色以自适应深浅色。
     // RoundedCornerShape 参数顺序：(topStart, topEnd, bottomEnd, bottomStart)
@@ -1190,7 +1190,7 @@ private fun TriangleTail(color: Color, isMine: Boolean) {
 
 /**
  * 气泡组底部朝向头像一侧的小尾巴：一个 8×16dp 的四分之一圆，颜色与气泡一致。
- * 移植自 Murexide 的 QuarterCircleCorner —— 矩形减去椭圆后取靠气泡的那个角。
+ * QuarterCircleCorner —— 矩形减去椭圆后取靠气泡的那个角。
  */
 @Composable
 private fun BubbleTail(
@@ -1280,7 +1280,7 @@ private fun QuoteCard(
     }
 }
 
-/** 把纯文本里的网址转成可点击的链接注解，其余文本原样追加（照抄 Murexide） */
+/** 把纯文本里的网址转成可点击的链接注解，其余文本原样追加 */
 private fun AnnotatedString.Builder.appendWithLinks(text: String, linkColor: Color) {
     var lastIndex = 0
     URL_PATTERN.findAll(text).forEach { match ->
@@ -1353,7 +1353,7 @@ private fun TextBubble(
             }
 
             // LinkAnnotation.Url 在 Compose 1.7+ 内置点击即走 LocalUriHandler 打开浏览器，
-            // 与 SelectionContainer 的长按选择共存（照抄 Murexide）。
+            // 与 SelectionContainer 的长按选择共存。
             SelectionContainer {
                 BasicText(
                     text = annotated,
@@ -1409,7 +1409,7 @@ private fun ImageBubble(
                     .clip(shape)
                     .clickable { onImageClick(raw) }
             )
-            // Murexide 图片消息的时间戳：右下角、半透明气泡底、24dp 圆角
+            // 图片消息的时间戳：右下角、半透明气泡底、24dp 圆角
             Text(
                 text = timeText,
                 style = TextStyle(fontSize = 10.sp, lineHeight = 16.sp),

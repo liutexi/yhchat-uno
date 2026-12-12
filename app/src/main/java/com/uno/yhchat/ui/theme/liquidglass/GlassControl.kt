@@ -1,10 +1,9 @@
 // ============================================================
 // Uno — GlassControl.kt
-// 玻璃控件统一入口（双库，对齐 murexide）：
+// 玻璃控件统一入口（双库）：
 //   - 开液态玻璃 → backdrop 折射玻璃（vibrancy + blur + lens + 交互高光）
 //   - 关液态玻璃 → haze 毛玻璃（HazeMaterials.thin + 32dp 模糊）
 // 无论开关如何，控件始终是玻璃材质，不再退化为纯色。
-// 实现参考 Murexide（原项目许可）。
 // ============================================================
 package com.uno.yhchat.ui.theme.liquidglass
 

@@ -8,7 +8,7 @@
 //  2) 同层级的内容切换（底部 Tab、登录方式）用 fade through + 轻微缩放，
 //     不给方向感，只给"内容被替换"的呼吸感。
 //
-// MD3 Expressive：进场用带阻尼弹簧（轻微回弹、落点更稳），退场干脆；
+// Material 3 Expressive：进场用带阻尼弹簧（轻微回弹、落点更稳），退场干脆；
 // 列表项交错进入、按压微缩放，都走这里统一的弹簧规格。
 //
 // 动效强度由 MotionConfig 统一控制（0=关闭 / 1=标准 / 1.5=浓郁）：
@@ -41,7 +41,7 @@ import kotlin.math.roundToInt
 /**
  * 动效配置。
  * - intensity = 0：关闭所有动画（瞬时切换，保留功能无延迟）
- * - intensity = 1：标准（MD3 Expressive 默认）
+ * - intensity = 1：标准（Material 3 Expressive 默认）
  * - intensity = 1.5：浓郁（位移更大、回弹更明显）
  */
 data class MotionConfig(val intensity: Float = 1f) {
@@ -180,11 +180,11 @@ object Motion {
         )
     }
 
-    // ---------------- 底部 Tab 推进（对齐 murexide 的方向感知横滑） ----------------
+    // ---------------- 底部 Tab 推进（方向感知横滑） ----------------
 
     /**
      * Tab 内容进场：沿 [forward] 方向横滑推进。
-     * 参考 murexide 的 slideIntoContainer + tween：目标 tab 索引变大向左推进、变小向右回退。
+     * 方向感知横滑推进：目标 tab 索引变大向左推进、变小向右回退。
      * Uno 版叠加 expressive 弹簧 + 轻微淡入，位移幅度随动效强度缩放。
      *
      * @param forward true=新页从左向右推进方向（目标在右侧索引），false=回退方向

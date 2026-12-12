@@ -75,7 +75,7 @@ fun ExpressionPickerDialog(
         }.getOrDefault(emptyList()) ?: emptyList()
     }
 
-    // MD3 Expressive：面板从底部弹簧升起
+    // Material 3 Expressive：面板从底部弹簧升起
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { started = true }
     val motionConfig = LocalMotionConfig.current

@@ -1,7 +1,7 @@
 // ============================================================
 // Uno — YhchatApiService.kt
 // Retrofit 接口：登录 / 用户信息（JSON）+ 消息（Protobuf 二进制）
-// 路径与参数严格参考 yhchatAPI/src/api/v1 与 Yhchat_MD3 实际调用代码
+// 路径与参数严格参考 yhchatAPI/src/api/v1 接口文档与实际调用
 // ============================================================
 package com.uno.yhchat.data.network
 
@@ -77,7 +77,7 @@ interface YhchatApiService {
     ): Response<ApiResponse<Unit>>
 
     // ---------------- Protobuf 二进制接口 ----------------
-    // 参考 Yhchat_MD3：请求体/响应体都是 protobuf 字节流
+    // 请求体/响应体都是 protobuf 字节流
 
     /** 发送消息：body 为 MsgSendRequest 序列化后的字节 */
     @POST("v1/msg/send-message")

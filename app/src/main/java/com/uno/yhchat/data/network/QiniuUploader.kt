@@ -2,7 +2,7 @@
 // Uno — QiniuUploader.kt
 // 图片上传：拿七牛 token → 查上传域名 → multipart 直传 → 返回 key。
 // 仅用 OkHttp + kotlinx.serialization（项目已有依赖），零新增依赖。
-// 参考 Murexide / Yhchat_MD3 的已验证流程，做了精简与容错。
+// 基于已验证的上传流程做了精简与容错。
 // ============================================================
 package com.uno.yhchat.data.network
 

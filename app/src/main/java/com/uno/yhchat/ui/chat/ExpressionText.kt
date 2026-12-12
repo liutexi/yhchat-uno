@@ -1,7 +1,7 @@
 // ============================================================
 // Uno — ExpressionText.kt
 // 云湖内联表情：[.表情名] 形式的文本片段渲染为 assets/fengtwemoji 里的 SVG。
-// 思路参考 Yhchat_MD3 的 ExpressionText（表情正则 + Coil SvgDecoder）。
+// 表情正则 + Coil SvgDecoder 渲染。
 // 表情包文件名里混有零宽字符（U+200B~U+200D、FE0E/FE0F），映射时统一规范化。
 // ============================================================
 package com.uno.yhchat.ui.chat

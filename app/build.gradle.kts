@@ -34,7 +34,7 @@ val hasReleaseSigning = releaseStoreBase64 != null && releaseStorePassword != nu
 android {
     namespace = "com.uno.yhchat"
     // backdrop 2.0.2 要求 API 37.2、Compose 1.13.0 要求 37.1，
-    // 用 AGP 9 新语法显式指定 minorApiLevel=2（对齐 murexide），否则 int 37 只解析到 37.0 会 AAR 元数据校验失败。
+    // 用 AGP 9 新语法显式指定 minorApiLevel=2，否则 int 37 只解析到 37.0 会 AAR 元数据校验失败。
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -117,7 +117,7 @@ android {
         buildConfig = true
     }
 
-    // 只保留中英文资源，剔除依赖库附带的几十种语言翻译（对齐 murexide）
+    // 只保留中英文资源，剔除依赖库附带的几十种语言翻译
     androidResources {
         localeFilters.clear()
         localeFilters.addAll(listOf("zh", "en"))
@@ -209,7 +209,7 @@ dependencies {
     // ---- Markdown 渲染：富文本消息（m3 主题，0.46.0 匹配 Kotlin 2.4.21）----
     implementation(libs.markdown.renderer.m3)
 
-    // ---- 液态玻璃双库（对齐 murexide）----
+    // ---- 液态玻璃双库 ----
     // Kyant0 Backdrop：折射玻璃；Kyant Shapes：轮廓形状
     implementation(libs.backdrop)
     implementation(libs.kyant.shapes)

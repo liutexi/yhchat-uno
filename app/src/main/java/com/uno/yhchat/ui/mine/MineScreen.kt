@@ -440,7 +440,7 @@ private fun StatCard(
         shape = RoundedCornerShape(24.dp),
         modifier = modifier
     ) {
-        // 裸图标 + 两行文字，与 murexide 的 ProfileStat 一致，不加圆形背景盒
+        // 裸图标 + 两行文字，不加圆形背景盒
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -477,7 +477,7 @@ private fun StatCard(
 // ------------------------------------------------------------
 @Composable
 private fun DetailList(profile: UserInfo) {
-    // 手机号 / 邮箱：点击整行切换打码与完整显示（同 yhchat_md3 的 Visibility 切换思路）
+    // 手机号 / 邮箱：点击整行切换打码与完整显示
     var showFullPhone by remember { mutableStateOf(false) }
     var showFullEmail by remember { mutableStateOf(false) }
     Surface(
@@ -539,7 +539,7 @@ private fun InfoRow(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 裸图标：不加圆形背景盒，贴近 murexide / yhchat_md3 的设置项样式
+        // 裸图标：不加圆形背景盒
         Icon(
             imageVector = icon,
             contentDescription = null,

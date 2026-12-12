@@ -1,6 +1,6 @@
 // ============================================================
 // Uno — LoginViewModel.kt
-// 登录逻辑，参考 Yhchat_MD3 的 LoginViewModel：
+// 登录逻辑：
 //  1) 邮箱密码登录 → POST /v1/user/email-login
 //  2) Token 登录   → 直接用已有 token 拉用户资料做校验（无独立接口）
 //  3) 两种方式最后都走 completeLogin：落 Token + 解析 userId
@@ -29,7 +29,7 @@ class LoginViewModel(
 
     /**
      * 登录 UI 状态。
-     * 与 Yhchat_MD3 的 LoginUiState 对齐：统一一个 data class，
+     * 统一一个 data class，
      * 而不是 sealed class，方便页面局部更新（只改 error 不清 loading）。
      */
     data class UiState(
@@ -113,7 +113,7 @@ class LoginViewModel(
             if (requireVerify) throw e else null
         }
 
-        // 拿不到用户 ID 时用 token 尾部兜底（与 Yhchat_MD3 的兜底策略一致）
+        // 拿不到用户 ID 时用 token 尾部兜底
         val userId = profile?.id?.takeIf { it.isNotBlank() } ?: "user_${token.takeLast(8)}"
 
         tokenDataStore.saveToken(token, userId)

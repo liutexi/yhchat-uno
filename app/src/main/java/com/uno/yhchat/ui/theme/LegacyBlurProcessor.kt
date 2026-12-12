@@ -10,7 +10,7 @@ import android.renderscript.RenderScript
 import android.renderscript.ScriptIntrinsicBlur
 
 /**
- * API < 31 的降级高斯模糊处理器（对齐 murexide）。
+ * API < 31 的降级高斯模糊处理器。
  * haze 的 RenderEffect 模糊在 Android 12 以下不可用，这里用 RenderScript 截图模糊兜底。
  */
 internal class LegacyBlurProcessor(private val context: Context) : AutoCloseable {

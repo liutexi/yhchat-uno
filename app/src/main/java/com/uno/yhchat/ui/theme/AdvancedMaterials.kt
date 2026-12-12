@@ -1,9 +1,8 @@
 // ============================================================
 // Uno — AdvancedMaterials.kt
-// 普通材质毛玻璃（对齐 murexide）：基于 Chrisbanes Haze。
+// 普通材质毛玻璃：基于 Chrisbanes Haze。
 // API >= 31 走 RenderEffect 原生模糊；API < 31 用 RenderScript 截图模糊兜底。
 // 关闭液态玻璃时，玻璃控件走这里的 materialBlur（32dp 模糊）而非纯色。
-// 实现参考 Murexide（原项目许可）。
 // ============================================================
 @file:Suppress("DEPRECATION")
 

@@ -4,7 +4,7 @@
 # 触发：每次 push 到 main/master 都自动构建 Release 签名 APK，
 #       并把构建结果 + 安装包发送到指定的云湖会话/群聊。
 #
-# 参考 Murexide 的 build-app.yml 实现：
+# 云湖 Bot 通知接口（官方 OpenAPI）：
 #   - Bot 发消息：POST https://chat-go.jwzhd.com/open-apis/v1/bot/send?token=...
 #   - 文件先上传：POST https://chat-go.jwzhd.com/open-apis/v1/file/upload?token=...
 #     取响应 data.fileKey 后以 contentType=file 发送
@@ -44,10 +44,10 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      # ---------- 2.5 安装 Android SDK（对齐 murexide：setup-android 装最新 cmdline-tools） ----------
+      # ---------- 2.5 安装 Android SDK（setup-android 装最新 cmdline-tools） ----------
       # compileSdk 用 AGP 9 的 minorApiLevel=2（即 android-37.2）；镜像预装的旧 cmdline-tools
       # 识别不了 API 37（Failed to find package 'platforms;android-37'），必须先升级工具链。
-      # 只升级命令行工具并接受许可；compileSdk 37.2 由 AGP 在构建时自动下载（对齐 murexide）。
+      # 只升级命令行工具并接受许可；compileSdk 37.2 由 AGP 在构建时自动下载。
       # 不要手动 sdkmanager "platforms;android-37"——公共仓库无该包，会 Failed to find package 退出码 1。
       - name: 设置 Android SDK
         uses: android-actions/setup-android@v3
@@ -62,7 +62,7 @@ jobs:
 
       # ---------- 4.（可选）litehtml 方案预留：CMake 3.22.1 + NDK 28.2.13676358 ----------
       # 当前 Uno 用 Compose 原生 Text 渲染，未启用 litehtml。
-      # 若后续接入 Murexide 的 litehtml（C/C++ via JNI），取消下面注释：
+      # 若后续接入 litehtml（C/C++ via JNI），取消下面注释：
       # - name: 安装 CMake 3.22.1
       #   uses: jwlawson/actions-setup-cmake@v2
       #   with:
