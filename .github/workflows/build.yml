@@ -44,10 +44,11 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      # ---------- 2.5 安装 Android SDK 36（compileSdk 36 必需） ----------
+      # ---------- 2.5 安装 Android SDK 37（compileSdk 37.2 必需） ----------
       # 注意：ubuntu-latest 镜像已预装 Android SDK，不要再用 setup-android@v3——
       # 该 action 会尝试安装 Google 已废弃的 "tools" 包，导致 sdkmanager 退出码 1。
-      - name: 安装 SDK 36 与构建工具
+      # backdrop 2.0.2 / Compose 1.13.0 要求 API 37.1~37.2，装 SDK 37 让 AGP 自动解析到 37.2。
+      - name: 安装 SDK 37 与构建工具
         run: |
           export SDKROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$SDKROOT/cmdline-tools/latest/bin/sdkmanager"
@@ -59,7 +60,7 @@ jobs:
           echo "使用 sdkmanager: $SDKMANAGER"
           # 自动接受许可协议（预装镜像通常已接受，这里兜底）
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
 
       # ---------- 3. Gradle 缓存（PR 只读缓存） ----------
       - name: 配置 Gradle 构建环境

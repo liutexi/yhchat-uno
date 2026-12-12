@@ -33,8 +33,13 @@ val hasReleaseSigning = releaseStoreBase64 != null && releaseStorePassword != nu
 
 android {
     namespace = "com.uno.yhchat"
-    // haze 2.2.0 / Compose BOM 2026.09 要求 compileSdk 37（对齐 murexide 工具链）
-    compileSdk = 37
+    // backdrop 2.0.2 要求 API 37.2、Compose 1.13.0 要求 37.1，
+    // 用 AGP 9 新语法显式指定 minorApiLevel=2（对齐 murexide），否则 int 37 只解析到 37.0 会 AAR 元数据校验失败。
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.uno.yhchat"   // 用户指定包名
@@ -113,8 +118,11 @@ android {
         jniLibs {
             // 多来源重复时保留第一个
             pickFirsts += listOf("**/libdatastore_shared_counter.so")
-            // 该库无法被 strip（AGP 会报 "Unable to strip"），显式跳过 strip，避免 merge 阶段失败
-            keepDebugSymbols += listOf("**/libdatastore_shared_counter.so")
+            // 这些库无法被 strip（AGP 会报 "Unable to strip"），显式跳过 strip，避免 merge 阶段失败
+            keepDebugSymbols += listOf(
+                "**/libdatastore_shared_counter.so",
+                "**/libandroidx.graphics.path.so"
+            )
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
