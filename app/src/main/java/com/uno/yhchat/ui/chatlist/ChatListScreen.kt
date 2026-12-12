@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
@@ -42,6 +43,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -64,6 +67,7 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
+import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.formatConversationTime
 
@@ -149,10 +153,29 @@ fun ChatListScreen(
             }
         }
 
+        val pullState = rememberPullToRefreshState()
+        val refreshing = state.isLoading && state.items.isNotEmpty()
         PullToRefreshBox(
-            isRefreshing = state.isLoading && state.items.isNotEmpty(),
+            isRefreshing = refreshing,
             onRefresh = viewModel::refresh,
-            modifier = Modifier.fillMaxSize()
+            state = pullState,
+            modifier = Modifier.fillMaxSize(),
+            indicator = {
+                // 复用 M3 的 IndicatorBox 处理拖拽位移/裁剪/阴影，圆角对齐内容卡片；
+                // 内部用形状变换（morph）动画替代默认圆环，与全局加载动画一致。
+                PullToRefreshDefaults.IndicatorBox(
+                    state = pullState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    MorphLoadingIndicator(
+                        modifier = Modifier.size(28.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         ) {
             // 骨架 → 内容不做硬切：淡出淡入，避免数据到达时画面"啪"地闪一下
             val phase = when {
