@@ -50,6 +50,11 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // 只保留主流 ABI：真机 arm64/armv7，剔除 x86/x86_64 模拟器 so
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
         // ----------------------------------------------------
         // API Base URL 占位：
         // 1) 优先读 gradle.properties / -P 传入的 YHCHAT_API_BASE
@@ -90,8 +95,9 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // 开启 R8 代码压缩 + 资源缩减，剔除未引用的类/资源，显著减小 APK 体积
+            isMinifyEnabled = true
+            isShrinkResources = true
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -109,6 +115,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    // 只保留中英文资源，剔除依赖库附带的几十种语言翻译（对齐 murexide）
+    androidResources {
+        localeFilters.clear()
+        localeFilters.addAll(listOf("zh", "en"))
     }
 
     packaging {
