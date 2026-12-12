@@ -363,19 +363,15 @@ private fun StatsRow(profile: UserInfo) {
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         StatCard(
+            icon = Icons.Default.DateRange,
             label = "在线天数",
             value = "${profile.onlineDay} 天",
-            iconTint = MaterialTheme.colorScheme.primary,
-            iconBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-            icon = { color, mod -> FlameGlyph(color = color, modifier = mod) },
             modifier = Modifier.weight(1f)
         )
         StatCard(
+            icon = Icons.Default.Favorite,
             label = "连续在线",
             value = "${profile.continuousOnlineDay} 天",
-            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-            iconBg = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f),
-            icon = { color, mod -> BoltGlyph(color = color, modifier = mod) },
             modifier = Modifier.weight(1f)
         )
     }
@@ -383,11 +379,9 @@ private fun StatsRow(profile: UserInfo) {
 
 @Composable
 private fun StatCard(
+    icon: ImageVector,
     label: String,
     value: String,
-    iconTint: Color,
-    iconBg: Color,
-    icon: @Composable (Color, Modifier) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -396,32 +390,31 @@ private fun StatCard(
         shape = RoundedCornerShape(24.dp),
         modifier = modifier
     ) {
+        // 裸图标 + 两行文字，与 murexide 的 ProfileStat 一致，不加圆形背景盒
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                icon(iconTint, Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1
+                )
                 Text(
                     text = value,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
-                    maxLines = 1
-                )
-                Text(
-                    text = label,
-                    fontSize = 12.sp,
-                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
@@ -434,13 +427,15 @@ private fun StatCard(
 // ------------------------------------------------------------
 @Composable
 private fun DetailList(profile: UserInfo) {
-    val colors = MaterialTheme.colorScheme
+    // 手机号 / 邮箱：点击整行切换打码与完整显示（同 yhchat_md3 的 Visibility 切换思路）
+    var showFullPhone by remember { mutableStateOf(false) }
+    var showFullEmail by remember { mutableStateOf(false) }
     Surface(
-        color = colors.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
             InfoRow(
                 icon = Icons.Default.Person,
                 title = "个人信息",
@@ -453,20 +448,24 @@ private fun DetailList(profile: UserInfo) {
                 icon = Icons.Default.Phone,
                 title = "手机号",
                 subtitle = profile.phone.let {
-                    if (it.isBlank()) "未绑定" else maskPhone(it)
+                    if (it.isBlank()) "未绑定"
+                    else if (showFullPhone) it else maskPhone(it)
                 },
-                trailingEye = true,
-                onClick = {}
+                trailingEye = profile.phone.isNotBlank(),
+                eyeOpen = !showFullPhone,
+                onClick = { showFullPhone = !showFullPhone }
             )
             FaintDivider()
             InfoRow(
                 icon = Icons.Default.Email,
                 title = "邮箱",
                 subtitle = profile.email.let {
-                    if (it.isBlank()) "未绑定" else maskEmail(it)
+                    if (it.isBlank()) "未绑定"
+                    else if (showFullEmail) it else maskEmail(it)
                 },
-                trailingText = "修改",
-                onClick = {}
+                trailingEye = profile.email.isNotBlank(),
+                eyeOpen = !showFullEmail,
+                onClick = { showFullEmail = !showFullEmail }
             )
         }
     }
@@ -479,34 +478,31 @@ private fun InfoRow(
     subtitle: String,
     trailingText: String? = null,
     trailingEye: Boolean = false,
+    eyeOpen: Boolean = true,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceContainerHighest),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Spacer(Modifier.width(14.dp))
+        // 裸图标：不加圆形背景盒，贴近 murexide / yhchat_md3 的设置项样式
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, fontSize = 15.sp, color = colors.onSurface)
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                color = colors.onSurface
+            )
             Text(
                 text = subtitle,
                 fontSize = 12.sp,
@@ -524,7 +520,12 @@ private fun InfoRow(
                 color = colors.primary
             )
         } else if (trailingEye) {
-            EyeGlyph(color = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            // 睁眼 = 当前打码（点按可看完整）；闭眼 = 当前完整（点按隐藏）
+            EyeGlyph(
+                color = colors.onSurfaceVariant,
+                open = eyeOpen,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
@@ -534,7 +535,7 @@ private fun FaintDivider() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 64.dp)
+            .padding(start = 60.dp)
             .height(1.dp)
             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
     )
@@ -546,7 +547,6 @@ private fun FaintDivider() {
 @Composable
 private fun CoinCard(coin: Double) {
     val colors = MaterialTheme.colorScheme
-    val gold = Color(0xFFFFD67A)
     Surface(
         color = colors.surfaceContainerLow,
         shape = RoundedCornerShape(24.dp),
@@ -555,19 +555,16 @@ private fun CoinCard(coin: Double) {
             .clickable {}
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(gold.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                CoinGlyph(color = gold, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(14.dp))
+            Icon(
+                imageVector = Icons.Default.Star,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = "金币", fontSize = 15.sp, color = colors.onSurface)
                 Text(
@@ -581,7 +578,7 @@ private fun CoinCard(coin: Double) {
                 text = formatCoin(coin),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = gold
+                color = colors.onSurface
             )
             Spacer(Modifier.width(6.dp))
             Icon(
@@ -642,9 +639,9 @@ private fun BoltGlyph(color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** 眼睛（手机号可见性） */
+/** 眼睛：睁眼=可点击查看，闭眼=点按隐藏（手机号/邮箱可见性） */
 @Composable
-private fun EyeGlyph(color: Color, modifier: Modifier = Modifier) {
+private fun EyeGlyph(color: Color, open: Boolean = true, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -654,7 +651,17 @@ private fun EyeGlyph(color: Color, modifier: Modifier = Modifier) {
             size = Size(w, h * 0.40f),
             style = Stroke(width = 1.6.dp.toPx())
         )
-        drawCircle(color = color, radius = h * 0.14f, center = Offset(w / 2f, h / 2f))
+        if (open) {
+            drawCircle(color = color, radius = h * 0.14f, center = Offset(w / 2f, h / 2f))
+        } else {
+            // 闭眼：一条斜杠表示当前已展开完整信息
+            drawLine(
+                color = color,
+                start = Offset(w * 0.12f, h * 0.88f),
+                end = Offset(w * 0.88f, h * 0.12f),
+                strokeWidth = 1.8.dp.toPx()
+            )
+        }
     }
 }
 
