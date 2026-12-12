@@ -111,6 +111,7 @@ private const val PAGE_STORAGE = 3
 private const val PAGE_ABOUT = 4
 private const val PAGE_GLASS_PREVIEW = 5
 private const val PAGE_BUBBLE_PREVIEW = 6
+private const val PAGE_CHAT_LIST = 7
 
 /** WS 连接测试状态。 */
 private sealed interface WsTestState {
@@ -183,6 +184,13 @@ fun SettingsScreen(
     val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
     val wsState by WebSocketManager.getInstance().state.collectAsState()
 
+    // 置顶会话设置
+    val showSticky by settings.showStickyConversationsFlow.collectAsState(initial = true)
+    val stickyLayout by settings.stickyLayoutModeFlow.collectAsState(initial = "single_line")
+    val stickyDisplay by settings.stickyDisplayModeFlow.collectAsState(initial = "no_name")
+    val stickyAlign by settings.stickyAlignmentFlow.collectAsState(initial = "center")
+    val stickyCollapse by settings.showStickyCollapseToggleFlow.collectAsState(initial = true)
+
     var page by remember { mutableIntStateOf(PAGE_HOME) }
 
     // WS 连接测试状态（消息子页用）
@@ -191,6 +199,11 @@ fun SettingsScreen(
     // 外观页的对话框
     var showThemeDialog by remember { mutableStateOf(false) }
     var showIconDialog by remember { mutableStateOf(false) }
+
+    // 会话列表页的对话框
+    var showStickyLayoutDialog by remember { mutableStateOf(false) }
+    var showStickyDisplayDialog by remember { mutableStateOf(false) }
+    var showStickyAlignDialog by remember { mutableStateOf(false) }
 
     // 返回键：子页先回主页，主页才退出设置
     androidx.activity.compose.BackHandler(enabled = page != PAGE_HOME) {
@@ -303,6 +316,24 @@ fun SettingsScreen(
                     )
                 }
 
+                PAGE_CHAT_LIST -> SettingsSubPage(
+                    title = "会话列表",
+                    onBack = { page = PAGE_HOME }
+                ) {
+                    ChatListContent(
+                        showSticky = showSticky,
+                        stickyLayout = stickyLayout,
+                        stickyDisplay = stickyDisplay,
+                        stickyAlign = stickyAlign,
+                        stickyCollapse = stickyCollapse,
+                        onShowSticky = { scope.launch { settings.setShowStickyConversations(it) } },
+                        onLayout = { showStickyLayoutDialog = true },
+                        onDisplay = { showStickyDisplayDialog = true },
+                        onAlign = { showStickyAlignDialog = true },
+                        onCollapse = { scope.launch { settings.setShowStickyCollapseToggle(it) } }
+                    )
+                }
+
                 PAGE_STORAGE -> SettingsSubPage(
                     title = "存储",
                     onBack = { page = PAGE_HOME }
@@ -412,6 +443,82 @@ fun SettingsScreen(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     }
+
+    // ---------- 对话框（会话列表页）----------
+    if (showStickyLayoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showStickyLayoutDialog = false },
+            title = { Text("置顶布局") },
+            text = {
+                Column {
+                    ThemeOption("单行横滑", stickyLayout == "single_line", {
+                        showStickyLayoutDialog = false
+                        scope.launch { settings.setStickyLayoutMode("single_line") }
+                    })
+                    ThemeOption("平铺", stickyLayout == "grid", {
+                        showStickyLayoutDialog = false
+                        scope.launch { settings.setStickyLayoutMode("grid") }
+                    })
+                    ThemeOption("列表", stickyLayout == "list", {
+                        showStickyLayoutDialog = false
+                        scope.launch { settings.setStickyLayoutMode("list") }
+                    })
+                }
+            },
+            confirmButton = { TextButton(onClick = { showStickyLayoutDialog = false }) { Text("取消") } },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    }
+
+    if (showStickyDisplayDialog) {
+        AlertDialog(
+            onDismissRequest = { showStickyDisplayDialog = false },
+            title = { Text("显示内容") },
+            text = {
+                Column {
+                    ThemeOption("仅头像", stickyDisplay == "no_name", {
+                        showStickyDisplayDialog = false
+                        scope.launch { settings.setStickyDisplayMode("no_name") }
+                    })
+                    ThemeOption("头像与名称", stickyDisplay == "with_name", {
+                        showStickyDisplayDialog = false
+                        scope.launch { settings.setStickyDisplayMode("with_name") }
+                    })
+                    ThemeOption("仅名称", stickyDisplay == "no_avatar", {
+                        showStickyDisplayDialog = false
+                        scope.launch { settings.setStickyDisplayMode("no_avatar") }
+                    })
+                }
+            },
+            confirmButton = { TextButton(onClick = { showStickyDisplayDialog = false }) { Text("取消") } },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    }
+
+    if (showStickyAlignDialog) {
+        AlertDialog(
+            onDismissRequest = { showStickyAlignDialog = false },
+            title = { Text("平铺对齐") },
+            text = {
+                Column {
+                    ThemeOption("居中", stickyAlign == "center", {
+                        showStickyAlignDialog = false
+                        scope.launch { settings.setStickyAlignment("center") }
+                    })
+                    ThemeOption("靠左", stickyAlign == "start", {
+                        showStickyAlignDialog = false
+                        scope.launch { settings.setStickyAlignment("start") }
+                    })
+                    ThemeOption("靠右", stickyAlign == "end", {
+                        showStickyAlignDialog = false
+                        scope.launch { settings.setStickyAlignment("end") }
+                    })
+                }
+            },
+            confirmButton = { TextButton(onClick = { showStickyAlignDialog = false }) { Text("取消") } },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    }
 }
 
 // ------------------------------------------------------------
@@ -470,6 +577,16 @@ private fun SettingsHomePage(
             )
     }
     val feature = buildList {
+        if (matches("会话列表", "置顶会话显示与布局"))
+            add(
+                HomeEntry(
+                    icon = Icons.Default.Star,
+                    tint = colors.tertiary,
+                    title = "会话列表",
+                    subtitle = "置顶会话显示与布局",
+                    onClick = { onOpenPage(PAGE_CHAT_LIST) }
+                )
+            )
         if (matches("消息与连接", "WebSocket 状态与连接测试"))
             add(
                 HomeEntry(
@@ -973,6 +1090,81 @@ private fun MessageContent(
             )
         }
     }
+}
+
+// ------------------------------------------------------------
+// 会话列表子页：置顶会话显示设置
+// ------------------------------------------------------------
+@Composable
+private fun ChatListContent(
+    showSticky: Boolean,
+    stickyLayout: String,
+    stickyDisplay: String,
+    stickyAlign: String,
+    stickyCollapse: Boolean,
+    onShowSticky: (Boolean) -> Unit,
+    onLayout: () -> Unit,
+    onDisplay: () -> Unit,
+    onAlign: () -> Unit,
+    onCollapse: (Boolean) -> Unit
+) {
+    MxGroupHeader("置顶会话")
+    MxSettingsGroup(count = 5) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "显示置顶会话",
+                subtitle = if (showSticky) "在会话列表顶部单独展示" else "关闭",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = showSticky) },
+                onClick = { onShowSticky(!showSticky) }
+            )
+            1 -> MxSettingsItem(
+                title = "布局",
+                subtitle = stickyLayoutLabel(stickyLayout),
+                isTop = isTop, isBottom = isBottom,
+                enabled = showSticky, onClick = onLayout, showArrow = true
+            )
+            2 -> MxSettingsItem(
+                title = "显示内容",
+                subtitle = stickyDisplayLabel(stickyDisplay),
+                isTop = isTop, isBottom = isBottom,
+                enabled = showSticky, onClick = onDisplay, showArrow = true
+            )
+            3 -> MxSettingsItem(
+                title = "对齐方式",
+                subtitle = stickyAlignLabel(stickyAlign),
+                isTop = isTop, isBottom = isBottom,
+                enabled = showSticky && stickyLayout == "grid",
+                onClick = onAlign, showArrow = true
+            )
+            else -> MxSettingsItem(
+                title = "可折叠",
+                subtitle = if (stickyCollapse) "列表布局下可展开/收起" else "始终展开",
+                isTop = isTop, isBottom = isBottom,
+                enabled = showSticky && stickyLayout == "list",
+                trailing = { MxSwitch(checked = stickyCollapse) },
+                onClick = { onCollapse(!stickyCollapse) }
+            )
+        }
+    }
+}
+
+private fun stickyLayoutLabel(v: String): String = when (v) {
+    "grid" -> "平铺"
+    "list" -> "列表"
+    else -> "单行横滑"
+}
+
+private fun stickyDisplayLabel(v: String): String = when (v) {
+    "with_name" -> "头像与名称"
+    "no_avatar" -> "仅名称"
+    else -> "仅头像"
+}
+
+private fun stickyAlignLabel(v: String): String = when (v) {
+    "start" -> "靠左"
+    "end" -> "靠右"
+    else -> "居中"
 }
 
 // ------------------------------------------------------------

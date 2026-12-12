@@ -12,6 +12,7 @@ import com.uno.yhchat.data.model.EditRecordRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
 import com.uno.yhchat.data.model.LoginData
 import com.uno.yhchat.data.model.SetChatBackgroundRequest
+import com.uno.yhchat.data.model.StickyData
 import com.uno.yhchat.data.model.VerificationLoginRequest
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
@@ -68,6 +69,12 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: SetChatBackgroundRequest
     ): Response<ApiResponse<Unit>>
+
+    /** 获取置顶会话列表（JSON 接口） */
+    @POST("v1/sticky/list")
+    suspend fun getStickyList(
+        @Header("token") token: String
+    ): Response<ApiResponse<StickyData>>
 
     /** 退出登录 */
     @POST("v1/user/logout")

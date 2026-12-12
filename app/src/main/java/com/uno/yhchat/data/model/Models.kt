@@ -89,6 +89,27 @@ data class ChatBackgroundListData(
     val list: List<ChatBackground> = emptyList()
 )
 
+/** 一条置顶会话：POST /v1/sticky/list */
+@Serializable
+data class StickyItem(
+    val id: Long = 0L,
+    @SerialName("chatType") val chatType: Int = 1,
+    @SerialName("chatId") val chatId: String = "",
+    @SerialName("chatName") val chatName: String = "",
+    val sort: Long = 0L,
+    @SerialName("avatarUrl") val avatarUrl: String = "",
+    @SerialName("createTime") val createTime: Long = 0L,
+    @SerialName("delFlag") val delFlag: Int = 0,
+    @SerialName("userId") val userId: String = "",
+    @SerialName("certificationLevel") val certificationLevel: Int = 0
+)
+
+/** 置顶列表响应 data：{ sticky: [...] } */
+@Serializable
+data class StickyData(
+    val sticky: List<StickyItem> = emptyList()
+)
+
 /** 通用 JSON 响应包装：兼容 code/msg/data 三段式 */
 @Serializable
 data class ApiResponse<T>(

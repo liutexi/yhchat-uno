@@ -32,6 +32,59 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_FLOATING_NAV = booleanPreferencesKey("floating_nav")
         private val KEY_MOTION_INTENSITY = floatPreferencesKey("motion_intensity")
         private val KEY_GLASS_BLUR = floatPreferencesKey("glass_blur")
+        // 会话列表 - 置顶会话显示设置（对齐 MD3 的 display_settings 偏好）
+        private val KEY_SHOW_STICKY = booleanPreferencesKey("show_sticky_conversations")
+        private val KEY_STICKY_LAYOUT = stringPreferencesKey("sticky_layout_mode")
+        private val KEY_STICKY_DISPLAY = stringPreferencesKey("sticky_display_mode")
+        private val KEY_STICKY_ALIGN = stringPreferencesKey("sticky_alignment")
+        private val KEY_STICKY_COLLAPSE = booleanPreferencesKey("show_sticky_collapse_toggle")
+    }
+
+    // ---- 置顶会话显示设置 ----
+
+    /** 是否在会话列表显示置顶会话；默认开 */
+    val showStickyConversationsFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SHOW_STICKY] ?: true
+    }
+
+    suspend fun setShowStickyConversations(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_SHOW_STICKY] = enabled }
+    }
+
+    /** 置顶布局：single_line / grid / list；默认单行 */
+    val stickyLayoutModeFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_STICKY_LAYOUT] ?: "single_line"
+    }
+
+    suspend fun setStickyLayoutMode(mode: String) {
+        context.settingsStore.edit { it[KEY_STICKY_LAYOUT] = mode }
+    }
+
+    /** 置顶显示内容：no_name / with_name / no_avatar；默认不显示名称 */
+    val stickyDisplayModeFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_STICKY_DISPLAY] ?: "no_name"
+    }
+
+    suspend fun setStickyDisplayMode(mode: String) {
+        context.settingsStore.edit { it[KEY_STICKY_DISPLAY] = mode }
+    }
+
+    /** 平铺对齐：center / start / end；默认居中 */
+    val stickyAlignmentFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_STICKY_ALIGN] ?: "center"
+    }
+
+    suspend fun setStickyAlignment(align: String) {
+        context.settingsStore.edit { it[KEY_STICKY_ALIGN] = align }
+    }
+
+    /** 列表布局下是否显示折叠/展开按钮；默认开 */
+    val showStickyCollapseToggleFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_STICKY_COLLAPSE] ?: true
+    }
+
+    suspend fun setShowStickyCollapseToggle(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_STICKY_COLLAPSE] = enabled }
     }
 
     /**

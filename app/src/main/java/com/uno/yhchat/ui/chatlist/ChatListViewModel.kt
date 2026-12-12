@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uno.yhchat.data.local.TokenDataStore
 import com.uno.yhchat.data.model.Conversation
+import com.uno.yhchat.data.model.StickyItem
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.SessionExpiredException
@@ -33,6 +34,7 @@ class ChatListViewModel(
     data class UiState(
         val isLoading: Boolean = false,
         val items: List<Conversation> = emptyList(),
+        val stickyItems: List<StickyItem> = emptyList(),
         val error: String? = null,
         val sessionExpired: Boolean = false
     )
@@ -78,6 +80,20 @@ class ChatListViewModel(
         }
     }
 
+    /** 单独拉取置顶会话；失败静默，保留上次结果 */
+    private suspend fun fetchSticky(token: String) {
+        runCatching {
+            val response = ApiClient.apiService.getStickyList(token)
+            if (response.isSuccessful && response.body()?.isSuccess == true) {
+                response.body()?.data?.sticky.orEmpty()
+            } else {
+                null
+            }
+        }.getOrNull()?.let { sticky ->
+            _uiState.value = _uiState.value.copy(stickyItems = sticky)
+        }
+    }
+
     /** 拉取会话列表（首次进入、下拉刷新、失败重试都走这里） */
     fun refresh() {
         if (_uiState.value.isLoading) {
@@ -116,7 +132,10 @@ class ChatListViewModel(
                     ?: throw IllegalStateException("会话列表响应为空")
 
                 val conversations = ProtoDecoder.decodeConversationList(bytes).getOrThrow()
-                _uiState.value = UiState(items = conversations)
+                _uiState.value = UiState(items = conversations, stickyItems = _uiState.value.stickyItems)
+
+                // 置顶会话单独拉：失败不影响普通会话列表
+                fetchSticky(token)
             } catch (e: SessionExpiredException) {
                 // Token 失效：清掉本地凭证，交给 UI 跳回登录页
                 tokenDataStore.clear()
