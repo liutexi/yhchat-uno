@@ -207,9 +207,10 @@ private fun MainTabs(
 ) {
     val colors = MaterialTheme.colorScheme
     val motionConfig = LocalMotionConfig.current
-    // 底部 Tab 推进动画：横滑距离取整屏宽。
+    // 底部 Tab 推进动画：位移取屏宽的 42%。整屏宽会让两页长时间重叠绘制，
+    // 会话 / 通讯录都是重型列表，缩短位移 + 加快退场可明显减少切换掉帧。
     val density = LocalDensity.current
-    val tabSlidePx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }.toInt()
+    val tabSlidePx = with(density) { (LocalConfiguration.current.screenWidthDp * 0.42f).dp.toPx() }.toInt()
     // rememberSaveable：切 Tab 或旋转屏幕后仍停在原 Tab
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = rememberSaveableStateHolder()

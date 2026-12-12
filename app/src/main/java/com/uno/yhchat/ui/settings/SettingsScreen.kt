@@ -51,6 +51,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -80,10 +82,10 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
+import com.uno.yhchat.ui.common.rememberPagePushPx
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
-import com.uno.yhchat.ui.theme.liquidglass.GlassSwitch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -191,10 +193,14 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         val motionConfig = LocalMotionConfig.current
+        val pagePushPx = rememberPagePushPx()
         AnimatedContent(
             targetState = page,
             transitionSpec = {
-                Motion.fadeThroughIn(motionConfig) togetherWith Motion.fadeThroughOut(motionConfig)
+                // 参考 mx 的层级推进：进子页从右推入、返回则从左回退。
+                val forward = targetState > initialState
+                Motion.enter(forward, pagePushPx, motionConfig) togetherWith
+                    Motion.exit(forward, pagePushPx, motionConfig)
             },
             label = "settings-page"
         ) { current ->
@@ -886,10 +892,16 @@ private fun SwitchRow(
             Text(text = description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.size(12.dp))
-        // 玻璃开关：点击由外层 Row 统一处理，这里 onCheckedChange 传 null 不拦截
-        GlassSwitch(
+        Switch(
             checked = checked,
-            onCheckedChange = null
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onPrimary,
+                checkedTrackColor = colors.primary,
+                uncheckedThumbColor = colors.outline,
+                uncheckedTrackColor = colors.surfaceContainerHighest,
+                uncheckedBorderColor = colors.outlineVariant
+            )
         )
     }
 }

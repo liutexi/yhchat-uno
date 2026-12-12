@@ -206,19 +206,24 @@ object Motion {
         )
     }
 
-    /** Tab 内容退场：与进场反向，让位幅度更小、更快，避免两页同时大幅横移显得拖沓。 */
+    /**
+     * Tab 内容退场：用短补间快速让位，不跟进场一起拉长弹簧。
+     * 会话 / 通讯录都是重型列表，若退场页长时间留在合成树里会造成切换掉帧；
+     * 这里让旧页在 ~120ms 内淡出并小幅让位，尽量缩短两页同屏时间。
+     */
     fun tabPushOut(
         forward: Boolean,
         distance: Int,
         config: MotionConfig = MotionConfig.Default
     ): ExitTransition {
         if (!config.enabled) return ExitTransition.None
-        val to = (distance * 0.4f * config.intensity).roundToInt()
+        val to = (distance * 0.22f * config.intensity).roundToInt()
+        val exitSpec = tweenSpec<IntOffset>((EXIT_MS * 0.6f).toInt(), config, EmphasizedAccelerate)
         return slideOutHorizontally(
-            animationSpec = springPx(config),
+            animationSpec = exitSpec,
             targetOffsetX = { if (forward) -to else to }
         ) + fadeOut(
-            animationSpec = tweenSpec(FADE_OUT_MS, config, EmphasizedAccelerate)
+            animationSpec = tweenSpec((FADE_OUT_MS * 0.7f).toInt(), config, EmphasizedAccelerate)
         )
     }
 }
