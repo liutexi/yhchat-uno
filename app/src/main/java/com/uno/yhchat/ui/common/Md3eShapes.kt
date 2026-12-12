@@ -1,11 +1,10 @@
 // ============================================================
 // Uno — Md3eShapes.kt
-// Material 3 Expressive 的「饱满有机圆角」：超椭圆（squircle）圆角矩形。
+// 圆角矩形：用 Path 采样 |x/r|^n + |y/r|^n = 1 的四分之一弧，支持四角独立半径，
+// 从而让「分段卡片」首尾圆润、中间贴合的拼接语义成立。
 //
-// 与普通 RoundedCornerShape 的圆弧不同，超椭圆 |x/r|^n + |y/r|^n = 1
-// 在 n=4 时曲线更连续饱满、更接近方形却依旧圆润，是 MD3e 标志性形状。
-// 这里用 Path 采样超椭圆的四分之一弧来精确绘制，支持四角独立半径，
-// 从而让「分段卡片」首尾饱满、中间贴合的拼接语义继续成立。
+// 指数 n=2 时即标准圆弧（等同 RoundedCornerShape），视觉更圆润自然；
+// n=4 为经典 squircle（更方硬）。当前默认取 2，贴合设置页的圆弧大圆角风格。
 // ============================================================
 package com.uno.yhchat.ui.common
 
@@ -37,7 +36,7 @@ class SquircleShape(
     private val topEnd: Dp,
     private val bottomEnd: Dp,
     private val bottomStart: Dp,
-    private val exponent: Float = 4f
+    private val exponent: Float = 2f
 ) : Shape {
 
     override fun createOutline(
@@ -121,7 +120,7 @@ class SquircleShape(
 }
 
 /** 四角相同的 squircle。 */
-fun squircleShape(all: Dp, exponent: Float = 4f): Shape =
+fun squircleShape(all: Dp, exponent: Float = 2f): Shape =
     SquircleShape(all, all, all, all, exponent)
 
 /** 四角独立的 squircle（顺序：左上、右上、右下、左下）。 */
@@ -130,7 +129,7 @@ fun squircleShape(
     topEnd: Dp,
     bottomEnd: Dp,
     bottomStart: Dp,
-    exponent: Float = 4f
+    exponent: Float = 2f
 ): Shape = SquircleShape(topStart, topEnd, bottomEnd, bottomStart, exponent)
 
 /** 分段卡片用 squircle：首尾饱满、中间贴合，与设置页分组语义一致。 */
