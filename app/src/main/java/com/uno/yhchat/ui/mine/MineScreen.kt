@@ -41,7 +41,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -176,10 +176,9 @@ fun MineScreen(
                     .height(240.dp),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(
+                MorphLoadingIndicator(
                     color = colors.primary,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(28.dp)
                 )
             }
 

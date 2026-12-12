@@ -47,7 +47,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -480,10 +480,9 @@ fun LoginScreen(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     if (state.isLoading) {
-                        CircularProgressIndicator(
+                        MorphLoadingIndicator(
                             color = colors.onPrimary,
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.5.dp
+                            modifier = Modifier.size(20.dp)
                         )
                     } else {
                         Text(

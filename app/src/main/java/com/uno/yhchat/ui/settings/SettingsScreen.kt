@@ -43,7 +43,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -751,9 +751,8 @@ private fun MessageContent(
             }
             Spacer(Modifier.size(12.dp))
             if (testState is WsTestState.Testing) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.dp
+                MorphLoadingIndicator(
+                    modifier = Modifier.size(22.dp)
                 )
             } else {
                 Icon(

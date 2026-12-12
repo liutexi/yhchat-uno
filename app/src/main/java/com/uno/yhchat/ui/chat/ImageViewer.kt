@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.CircularProgressIndicator
+import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -109,12 +109,11 @@ fun ImageViewerDialog(
             )
 
             if (loading) {
-                CircularProgressIndicator(
-                    color = Color.White.copy(alpha = 0.8f),
-                    strokeWidth = 2.dp,
+                MorphLoadingIndicator(
+                    color = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(26.dp)
+                        .size(32.dp)
                 )
             }
 

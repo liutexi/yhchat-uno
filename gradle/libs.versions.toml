@@ -34,6 +34,8 @@ markdownRenderer = "0.46.0"
 backdrop = "2.0.2"
 kyantShapes = "1.2.1"
 haze = "2.2.0"
+# Expressive 图形变换加载动画所需的形状 morph 库（稳定版，不依赖 material3 Expressive API）
+graphicsShapes = "1.0.1"
 
 # 测试
 junit = "4.13.2"
@@ -90,6 +92,9 @@ kyant-shapes = { module = "io.github.kyant0:shapes", version.ref = "kyantShapes"
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
 haze-blur-materials = { module = "dev.chrisbanes.haze:haze-blur-materials", version.ref = "haze" }
+
+# ---- Expressive 图形变换加载动画 ----
+graphics-shapes = { module = "androidx.graphics:graphics-shapes", version.ref = "graphicsShapes" }
 
 # ---- 测试 ----
 junit = { group = "junit", name = "junit", version.ref = "junit" }

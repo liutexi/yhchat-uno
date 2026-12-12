@@ -61,7 +61,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -143,6 +142,7 @@ import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.avatarImageUrl
+import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import com.uno.yhchat.ui.theme.BubbleStyle
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -398,7 +398,7 @@ fun ChatScreen(
             text = {
                 if (editHistoryLoading) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), Alignment.Center) {
-                        CircularProgressIndicator(color = colors.primary)
+                        MorphLoadingIndicator(color = colors.primary, modifier = Modifier.size(32.dp))
                     }
                 } else if (editHistory.isEmpty()) {
                     Text("暂无编辑历史", fontSize = 14.sp, color = colors.onSurfaceVariant)
@@ -614,10 +614,9 @@ private fun MessageList(
                                 .padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(
+                            MorphLoadingIndicator(
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     } else {
@@ -910,13 +909,12 @@ private fun MessageRow(
         // 自己消息的处理中 / 失败标记，贴在气泡左侧
         if (outgoing) {
             when {
-                message.isSending -> CircularProgressIndicator(
-                    color = colors.onSurfaceVariant.copy(alpha = 0.6f),
-                    strokeWidth = 1.2.dp,
+                message.isSending -> MorphLoadingIndicator(
+                    color = colors.onSurfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier
                         .align(Alignment.CenterVertically)
                         .padding(end = 6.dp)
-                        .size(11.dp)
+                        .size(13.dp)
                 )
 
                 message.isFailed -> Icon(
@@ -1620,10 +1618,9 @@ private fun ChatInputBar(
                     modifier = Modifier.size(20.dp)
                 )
 
-                isUploading -> CircularProgressIndicator(
+                isUploading -> MorphLoadingIndicator(
                     color = colors.primary,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(24.dp)
                 )
 
                 else -> Icon(
