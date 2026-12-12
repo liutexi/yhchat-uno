@@ -592,7 +592,8 @@ private fun MessageList(
 private const val GROUP_WINDOW_MS = 3 * 60 * 1000L
 
 private fun sameGroup(a: ChatMessage, b: ChatMessage): Boolean =
-    a.isOutgoing == b.isOutgoing &&
+    !a.isRecalled && !b.isRecalled &&
+            a.isOutgoing == b.isOutgoing &&
             a.sender.id == b.sender.id &&
             a.sender.name == b.sender.name &&
             kotlin.math.abs(a.sendTimestampMs - b.sendTimestampMs) <= GROUP_WINDOW_MS
@@ -684,8 +685,8 @@ private fun computeAvatarPlacements(
 
     for (info in visible) {
         val message = items.getOrNull(info.index) ?: continue
-        // 提示类消息打破分组
-        if (message.contentType == MessageType.TIP) {
+        // 提示类消息与撤回消息都不参与头像分组
+        if (message.contentType == MessageType.TIP || message.isRecalled) {
             current = null
             continue
         }
@@ -766,6 +767,24 @@ private fun computeAvatarPlacements(
     return result
 }
 
+/** 撤回提示：居中的一行浅色小字，克制不抢眼。 */
+@Composable
+private fun RecalledNotice(text: String) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant.copy(alpha = 0.7f)
+        )
+    }
+}
+
 @Composable
 private fun MessageRow(
     message: ChatMessage,
@@ -781,6 +800,14 @@ private fun MessageRow(
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
+
+    // 已撤回：居中浅色提示条，不占头像列，也不画气泡。
+    if (message.isRecalled) {
+        RecalledNotice(
+            text = if (outgoing) "你撤回了一条消息" else "${message.sender.name.ifBlank { "对方" }}撤回了一条消息"
+        )
+        return
+    }
 
     // 自己刚发出的消息：从下方 12px 轻微上滑 + 淡入，200ms 收尾减速，克制不花哨。
     // 用 mutableFloatStateOf + animateFloatAsState：目标值从 0→1 触发一次动画，

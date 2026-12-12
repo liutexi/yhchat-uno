@@ -132,7 +132,8 @@ object ProtoDecoder {
         quoteImageUrl = content.parentImgUrl,
         sendTimestampMs = sendTimestampMs,
         msgSeq = msgSeq,
-        editTimestampMs = editTimestamp
+        editTimestampMs = editTimestamp,
+        recallTimestampMs = recallTimestamp
     )
 
     private fun SenderProto.toSender(): Sender = Sender(

@@ -160,6 +160,8 @@ data class ChatMessage(
     val msgSeq: Long = 0L,              // proto uint64 在 Java Lite 中映射为 Long
     /** 最后编辑时间（毫秒），>0 表示消息被编辑过；历史字段12 / WS字段14 */
     val editTimestampMs: Long = 0L,
+    /** 撤回时间（毫秒），>0 表示消息已撤回；历史字段8 / WS字段10 */
+    val recallTimestampMs: Long = 0L,
     val isSending: Boolean = false,     // 本地发送中的状态（UI 乐观更新用）
     val isFailed: Boolean = false       // 发送失败，等待重试
 ) {
@@ -167,6 +169,8 @@ data class ChatMessage(
     val isOutgoing: Boolean get() = direction == "right"
     /** 是否被编辑过 */
     val isEdited: Boolean get() = editTimestampMs > 0
+    /** 是否已撤回 */
+    val isRecalled: Boolean get() = recallTimestampMs > 0
 }
 
 /** 会话：对应 ConversationListResponse.Data（字段按官方协议映射） */

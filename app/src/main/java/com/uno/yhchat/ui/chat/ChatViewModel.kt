@@ -165,10 +165,11 @@ class ChatViewModel(
         _uiState.update { state ->
             state.copy(
                 messages = state.messages.map {
-                    if (it.msgId == msgId) {
+                    if (it.msgId == msgId && !it.isRecalled) {
+                        // WS 只推 msgId，没有撤回时间，用当前时间作标记；
+                        // 历史消息的撤回时间由 ProtoDecoder 从字段8还原。
                         it.copy(
-                            contentType = CONTENT_TYPE_TIP,
-                            content = it.content.copy(text = "该消息已被撤回", buttons = ""),
+                            recallTimestampMs = System.currentTimeMillis(),
                             isSending = false,
                             isFailed = false
                         )
