@@ -261,7 +261,7 @@ fun ChatScreen(
             name = conversation.name,
             avatarUrl = conversation.avatarUrl,
             onBack = onBack,
-            onOpenBackground = { onOpenBackground(conversation.chatId, conversation.name) }
+            onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
         )
 
         Box(modifier = Modifier.weight(1f)) {
@@ -394,7 +394,7 @@ private fun ChatTopBar(
     name: String,
     avatarUrl: String,
     onBack: () -> Unit,
-    onOpenBackground: () -> Unit
+    onMoreClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -441,17 +441,17 @@ private fun ChatTopBar(
                 .padding(end = 4.dp)
         )
 
-        // 设置本会话的聊天背景
+        // 更多（占位）
         Box(
             modifier = Modifier
                 .size(46.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onOpenBackground),
+                .clickable(onClick = onMoreClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.MoreVert,
-                contentDescription = "聊天背景",
+                contentDescription = "更多",
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(22.dp)
             )

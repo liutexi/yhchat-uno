@@ -39,13 +39,14 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -317,6 +318,7 @@ private fun SettingsHomePage(
     onOpenBackground: (String, String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    var searchQuery by remember { mutableStateOf("") }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -335,83 +337,88 @@ private fun SettingsHomePage(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                // 账号卡（简化：不额外请求网络，展示应用身份）
-                Surface(
-                    color = colors.surfaceContainerLow,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(colors.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.Face,
-                                contentDescription = null,
-                                tint = colors.onPrimaryContainer,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                        Spacer(Modifier.size(14.dp))
-                        Column {
-                            Text(
-                                "Uno",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onSurface
-                            )
-                            Text(
-                                "版本 ${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        }
-                    }
+                // 搜索框：实时过滤下方分类入口
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    placeholder = { Text("搜索设置") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(24.dp)
+                )
+
+                // 命中项：标题或副标题包含搜索词即显示；搜索词为空时全部显示
+                val q = searchQuery.trim()
+                fun matches(title: String, subtitle: String): Boolean =
+                    q.isEmpty() || title.contains(q, true) || subtitle.contains(q, true)
+
+                val showAppearance = matches("外观", "主题、气泡风格、图标配色、大屏模式")
+                val showBackground = matches("聊天背景", "设置全局或单个会话的背景图")
+                val showMessage = matches("消息", "实时消息推送开关与连接状态")
+                val showStorage = matches("存储", "清除图片缓存")
+                val showAbout = matches("关于", "版本信息、项目主页")
+                val anyMatch = showAppearance || showBackground || showMessage || showStorage || showAbout
+
+                if (showAppearance || showBackground) {
+                    SectionLabel("个性化")
+                    if (showAppearance) CategoryCard(
+                        icon = Icons.Default.Create,
+                        title = "外观",
+                        subtitle = "主题、气泡风格、图标配色、大屏模式",
+                        onClick = { onOpenPage(PAGE_APPEARANCE) }
+                    )
+                    if (showBackground) CategoryCard(
+                        icon = Icons.Default.Star,
+                        title = "聊天背景",
+                        subtitle = "设置全局或单个会话的背景图",
+                        onClick = { onOpenBackground("all", "全局背景") }
+                    )
                 }
 
-                SectionLabel("个性化")
-                CategoryCard(
-                    icon = Icons.Default.Create,
-                    title = "外观",
-                    subtitle = "主题、气泡风格、图标配色、大屏模式",
-                    onClick = { onOpenPage(PAGE_APPEARANCE) }
-                )
-                CategoryCard(
-                    icon = Icons.Default.Star,
-                    title = "聊天背景",
-                    subtitle = "设置全局或单个会话的背景图",
-                    onClick = { onOpenBackground("all", "全局背景") }
-                )
+                if (showMessage || showStorage) {
+                    SectionLabel("功能")
+                    if (showMessage) CategoryCard(
+                        icon = Icons.Default.Email,
+                        title = "消息",
+                        subtitle = "实时消息推送开关与连接状态",
+                        onClick = { onOpenPage(PAGE_MESSAGE) }
+                    )
+                    if (showStorage) CategoryCard(
+                        icon = Icons.Default.Build,
+                        title = "存储",
+                        subtitle = "清除图片缓存",
+                        onClick = { onOpenPage(PAGE_STORAGE) }
+                    )
+                }
 
-                SectionLabel("功能")
-                CategoryCard(
-                    icon = Icons.Default.Email,
-                    title = "消息",
-                    subtitle = "实时消息推送开关与连接状态",
-                    onClick = { onOpenPage(PAGE_MESSAGE) }
-                )
-                CategoryCard(
-                    icon = Icons.Default.Build,
-                    title = "存储",
-                    subtitle = "清除图片缓存",
-                    onClick = { onOpenPage(PAGE_STORAGE) }
-                )
+                if (showAbout) {
+                    SectionLabel("其他")
+                    CategoryCard(
+                        icon = Icons.Default.Info,
+                        title = "关于",
+                        subtitle = "版本信息、项目主页",
+                        onClick = { onOpenPage(PAGE_ABOUT) }
+                    )
+                }
 
-                SectionLabel("其他")
-                CategoryCard(
-                    icon = Icons.Default.Info,
-                    title = "关于",
-                    subtitle = "版本信息、项目主页",
-                    onClick = { onOpenPage(PAGE_ABOUT) }
-                )
+                if (!anyMatch) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("没有找到相关设置", color = colors.onSurfaceVariant)
+                    }
+                }
 
                 Spacer(Modifier.height(28.dp))
             }
