@@ -41,6 +41,43 @@ class SettingsDataStore(private val context: Context) {
         // 消息操作菜单：触发方式（long_press / single_click）+ 样式（canary / murexide）
         private val KEY_MENU_TRIGGER = stringPreferencesKey("message_menu_trigger")
         private val KEY_MENU_STYLE = stringPreferencesKey("message_menu_style")
+        // 表情面板：最近使用的表情代码（用分隔符分隔，最多 24 个，最新在前）
+        private val KEY_RECENT_EXPRESSIONS = stringPreferencesKey("recent_expressions")
+        const val EXPRESSION_SEPARATOR = "\u0001"
+        const val MAX_RECENT_EXPRESSIONS = 24
+    }
+
+    // ---- 表情面板：最近使用 ----
+
+    /** 最近使用的表情代码，最新的排最前；用于面板「最近使用」分组 */
+    val recentExpressionsFlow: Flow<List<String>> = context.settingsStore.data.map { prefs ->
+        prefs[KEY_RECENT_EXPRESSIONS]
+            ?.takeIf { it.isNotBlank() }
+            ?.split(EXPRESSION_SEPARATOR)
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+    }
+
+    /** 记录一次表情使用：去重后置顶，最多保留 [MAX_RECENT_EXPRESSIONS] 个 */
+    suspend fun addRecentExpression(code: String) {
+        if (code.isBlank()) return
+        context.settingsStore.edit { prefs ->
+            val current = prefs[KEY_RECENT_EXPRESSIONS]
+                ?.takeIf { it.isNotBlank() }
+                ?.split(EXPRESSION_SEPARATOR)
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+            val updated = (listOf(code) + current.filter { it != code })
+                .take(MAX_RECENT_EXPRESSIONS)
+            prefs[KEY_RECENT_EXPRESSIONS] = updated.joinToString(EXPRESSION_SEPARATOR)
+        }
+    }
+
+    /** 清空最近使用的表情 */
+    suspend fun clearRecentExpressions() {
+        context.settingsStore.edit { prefs ->
+            prefs.remove(KEY_RECENT_EXPRESSIONS)
+        }
     }
 
     // ---- 消息操作菜单设置 ----

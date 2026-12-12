@@ -46,6 +46,26 @@ private val ZERO_WIDTH_REGEX = Regex("[\\u200B-\\u200D\\uFEFF\\uFE0E\\uFE0F]")
 internal fun normalizeExpression(text: String): String =
     text.replace(ZERO_WIDTH_REGEX, "").trim()
 
+/**
+ * 退格：若文本以完整的表情代码 [.xxx] 结尾，则整段删掉；否则删除末尾一个 Unicode 字符。
+ * 与 [EXPRESSION_REGEX] 保持一致，避免出现删一半留下 "[.笑" 这种残缺代码。
+ */
+internal fun backspaceExpression(text: String): String {
+    if (text.isEmpty()) return text
+    if (text.endsWith("]")) {
+        val open = text.lastIndexOf("[.")
+        if (open >= 0) {
+            val segment = text.substring(open)
+            if (EXPRESSION_REGEX.matchEntire(segment) != null) {
+                return text.substring(0, open)
+            }
+        }
+    }
+    // codePoint 方式删除，避免把 emoji 的代理对删成一半
+    val last = text.codePointBefore(text.length)
+    return text.substring(0, text.length - Character.charCount(last))
+}
+
 /** 表情资源目录 */
 private const val EXPRESSION_ASSET_DIR = "fengtwemoji"
 

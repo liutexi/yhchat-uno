@@ -280,6 +280,22 @@ fun ChatScreen(
     var editingMsg by remember { mutableStateOf<ChatMessage?>(null) }
     val clipboardManager = LocalClipboardManager.current
 
+    // 发送：输入栏与表情面板共用（表情面板发送后不关闭，方便继续选表情）
+    val doSend = {
+        val text = input
+        input = ""
+        val editing = editingMsg
+        if (editing != null) {
+            viewModel.editMessage(editing.msgId, text)
+            editingMsg = null
+            quoteTarget = null
+        } else {
+            viewModel.sendText(text, quoteTarget)
+            quoteTarget = null
+        }
+        Unit
+    }
+
     // 跳转高亮：闪烁一段时间后通知 VM 清理（滚动定位由 MessageList 消费）
     LaunchedEffect(state.highlightMsgId) {
         if (!state.highlightMsgId.isNullOrBlank()) {
@@ -415,19 +431,7 @@ fun ChatScreen(
             modifier = Modifier.align(Alignment.BottomCenter),
             value = input,
             onValueChange = { input = it },
-            onSend = {
-                val text = input
-                input = ""
-                val editing = editingMsg
-                if (editing != null) {
-                    viewModel.editMessage(editing.msgId, text)
-                    editingMsg = null
-                    quoteTarget = null
-                } else {
-                    viewModel.sendText(text, quoteTarget)
-                    quoteTarget = null
-                }
-            },
+            onSend = doSend,
             onPickImage = { imagePicker.launch("image/*") },
             onExpressionClick = { showExpressionPicker = true },
             quote = quoteTarget,
@@ -444,7 +448,10 @@ fun ChatScreen(
 
     if (showExpressionPicker) {
         ExpressionPickerDialog(
+            hasInput = input.isNotBlank(),
             onPick = { code -> input = input + code },
+            onBackspace = { input = backspaceExpression(input) },
+            onSend = doSend,
             onDismiss = { showExpressionPicker = false }
         )
     }
