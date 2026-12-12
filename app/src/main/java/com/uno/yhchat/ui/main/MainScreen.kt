@@ -17,11 +17,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Edit
@@ -34,6 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,11 +52,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
 import com.uno.yhchat.ui.chatlist.ChatListScreen
 import com.uno.yhchat.ui.common.Motion
+import com.uno.yhchat.ui.common.isLargeScreenLayout
 import com.uno.yhchat.ui.common.rememberPagePushPx
 import com.uno.yhchat.ui.mine.MineScreen
 import com.uno.yhchat.ui.settings.ChatBackgroundScreen
@@ -69,6 +78,12 @@ fun MainScreen(
     var bgPage by remember { mutableStateOf<Pair<String, String>?>(null) }
     // 背景设置完成后递增，通知会话页重新加载背景
     var bgRefreshToken by remember { mutableIntStateOf(0) }
+
+    // 大屏模式：设置里可强制手机布局；大屏时底部导航变侧边栏
+    val configuration = LocalConfiguration.current
+    val largeScreenMode by UnoApplication.instance.settingsDataStore.largeScreenModeFlow
+        .collectAsState(initial = "auto")
+    val isLargeScreen = isLargeScreenLayout(configuration, forcePhone = largeScreenMode == "phone")
 
     val push = rememberPagePushPx()
     // 每一层的可保存状态（列表滚动位置等）挂在 key 下，离开再回来能落回原位
@@ -100,7 +115,8 @@ fun MainScreen(
                     onBack = { openedChat = null },
                     onSessionExpired = onSessionExpired,
                     onOpenBackground = { id, name -> bgPage = id to name },
-                    backgroundRefreshToken = bgRefreshToken
+                    backgroundRefreshToken = bgRefreshToken,
+                    isLargeScreen = isLargeScreen
                 )
             } else {
                 AnimatedContent(
@@ -120,11 +136,12 @@ fun MainScreen(
                         }
                     } else {
                         layers.SaveableStateProvider("tabs") {
-                            MainTabs(
-                                onSessionExpired = onSessionExpired,
-                                onOpenChat = { openedChat = it },
-                                onOpenSettings = { showSettings = true }
-                            )
+                        MainTabs(
+                            onSessionExpired = onSessionExpired,
+                            onOpenChat = { openedChat = it },
+                            onOpenSettings = { showSettings = true },
+                            isLargeScreen = isLargeScreen
+                        )
                         }
                     }
                 }
@@ -150,7 +167,8 @@ fun MainScreen(
 private fun MainTabs(
     onSessionExpired: () -> Unit,
     onOpenChat: (Conversation) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    isLargeScreen: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
     // rememberSaveable：切 Tab 或旋转屏幕后仍停在原 Tab
@@ -158,87 +176,99 @@ private fun MainTabs(
     // Tab 之间是平级关系，用淡入淡出，不给方向感
     val tabs = rememberSaveableStateHolder()
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = colors.background,
-        bottomBar = {
-            NavigationBar(
+    val navColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = colors.onPrimaryContainer,
+        selectedTextColor = colors.onSurface,
+        indicatorColor = colors.primaryContainer,
+        unselectedIconColor = colors.onSurfaceVariant,
+        unselectedTextColor = colors.onSurfaceVariant
+    )
+    val navItems = listOf(
+        Triple(Icons.Default.Email, "会话", 0),
+        Triple(Icons.Default.Person, "通讯录", 1),
+        Triple(Icons.Default.Edit, "社区", 2),
+        Triple(Icons.Default.Star, "发现", 3),
+        Triple(Icons.Default.Face, "我", 4)
+    )
+
+    Row(modifier = Modifier.fillMaxSize()) {
+        // 大屏：侧边导航栏；小屏：底部导航栏
+        if (isLargeScreen) {
+            NavigationRail(
                 containerColor = colors.surface,
-                tonalElevation = 0.dp
+                modifier = Modifier.fillMaxHeight()
             ) {
-                val navColors = NavigationBarItemDefaults.colors(
+                Spacer(Modifier.height(16.dp))
+                val railColors = NavigationRailItemDefaults.colors(
                     selectedIconColor = colors.onPrimaryContainer,
                     selectedTextColor = colors.onSurface,
                     indicatorColor = colors.primaryContainer,
                     unselectedIconColor = colors.onSurfaceVariant,
                     unselectedTextColor = colors.onSurfaceVariant
                 )
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.Email, contentDescription = null) },
-                    label = { Text("会话") },
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Person, contentDescription = null) },
-                    label = { Text("通讯录") },
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                    label = { Text("社区") },
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Default.Star, contentDescription = null) },
-                    label = { Text("发现") },
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 4,
-                    onClick = { selectedTab = 4 },
-                    icon = { Icon(Icons.Default.Face, contentDescription = null) },
-                    label = { Text("我") },
-                    colors = navColors
-                )
+                navItems.forEach { (icon, label, index) ->
+                    NavigationRailItem(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        icon = { Icon(icon, contentDescription = null) },
+                        label = { Text(label) },
+                        colors = railColors
+                    )
+                }
             }
         }
-    ) { innerPadding ->
-        // 只吃掉底部内边距；顶栏的 status bar 内边距由各页面自己处理
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-        ) {
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut()
-                },
-                label = "tab-switch"
-            ) { tab ->
-                tabs.SaveableStateProvider(tab) {
-                    when (tab) {
-                        0 -> ChatListScreen(
-                            onSessionExpired = onSessionExpired,
-                            onOpenChat = onOpenChat
-                        )
 
-                        1 -> ComingSoonScreen("通讯录")
-                        2 -> ComingSoonScreen("社区")
-                        3 -> ComingSoonScreen("发现")
+        Scaffold(
+            modifier = Modifier.fillMaxSize().weight(1f),
+            containerColor = colors.background,
+            bottomBar = {
+                if (!isLargeScreen) {
+                    NavigationBar(
+                        containerColor = colors.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        navItems.forEach { (icon, label, index) ->
+                            NavigationBarItem(
+                                selected = selectedTab == index,
+                                onClick = { selectedTab = index },
+                                icon = { Icon(icon, contentDescription = null) },
+                                label = { Text(label) },
+                                colors = navColors
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            // 只吃掉底部内边距；顶栏的 status bar 内边距由各页面自己处理
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = innerPadding.calculateBottomPadding())
+            ) {
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut()
+                    },
+                    label = "tab-switch"
+                ) { tab ->
+                    tabs.SaveableStateProvider(tab) {
+                        when (tab) {
+                            0 -> ChatListScreen(
+                                onSessionExpired = onSessionExpired,
+                                onOpenChat = onOpenChat
+                            )
 
-                        else -> MineScreen(
-                            onLoggedOut = onSessionExpired,
-                            onOpenSettings = onOpenSettings
-                        )
+                            1 -> ComingSoonScreen("通讯录")
+                            2 -> ComingSoonScreen("社区")
+                            3 -> ComingSoonScreen("发现")
+
+                            else -> MineScreen(
+                                onLoggedOut = onSessionExpired,
+                                onOpenSettings = onOpenSettings
+                            )
+                        }
                     }
                 }
             }

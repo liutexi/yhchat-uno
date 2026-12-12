@@ -26,6 +26,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_WS_ENABLED = booleanPreferencesKey("ws_enabled")
         private val KEY_ICON_COLOR = stringPreferencesKey("icon_color")
         private val KEY_BUBBLE_STYLE = stringPreferencesKey("bubble_style")
+        private val KEY_LARGE_SCREEN_MODE = stringPreferencesKey("large_screen_mode")
     }
 
     /** 主题模式流；没设置过时默认深色（Uno 原本就是深色优先） */
@@ -62,5 +63,14 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setBubbleStyle(style: String) {
         context.settingsStore.edit { it[KEY_BUBBLE_STYLE] = style }
+    }
+
+    /** 大屏模式：auto=自动（≥600dp 启用侧边栏），phone=强制手机布局 */
+    val largeScreenModeFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_LARGE_SCREEN_MODE] ?: "auto"
+    }
+
+    suspend fun setLargeScreenMode(mode: String) {
+        context.settingsStore.edit { it[KEY_LARGE_SCREEN_MODE] = mode }
     }
 }

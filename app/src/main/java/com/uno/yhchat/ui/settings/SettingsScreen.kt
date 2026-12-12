@@ -1,6 +1,7 @@
 // ============================================================
 // Uno — SettingsScreen.kt
-// 「设置」页：外观 / 存储 / 关于，分组卡片式，与「我的」同一套 M3E 版式。
+// 「设置」：分类主页（账号卡 + 分组入口）+ 独立子页面（外观/消息/存储/关于）。
+// 风格参考 Murexide 的分类卡片并改进：图标用主题色圆底、行距更舒展、大屏居中限宽。
 // 只放真的能生效的项，未实现的统一标「开发中」，不做假开关。
 // ============================================================
 package com.uno.yhchat.ui.settings
@@ -8,6 +9,8 @@ package com.uno.yhchat.ui.settings
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,13 +27,21 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,12 +56,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,11 +73,19 @@ import coil.imageLoader
 import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.network.WebSocketManager
+import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
 private const val PROJECT_URL = "https://github.com/liutexi/yhchat-uno"
+
+// 页面 id
+private const val PAGE_HOME = 0
+private const val PAGE_APPEARANCE = 1
+private const val PAGE_MESSAGE = 2
+private const val PAGE_STORAGE = 3
+private const val PAGE_ABOUT = 4
 
 @Composable
 fun SettingsScreen(
@@ -72,171 +93,145 @@ fun SettingsScreen(
     onOpenBackground: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val imageLoader = remember { context.imageLoader }
     val settings = remember { UnoApplication.instance.settingsDataStore }
+
+    // 共享设置值（子页面与对话框共用）
     val themeMode by settings.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
     val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
-    // 连接状态直接读单例的 StateFlow，开关一改这里立刻能看到「正在连接 / 已连接」
+    val largeScreenMode by settings.largeScreenModeFlow.collectAsState(initial = "auto")
     val wsState by WebSocketManager.getInstance().state.collectAsState()
+
+    var page by remember { mutableIntStateOf(PAGE_HOME) }
+
+    // 外观页的对话框
     var showThemeDialog by remember { mutableStateOf(false) }
     var showIconDialog by remember { mutableStateOf(false) }
     var showBubbleDialog by remember { mutableStateOf(false) }
 
-    Column(
+    // 返回键：子页先回主页，主页才退出设置
+    androidx.activity.compose.BackHandler(enabled = page != PAGE_HOME) {
+        page = PAGE_HOME
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-            )
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        // ---------- 顶栏 ----------
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    tint = colors.onBackground,
-                    modifier = Modifier.size(22.dp)
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = { Motion.fadeThroughIn() togetherWith Motion.fadeThroughOut() },
+            label = "settings-page"
+        ) { current ->
+            when (current) {
+                PAGE_HOME -> SettingsHomePage(
+                    onBack = onBack,
+                    onOpenPage = { page = it },
+                    onOpenBackground = onOpenBackground
                 )
-            }
-            Spacer(Modifier.size(4.dp))
-            Text(
-                text = "设置",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onBackground
-            )
-        }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-        ) {
-            SectionLabel("外观")
-            GroupCard {
-                SettingRow(
-                    title = "主题",
-                    value = themeModeLabel(themeMode),
-                    onClick = { showThemeDialog = true }
-                )
-                RowSeparator()
-                SettingRow(
-                    title = "气泡风格",
-                    value = bubbleStyleLabel(bubbleStyle),
-                    onClick = { showBubbleDialog = true }
-                )
-                RowSeparator()
-                SettingRow(
-                    title = "图标配色",
-                    value = iconColorLabel(iconColor),
-                    onClick = { showIconDialog = true }
-                )
-                RowSeparator()
-                SettingRow(
-                    title = "聊天背景",
-                    value = "设置全局背景",
-                    onClick = { onOpenBackground("all", "全局背景") }
-                )
-                RowSeparator()
-                SettingRow(title = "字体大小", value = "跟随系统")
-            }
-
-            SectionLabel("消息")
-            GroupCard {
-                SwitchRow(
-                    title = "实时消息",
-                    description = wsStatusText(wsEnabled, wsState),
-                    checked = wsEnabled,
-                    onCheckedChange = { enabled ->
-                        scope.launch { settings.setWsEnabled(enabled) }
-                    }
-                )
-            }
-
-            SectionLabel("存储")
-            GroupCard {
-                SettingRow(
-                    title = "清除图片缓存",
-                    onClick = {
-                        imageLoader.memoryCache?.clear()
-                        scope.launch {
-                            imageLoader.diskCache?.clear()
-                            Toast.makeText(context, "已清除图片缓存", Toast.LENGTH_SHORT).show()
+                PAGE_APPEARANCE -> SettingsSubPage(
+                    title = "外观",
+                    onBack = { page = PAGE_HOME }
+                ) {
+                    AppearanceContent(
+                        themeMode = themeMode,
+                        bubbleStyle = bubbleStyle,
+                        iconColor = iconColor,
+                        largeScreenMode = largeScreenMode,
+                        onTheme = { showThemeDialog = true },
+                        onBubble = { showBubbleDialog = true },
+                        onIcon = { showIconDialog = true },
+                        onBackground = { onOpenBackground("all", "全局背景") },
+                        onLargeScreen = { enabled ->
+                            scope.launch {
+                                settings.setLargeScreenMode(if (enabled) "auto" else "phone")
+                            }
                         }
-                    }
-                )
-            }
+                    )
+                }
 
-            SectionLabel("关于")
-            GroupCard {
-                SettingRow(title = "版本", value = BuildConfig.VERSION_NAME)
-                RowSeparator()
-                SettingRow(
-                    title = "项目主页",
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
-                            )
-                        }
-                    }
-                )
-                RowSeparator()
-                SettingRow(title = "消息通知", value = "开发中")
-            }
+                PAGE_MESSAGE -> SettingsSubPage(
+                    title = "消息",
+                    onBack = { page = PAGE_HOME }
+                ) {
+                    MessageContent(
+                        wsEnabled = wsEnabled,
+                        wsState = wsState,
+                        onToggle = { scope.launch { settings.setWsEnabled(it) } }
+                    )
+                }
 
-            Spacer(Modifier.height(28.dp))
+                PAGE_STORAGE -> SettingsSubPage(
+                    title = "存储",
+                    onBack = { page = PAGE_HOME }
+                ) {
+                    GroupCard {
+                        SettingRow(
+                            title = "清除图片缓存",
+                            onClick = {
+                                imageLoader.memoryCache?.clear()
+                                scope.launch {
+                                    imageLoader.diskCache?.clear()
+                                    Toast.makeText(context, "已清除图片缓存", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                    }
+                }
+
+                PAGE_ABOUT -> SettingsSubPage(
+                    title = "关于",
+                    onBack = { page = PAGE_HOME }
+                ) {
+                    GroupCard {
+                        SettingRow(title = "版本", value = BuildConfig.VERSION_NAME)
+                        RowSeparator()
+                        SettingRow(
+                            title = "项目主页",
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
+                                    )
+                                }
+                            }
+                        )
+                        RowSeparator()
+                        SettingRow(title = "消息通知", value = "开发中")
+                    }
+                }
+            }
         }
     }
 
+    // ---------- 对话框（外观页）----------
     if (showThemeDialog) {
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
             title = { Text("主题") },
             text = {
                 Column {
-                    ThemeOption(
-                        label = "跟随系统",
-                        selected = themeMode == ThemeMode.SYSTEM,
-                        onSelect = {
-                            showThemeDialog = false
-                            scope.launch { settings.setThemeMode(ThemeMode.SYSTEM) }
-                        }
-                    )
-                    ThemeOption(
-                        label = "浅色",
-                        selected = themeMode == ThemeMode.LIGHT,
-                        onSelect = {
-                            showThemeDialog = false
-                            scope.launch { settings.setThemeMode(ThemeMode.LIGHT) }
-                        }
-                    )
-                    ThemeOption(
-                        label = "深色",
-                        selected = themeMode == ThemeMode.DARK,
-                        onSelect = {
-                            showThemeDialog = false
-                            scope.launch { settings.setThemeMode(ThemeMode.DARK) }
-                        }
-                    )
+                    ThemeOption("跟随系统", themeMode == ThemeMode.SYSTEM, {
+                        showThemeDialog = false
+                        scope.launch { settings.setThemeMode(ThemeMode.SYSTEM) }
+                    })
+                    ThemeOption("浅色", themeMode == ThemeMode.LIGHT, {
+                        showThemeDialog = false
+                        scope.launch { settings.setThemeMode(ThemeMode.LIGHT) }
+                    })
+                    ThemeOption("深色", themeMode == ThemeMode.DARK, {
+                        showThemeDialog = false
+                        scope.launch { settings.setThemeMode(ThemeMode.DARK) }
+                    })
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showThemeDialog = false }) { Text("取消") }
-            },
+            confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("取消") } },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     }
@@ -273,9 +268,7 @@ fun SettingsScreen(
                     )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showBubbleDialog = false }) { Text("取消") }
-            },
+            confirmButton = { TextButton(onClick = { showBubbleDialog = false }) { Text("取消") } },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     }
@@ -285,8 +278,6 @@ fun SettingsScreen(
             onDismissRequest = { showIconDialog = false },
             title = { Text("图标配色") },
             text = {
-                // 必须用一个 Column 包住说明文字和选项列表——AlertDialog 的 text 插槽
-                // 里并列多个 composable 会互相重叠（截图中文字叠在一起就是这个原因）
                 Column {
                     Text(
                         text = "「跟随系统」会随壁纸取色（需系统开启主题图标）；其余为固定配色。切换后桌面图标会短暂刷新。",
@@ -308,13 +299,298 @@ fun SettingsScreen(
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showIconDialog = false }) { Text("取消") }
-            },
+            confirmButton = { TextButton(onClick = { showIconDialog = false }) { Text("取消") } },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     }
 }
+
+// ------------------------------------------------------------
+// 设置主页：账号卡 + 分类入口
+// ------------------------------------------------------------
+
+@Composable
+private fun SettingsHomePage(
+    onBack: () -> Unit,
+    onOpenPage: (Int) -> Unit,
+    onOpenBackground: (String, String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            )
+    ) {
+        SettingsTopBar(title = "设置", onBack = onBack)
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                // 账号卡（简化：不额外请求网络，展示应用身份）
+                Surface(
+                    color = colors.surfaceContainerLow,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(colors.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Face,
+                                contentDescription = null,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                        Spacer(Modifier.size(14.dp))
+                        Column {
+                            Text(
+                                "Uno",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onSurface
+                            )
+                            Text(
+                                "版本 ${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                SectionLabel("个性化")
+                CategoryCard(
+                    icon = Icons.Default.Create,
+                    title = "外观",
+                    subtitle = "主题、气泡风格、图标配色、大屏模式",
+                    onClick = { onOpenPage(PAGE_APPEARANCE) }
+                )
+                CategoryCard(
+                    icon = Icons.Default.Star,
+                    title = "聊天背景",
+                    subtitle = "设置全局或单个会话的背景图",
+                    onClick = { onOpenBackground("all", "全局背景") }
+                )
+
+                SectionLabel("功能")
+                CategoryCard(
+                    icon = Icons.Default.Email,
+                    title = "消息",
+                    subtitle = "实时消息推送开关与连接状态",
+                    onClick = { onOpenPage(PAGE_MESSAGE) }
+                )
+                CategoryCard(
+                    icon = Icons.Default.Build,
+                    title = "存储",
+                    subtitle = "清除图片缓存",
+                    onClick = { onOpenPage(PAGE_STORAGE) }
+                )
+
+                SectionLabel("其他")
+                CategoryCard(
+                    icon = Icons.Default.Info,
+                    title = "关于",
+                    subtitle = "版本信息、项目主页",
+                    onClick = { onOpenPage(PAGE_ABOUT) }
+                )
+
+                Spacer(Modifier.height(28.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.primaryContainer.copy(alpha = 0.5f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.size(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------
+// 子页面通用容器
+// ------------------------------------------------------------
+
+@Composable
+private fun SettingsSubPage(
+    title: String,
+    onBack: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            )
+    ) {
+        SettingsTopBar(title = title, onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                content()
+                Spacer(Modifier.height(28.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsTopBar(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(Modifier.size(4.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+    }
+}
+
+// ------------------------------------------------------------
+// 各子页面内容
+// ------------------------------------------------------------
+
+@Composable
+private fun AppearanceContent(
+    themeMode: String,
+    bubbleStyle: String,
+    iconColor: String,
+    largeScreenMode: String,
+    onTheme: () -> Unit,
+    onBubble: () -> Unit,
+    onIcon: () -> Unit,
+    onBackground: () -> Unit,
+    onLargeScreen: (Boolean) -> Unit
+) {
+    SectionLabel("显示")
+    GroupCard {
+        SettingRow(title = "主题", value = themeModeLabel(themeMode), onClick = onTheme)
+        RowSeparator()
+        SettingRow(title = "气泡风格", value = bubbleStyleLabel(bubbleStyle), onClick = onBubble)
+        RowSeparator()
+        SettingRow(title = "图标配色", value = iconColorLabel(iconColor), onClick = onIcon)
+        RowSeparator()
+        SettingRow(title = "字体大小", value = "跟随系统")
+    }
+    SectionLabel("布局")
+    GroupCard {
+        SwitchRow(
+            title = "大屏模式",
+            description = if (largeScreenMode == "auto") "宽屏设备自动使用侧边导航栏" else "始终使用手机底部导航栏",
+            checked = largeScreenMode == "auto",
+            onCheckedChange = onLargeScreen
+        )
+    }
+    SectionLabel("聊天")
+    GroupCard {
+        SettingRow(title = "聊天背景", value = "设置全局背景", onClick = onBackground)
+    }
+}
+
+@Composable
+private fun MessageContent(
+    wsEnabled: Boolean,
+    wsState: WebSocketManager.WsState,
+    onToggle: (Boolean) -> Unit
+) {
+    SectionLabel("接收")
+    GroupCard {
+        SwitchRow(
+            title = "实时消息",
+            description = wsStatusText(wsEnabled, wsState),
+            checked = wsEnabled,
+            onCheckedChange = onToggle
+        )
+    }
+}
+
+// ------------------------------------------------------------
+// 对话框选项 + 复用组件（沿用原版式）
+// ------------------------------------------------------------
 
 /** 图标配色候选项：key、名称、色值（ARGB 长整型）。system 用主色紫表示。 */
 private val ICON_COLORS = listOf(
@@ -344,10 +620,7 @@ private fun IconColorOption(
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onSelect)
-            .padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = selected, onClick = onSelect)
@@ -355,40 +628,25 @@ private fun IconColorOption(
         Box(
             modifier = Modifier
                 .size(22.dp)
-                .background(androidx.compose.ui.graphics.Color(argb), androidx.compose.foundation.shape.CircleShape)
+                .background(androidx.compose.ui.graphics.Color(argb), CircleShape)
                 .then(
-                    if (selected) Modifier.border(
-                        2.dp,
-                        colors.primary,
-                        androidx.compose.foundation.shape.CircleShape
-                    ) else Modifier
+                    if (selected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier
                 )
         )
         Spacer(Modifier.size(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.onSurface
-        )
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
     }
 }
 
 @Composable
 private fun ThemeOption(label: String, selected: Boolean, onSelect: () -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onSelect)
-            .padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = selected, onClick = onSelect)
         Spacer(Modifier.size(8.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -411,30 +669,18 @@ private fun BubbleStyleOption(
     onSelect: () -> Unit
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onSelect)
-            .padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = selected, onClick = onSelect)
         Spacer(Modifier.size(10.dp))
         Column {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(text = label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(text = description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** 开关下面那行小字：把连接状态说清楚，不做「假开关」 */
 private fun wsStatusText(enabled: Boolean, state: WebSocketManager.WsState): String = when {
     !enabled -> "已关闭，只在下拉刷新时更新"
     state is WebSocketManager.WsState.Connected -> "已连接，新消息会自动推送"
@@ -451,33 +697,18 @@ private fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth().clickable { onCheckedChange(!checked) }.padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.onBackground
-            )
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, color = colors.onBackground)
             Spacer(Modifier.height(3.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(text = description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.size(12.dp))
         Switch(
             checked = checked,
-            // 点击整行已经处理，Switch 只做视觉，避免一次点击触发两次
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = colors.onPrimary,
@@ -502,15 +733,12 @@ private fun SectionLabel(text: String) {
     )
 }
 
-/** 分组卡片：圆角 24dp 的 surfaceContainerLow，与「我的」页保持一致 */
 @Composable
 private fun GroupCard(content: @Composable () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(24.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
     ) {
         Column { content() }
     }
@@ -524,7 +752,6 @@ private fun SettingRow(
     titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onBackground
 ) {
     val colors = MaterialTheme.colorScheme
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -532,25 +759,15 @@ private fun SettingRow(
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = titleColor
-        )
+        Text(text = title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
         Spacer(Modifier.weight(1f))
         if (value.isNotEmpty()) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(text = value, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onClick != null) {
             Spacer(Modifier.size(4.dp))
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(18.dp)

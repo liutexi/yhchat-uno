@@ -332,7 +332,8 @@ fun ChatScreen(
             },
             onPickImage = { imagePicker.launch("image/*") },
             isUploading = state.isUploadingImage,
-            uploadProgress = state.uploadProgress
+            uploadProgress = state.uploadProgress,
+            isLargeScreen = isLargeScreen
         )
     }
     }
@@ -1439,7 +1440,8 @@ private fun ChatInputBar(
     onSend: () -> Unit,
     onPickImage: () -> Unit,
     isUploading: Boolean,
-    uploadProgress: Float
+    uploadProgress: Float,
+    isLargeScreen: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val hasText = value.isNotEmpty()
@@ -1447,93 +1449,99 @@ private fun ChatInputBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 4.dp),
+            .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        // TODO: 表情面板（功能待接入，先占位）
+        // 表情入口
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(42.dp)
                 .clip(CircleShape)
-                .clickable { /* 表情 */ },
+                .clickable { /* 表情面板待接入 */ },
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.Face,
                 contentDescription = "表情",
                 tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(23.dp)
             )
         }
 
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-                color = colors.onSurface
-            ),
-            cursorBrush = SolidColor(colors.primary),
-            maxLines = 5,
+        Spacer(Modifier.size(6.dp))
+
+        // 输入框容器：圆角软底，文本区内边距更舒展
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .heightIn(max = 132.dp)
-                .padding(horizontal = 4.dp, vertical = 15.dp),
-            decorationBox = { innerTextField ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) {
-                        Text(
-                            text = "输入消息…",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                            color = colors.onSurfaceVariant.copy(alpha = 0.6f)
-                        )
-                    }
-                    innerTextField()
-                }
-            }
-        )
-
-        if (hasText) {
-            Box(
+                .heightIn(min = 44.dp, max = 132.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(colors.surfaceContainerHigh),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                    color = colors.onSurface
+                ),
+                cursorBrush = SolidColor(colors.primary),
+                maxLines = 5,
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(colors.primaryContainer)
-                    .clickable(onClick = onSend),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                decorationBox = { innerTextField ->
+                    Box(contentAlignment = Alignment.TopStart) {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = "输入消息…",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                                color = colors.onSurfaceVariant.copy(alpha = 0.6f)
+                            )
+                        }
+                        innerTextField()
+                    }
+                }
+            )
+        }
+
+        Spacer(Modifier.size(6.dp))
+
+        // 发送 / 图片按钮：未输入时弱化为图片入口，输入后高亮为发送
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(if (hasText) colors.primary else colors.surfaceContainerHigh)
+                .clickable(enabled = hasText || !isUploading) {
+                    if (hasText) onSend() else onPickImage()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                hasText -> Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = "发送",
-                    tint = colors.onPrimaryContainer,
-                    modifier = Modifier.size(18.dp)
+                    tint = colors.onPrimary,
+                    modifier = Modifier.size(20.dp)
                 )
-            }
-        } else {
-            // 图片按钮：从相册选图发送（上传中禁用）
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = !isUploading) { onPickImage() },
-                contentAlignment = Alignment.Center
-            ) {
-                if (isUploading) {
-                    CircularProgressIndicator(
-                        color = colors.primary,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(22.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "发送图片",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+
+                isUploading -> CircularProgressIndicator(
+                    color = colors.primary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(22.dp)
+                )
+
+                else -> Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "发送图片",
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
     }
