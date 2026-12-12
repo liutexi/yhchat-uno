@@ -184,6 +184,7 @@ fun ChatScreen(
     onSessionExpired: () -> Unit = {},
     onOpenBackground: (String, String) -> Unit = { _, _ -> },
     backgroundRefreshToken: Int = 0,
+    isLargeScreen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val factory = remember(conversation.chatId) {
