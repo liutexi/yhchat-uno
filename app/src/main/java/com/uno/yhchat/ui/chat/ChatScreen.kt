@@ -451,39 +451,36 @@ fun ChatScreen(
             }
         }
 
-        // 悬浮输入栏：浮在消息之上，带液态玻璃质感（与悬浮底栏呼应）
-        ChatInputBar(
-            modifier = Modifier.align(Alignment.BottomCenter),
-            value = input,
-            onValueChange = { input = it },
-            onSend = doSend,
-            onPickImage = { imagePicker.launch("image/*") },
-            onExpressionClick = { showExpressionPicker = true },
-            quote = quoteTarget,
-            onCancelQuote = { quoteTarget = null },
-            editingTarget = editingMsg?.content?.text,
-            onCancelEdit = { editingMsg = null },
-            isUploading = state.isUploadingImage,
-            uploadProgress = state.uploadProgress,
-            isLargeScreen = isLargeScreen,
-            hazeState = hazeState
-        )
+        // 底部：内联表情面板（展开时贴在输入栏上方）+ 悬浮输入栏
+        Column(modifier = Modifier.align(Alignment.BottomCenter)) {
+            if (showExpressionPicker) {
+                ExpressionPanel(
+                    onPickEmoji = { emoji -> input = input + emoji },
+                    onSendSticker = { key, url ->
+                        viewModel.sendStickerImage(key, url)
+                        showExpressionPicker = false
+                    },
+                    onToast = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+                    onDismiss = { showExpressionPicker = false }
+                )
+            }
+            ChatInputBar(
+                value = input,
+                onValueChange = { input = it },
+                onSend = doSend,
+                onPickImage = { imagePicker.launch("image/*") },
+                onExpressionClick = { showExpressionPicker = !showExpressionPicker },
+                quote = quoteTarget,
+                onCancelQuote = { quoteTarget = null },
+                editingTarget = editingMsg?.content?.text,
+                onCancelEdit = { editingMsg = null },
+                isUploading = state.isUploadingImage,
+                uploadProgress = state.uploadProgress,
+                isLargeScreen = isLargeScreen,
+                hazeState = hazeState
+            )
+        }
     }
-    }
-
-    if (showExpressionPicker) {
-        ExpressionPickerDialog(
-            hasInput = input.isNotBlank(),
-            onPick = { code -> input = input + code },
-            onBackspace = { input = backspaceExpression(input) },
-            onSend = doSend,
-            onSendSticker = { key, url ->
-                viewModel.sendStickerImage(key, url)
-                showExpressionPicker = false
-            },
-            onToast = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
-            onDismiss = { showExpressionPicker = false }
-        )
     }
 
     // 编辑历史弹窗：点击气泡「已编辑」后，按消息类型还原各次编辑前的内容
