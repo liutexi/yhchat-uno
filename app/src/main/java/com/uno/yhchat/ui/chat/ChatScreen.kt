@@ -23,8 +23,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,7 +71,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -456,40 +453,13 @@ fun ChatScreen(
         )
     }
 
-    // 编辑历史弹窗：点击气泡「已编辑」后展示各次编辑前的文本与时间
-    editHistoryMsgId?.let { msgId ->
-        AlertDialog(
-            onDismissRequest = { editHistoryMsgId = null },
-            title = { Text("编辑历史") },
-            text = {
-                if (editHistoryLoading) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), Alignment.Center) {
-                        MorphLoadingIndicator(color = colors.primary, modifier = Modifier.size(32.dp))
-                    }
-                } else if (editHistory.isEmpty()) {
-                    Text("暂无编辑历史", fontSize = 14.sp, color = colors.onSurfaceVariant)
-                } else {
-                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        editHistory.forEachIndexed { index, entry ->
-                            Text(
-                                text = "第 ${index + 1} 版 · ${formatBubbleTime(entry.timeMs)}",
-                                fontSize = 12.sp,
-                                color = colors.primary
-                            )
-                            Text(
-                                text = entry.text,
-                                fontSize = 14.sp,
-                                color = colors.onSurface,
-                                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { editHistoryMsgId = null }) { Text("关闭") }
-            },
-            containerColor = colors.surfaceContainerHigh
+    // 编辑历史弹窗：点击气泡「已编辑」后，按消息类型还原各次编辑前的内容
+    if (editHistoryMsgId != null) {
+        EditHistoryDialog(
+            entries = editHistory,
+            loading = editHistoryLoading,
+            onDismiss = { editHistoryMsgId = null },
+            onImageClick = { viewerUrl = it }
         )
     }
 

@@ -664,13 +664,21 @@ class ChatViewModel(
             )
             if (!response.isSuccessful) return emptyList()
             val items = response.body()?.data?.list.orEmpty()
-            items.mapNotNull { item ->
-                val oldText = runCatching {
-                    Json.parseToJsonElement(item.contentOld)
-                        .jsonObject["text"]?.jsonPrimitive?.content
-                }.getOrNull().orEmpty()
-                if (oldText.isBlank()) null
-                else EditHistoryEntry(text = oldText, timeMs = item.msgTime)
+            items.map { item ->
+                // contentOld 是转义后的 JSON；字段名兼容官方 snake_case 与客户端 camelCase。
+                val obj = runCatching {
+                    Json.parseToJsonElement(item.contentOld).jsonObject
+                }.getOrNull()
+                fun field(vararg names: String): String = names.firstNotNullOfOrNull { name ->
+                    obj?.get(name)?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                }.orEmpty()
+                EditHistoryEntry(
+                    contentType = item.contentType,
+                    text = field("text"),
+                    imageUrl = field("imageUrl", "image_url"),
+                    expressionId = field("expressionId", "expression_id"),
+                    timeMs = item.msgTime
+                )
             }
         } catch (e: Exception) {
             emptyList()
@@ -694,8 +702,19 @@ class ChatViewModel(
     }
 }
 
-/** 一条编辑历史：编辑前的文本 + 编辑时间（毫秒） */
-data class EditHistoryEntry(val text: String, val timeMs: Long)
+/**
+ * 一条编辑历史：编辑「之前」的消息快照。
+ *
+ * [contentType] 用云湖 ContentType 枚举值，[text]/[imageUrl]/[expressionId] 等
+ * 从 contentOld（转义 JSON）里按类型提取，供弹窗按消息类型还原展示。
+ */
+data class EditHistoryEntry(
+    val contentType: Int = 1,
+    val text: String = "",
+    val imageUrl: String = "",
+    val expressionId: String = "",
+    val timeMs: Long = 0L
+)
 
 /**
  * 长按消息后待引用的目标（输入框上方的引用条展示用）。
