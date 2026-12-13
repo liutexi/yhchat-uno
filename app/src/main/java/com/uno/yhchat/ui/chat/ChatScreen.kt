@@ -477,6 +477,11 @@ fun ChatScreen(
             onPick = { code -> input = input + code },
             onBackspace = { input = backspaceExpression(input) },
             onSend = doSend,
+            onSendSticker = { key, url ->
+                viewModel.sendStickerImage(key, url)
+                showExpressionPicker = false
+            },
+            onToast = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
             onDismiss = { showExpressionPicker = false }
         )
     }

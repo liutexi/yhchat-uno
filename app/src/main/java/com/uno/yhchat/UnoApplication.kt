@@ -18,6 +18,7 @@ import coil.decode.VideoFrameDecoder
 import com.uno.yhchat.data.local.SettingsDataStore
 import com.uno.yhchat.data.local.TokenDataStore
 import com.uno.yhchat.data.network.RealtimeController
+import com.uno.yhchat.data.network.StickerRepository
 import okhttp3.OkHttpClient
 
 class UnoApplication : Application(), ImageLoaderFactory {
@@ -27,6 +28,9 @@ class UnoApplication : Application(), ImageLoaderFactory {
 
     // 外观等偏好（主题模式），与登录凭证分开存
     val settingsDataStore: SettingsDataStore by lazy { SettingsDataStore(this) }
+
+    // 表情仓库：云湖官方表情/表情包 + 第三方表情包目录
+    val stickerRepository: StickerRepository by lazy { StickerRepository(tokenDataStore) }
 
     // 实时消息：跟随进程常驻，设置里的开关直接控制它的连接
     private val realtimeController: RealtimeController by lazy {

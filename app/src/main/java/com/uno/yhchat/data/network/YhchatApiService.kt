@@ -10,8 +10,17 @@ import com.uno.yhchat.data.model.ChatBackgroundListData
 import com.uno.yhchat.data.model.EditRecordData
 import com.uno.yhchat.data.model.EditRecordRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
+import com.uno.yhchat.data.model.ExpressionListData
+import com.uno.yhchat.data.model.ExpressionUrlRequest
 import com.uno.yhchat.data.model.LoginData
 import com.uno.yhchat.data.model.SetChatBackgroundRequest
+import com.uno.yhchat.data.model.StickerAddRequest
+import com.uno.yhchat.data.model.StickerCreateData
+import com.uno.yhchat.data.model.StickerDetailData
+import com.uno.yhchat.data.model.StickerIdRequest
+import com.uno.yhchat.data.model.StickerNameRequest
+import com.uno.yhchat.data.model.StickerPackListData
+import com.uno.yhchat.data.model.StickerRenameRequest
 import com.uno.yhchat.data.model.StickyData
 import com.uno.yhchat.data.model.VerificationLoginRequest
 import okhttp3.RequestBody
@@ -75,6 +84,93 @@ interface YhchatApiService {
     suspend fun getStickyList(
         @Header("token") token: String
     ): Response<ApiResponse<StickyData>>
+
+    // ---------------- 云湖表情 / 表情包（JSON）----------------
+
+    /** 个人表情收藏列表 */
+    @POST("v1/expression/list")
+    suspend fun listExpressions(@Header("token") token: String): Response<ApiResponse<ExpressionListData>>
+
+    /** 添加图片到个人表情收藏 */
+    @POST("v1/expression/create")
+    suspend fun addExpression(
+        @Header("token") token: String,
+        @Body request: ExpressionUrlRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 删除个人表情收藏中的表情 */
+    @POST("v1/expression/delete")
+    suspend fun deleteExpression(
+        @Header("token") token: String,
+        @Body request: StickerIdRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 置顶个人表情收藏中的表情 */
+    @POST("v1/expression/topping")
+    suspend fun toppingExpression(
+        @Header("token") token: String,
+        @Body request: StickerIdRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 收藏的表情包列表 */
+    @POST("v1/sticker/list")
+    suspend fun listStickerPacks(@Header("token") token: String): Response<ApiResponse<StickerPackListData>>
+
+    /** 表情包详情 */
+    @POST("v1/sticker/detail")
+    suspend fun stickerPackDetail(
+        @Header("token") token: String,
+        @Body request: StickerIdRequest
+    ): Response<ApiResponse<StickerDetailData>>
+
+    /** 添加（收藏）表情包 */
+    @POST("v1/sticker/add")
+    suspend fun addStickerPack(
+        @Header("token") token: String,
+        @Body request: StickerIdRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 移除收藏的表情包 */
+    @POST("v1/sticker/remove-sticker-pack")
+    suspend fun removeStickerPack(
+        @Header("token") token: String,
+        @Body request: StickerIdRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 创建表情包 */
+    @POST("v1/sticker/create-pack")
+    suspend fun createStickerPack(
+        @Header("token") token: String,
+        @Body request: StickerNameRequest
+    ): Response<ApiResponse<StickerCreateData>>
+
+    /** 重命名表情包（创建者） */
+    @POST("v1/sticker/rename-pack")
+    suspend fun renameStickerPack(
+        @Header("token") token: String,
+        @Body request: StickerRenameRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 添加表情至表情包（创建者） */
+    @POST("v1/sticker/add-sticker")
+    suspend fun addStickerToPack(
+        @Header("token") token: String,
+        @Body request: StickerAddRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 删除表情包（创建者） */
+    @POST("v1/sticker/delete-pack")
+    suspend fun deleteStickerPack(
+        @Header("token") token: String,
+        @Body request: StickerIdRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 删除表情包里的表情（创建者） */
+    @POST("v1/sticker/remove-sticker")
+    suspend fun removeSticker(
+        @Header("token") token: String,
+        @Body request: StickerIdRequest
+    ): Response<ApiResponse<Unit>>
 
     /** 退出登录 */
     @POST("v1/user/logout")

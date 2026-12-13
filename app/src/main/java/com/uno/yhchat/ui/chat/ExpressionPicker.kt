@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
@@ -87,8 +88,13 @@ fun ExpressionPickerDialog(
     onPick: (String) -> Unit,
     onBackspace: () -> Unit,
     onSend: () -> Unit,
+    onSendSticker: SendSticker,
+    onToast: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    // 主分页：内联表情 / 云湖表情 / 表情市场
+    var mainTab by remember { mutableStateOf(0) }
+
     val context = LocalContext.current
     val dataStore = remember { UnoApplication.instance.settingsDataStore }
     val scope = rememberCoroutineScope()
@@ -167,6 +173,33 @@ fun ExpressionPickerDialog(
                         .background(MaterialTheme.colorScheme.outlineVariant)
                 )
 
+                // 主分页：内联表情 / 云湖表情 / 表情市场
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    val tabs = listOf("表情", "云湖", "市场")
+                    tabs.forEachIndexed { index, label ->
+                        val selected = mainTab == index
+                        Text(
+                            text = label,
+                            fontSize = 14.sp,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold
+                            else androidx.compose.ui.text.font.FontWeight.Normal,
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable { mainTab = index }
+                        )
+                    }
+                }
+
+                if (mainTab == 1) {
+                    StickerCloudTab(sendSticker = onSendSticker, toast = onToast)
+                } else if (mainTab == 2) {
+                    StickerMarketTab(sendSticker = onSendSticker, toast = onToast)
+                } else {
                 // 搜索框
                 ExpressionSearchBar(
                     query = query,
@@ -286,6 +319,7 @@ fun ExpressionPickerDialog(
                         }
                     }
                 }
+                } // end else (本地表情)
             }
         }
     }

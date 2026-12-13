@@ -607,6 +607,32 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * 直接发送云湖图片表情：图片已在云湖 CDN 上，无需上传。
+     * @param key 发送用的图片 key（如 sticker/xxx.jpg）
+     * @param displayUrl 本地展示用的完整 URL（可空，空则用 key 交给 CDN 拼接）
+     */
+    fun sendStickerImage(key: String, displayUrl: String) {
+        val imageKey = com.uno.yhchat.data.model.stickerImageKey(key.ifBlank { displayUrl })
+        if (imageKey.isBlank()) return
+        val msgId = UUID.randomUUID().toString().replace("-", "")
+        val pending = ChatMessage(
+            msgId = msgId,
+            chatId = chatId,
+            sender = Sender(type = 1, avatarUrl = _uiState.value.myAvatarUrl),
+            direction = "right",
+            contentType = CONTENT_TYPE_IMAGE,
+            content = MessageContent(imageUrl = displayUrl.ifBlank { imageKey }),
+            sendTimestampMs = System.currentTimeMillis(),
+            msgSeq = Long.MAX_VALUE,
+            isSending = true
+        )
+        _uiState.update {
+            it.copy(messages = it.messages + pending, lastSentMsgId = msgId)
+        }
+        dispatchImage(msgId, imageKey)
+    }
+
     /** 消费一次 toast（UI 显示后置空） */
     fun consumeToast() {
         _uiState.update { it.copy(toast = null) }
