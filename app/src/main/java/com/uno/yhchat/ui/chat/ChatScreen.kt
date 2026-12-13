@@ -13,8 +13,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
@@ -158,6 +160,8 @@ import kotlinx.coroutines.launch
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.MarkdownColors
+import com.mikepenz.markdown.model.MarkdownTypography
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
@@ -166,6 +170,7 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.avatarImageUrl
 import com.uno.yhchat.ui.common.MorphLoadingIndicator
+import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.theme.BubbleStyle
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -1575,7 +1580,10 @@ private fun ImageBubble(
 }
 
 /**
- * Markdown 富文本气泡：用 mikepenz multiplatform-markdown-renderer 渲染。
+ * Markdown 富文本气泡：用 mikepenz multiplatform-markdown-renderer 渲染常规内容，
+ * 并把 HTML `<details>/<summary>` 折叠块抽出来用 Compose 原生可展开卡片渲染
+ * （渲染器不识别 HTML 标签，否则只会当普通文本/降级提示显示）。
+ *
  * 颜色全部走参数派生（气泡正文色），深浅色、两种气泡风格都能自适应；
  * 字号压缩到气泡友好尺寸，避免默认 bodyLarge/display 撑破窄气泡。
  */
@@ -1610,20 +1618,200 @@ private fun MarkdownBubble(
             )
         )
     )
-    Markdown(
-        content = text,
-        colors = markdownColor(
-            text = textColor,
-            codeBackground = contentColor.copy(alpha = 0.10f),
-            inlineCodeBackground = contentColor.copy(alpha = 0.10f),
-            dividerColor = contentColor.copy(alpha = 0.25f),
-            tableBackground = contentColor.copy(alpha = 0.04f)
-        ),
-        typography = typography,
+    val colors = markdownColor(
+        text = textColor,
+        codeBackground = contentColor.copy(alpha = 0.10f),
+        inlineCodeBackground = contentColor.copy(alpha = 0.10f),
+        dividerColor = contentColor.copy(alpha = 0.25f),
+        tableBackground = contentColor.copy(alpha = 0.04f)
+    )
+
+    // 按 <details> 块切分：普通 markdown 段 + 折叠段
+    val parts = remember(text) { parseMarkdownParts(text) }
+    Column(
         modifier = Modifier
             .wrapContentSize()
             .padding(horizontal = 11.dp, vertical = 8.dp)
+    ) {
+        parts.forEachIndexed { index, part ->
+            // 折叠块上下留一点呼吸，避免和其它段落贴死
+            if (index > 0) Spacer(Modifier.height(6.dp))
+            when (part) {
+                is MdPart.Text -> Markdown(
+                    content = part.markdown,
+                    colors = colors,
+                    typography = typography
+                )
+
+                is MdPart.Details -> MarkdownDetailsBlock(
+                    summary = part.summary,
+                    body = part.body,
+                    initiallyOpen = part.open,
+                    textColor = textColor,
+                    linkColor = linkColor,
+                    contentColor = contentColor,
+                    typography = typography,
+                    colors = colors
+                )
+            }
+        }
+    }
+}
+
+/** Markdown 文本的一个片段：普通文本 或 HTML 折叠块 */
+private sealed interface MdPart {
+    data class Text(val markdown: String) : MdPart
+    data class Details(val summary: String, val body: String, val open: Boolean) : MdPart
+}
+
+/** `<details open>` 里的 open 表示默认展开 */
+private val DETAILS_BLOCK_REGEX = Regex(
+    """<details\b([^>]*)>\s*<summary>(.*?)</summary>(.*?)</details>""",
+    RegexOption.DOT_MATCHES_ALL
+)
+/** 服务端在不支持折叠时附带的降级提示行，支持后就不再显示 */
+private val FOLD_FALLBACK_HINT = "不支持折叠元素加载"
+
+/**
+ * 把 markdown 文本拆成普通段与折叠段。
+ * 无 `<details>` 时原样返回单个文本段，保证零额外开销与行为不变。
+ */
+private fun parseMarkdownParts(raw: String): List<MdPart> {
+    val matches = DETAILS_BLOCK_REGEX.findAll(raw).toList()
+    if (matches.isEmpty()) return listOf(MdPart.Text(stripFoldHint(raw)))
+
+    val parts = mutableListOf<MdPart>()
+    var cursor = 0
+    for (m in matches) {
+        val leading = raw.substring(cursor, m.range.first)
+        val leadingClean = stripFoldHint(leading).trim()
+        if (leadingClean.isNotBlank()) parts += MdPart.Text(leadingClean)
+
+        val open = m.groupValues[1].contains("open", ignoreCase = true)
+        val summary = m.groupValues[2].trim().ifBlank { "详细信息" }
+        val body = preserveLineBreaks(stripFoldHint(m.groupValues[3]).trim())
+        parts += MdPart.Details(summary = summary, body = body, open = open)
+        cursor = m.range.last + 1
+    }
+    val trailing = stripFoldHint(raw.substring(cursor)).trim()
+    if (trailing.isNotBlank()) parts += MdPart.Text(trailing)
+    return parts.ifEmpty { listOf(MdPart.Text("")) }
+}
+
+/** 过滤降级提示行：`> #### \`您当前使用的客户端不支持折叠元素加载...\`` */
+private fun stripFoldHint(raw: String): String = buildString {
+    raw.lineSequence().forEachIndexed { index, line ->
+        if (line.contains(FOLD_FALLBACK_HINT)) return@forEachIndexed
+        if (index > 0) append('\n')
+        append(line)
+    }
+}
+
+/**
+ * 折叠正文里像「· xxx」「- xxx」这类明细需要逐行展示，但 Markdown 默认把软换行
+ * 折叠成空格。这里给「非结构化」行补两个行尾空格，转成 markdown 硬换行；
+ * 已是标题/列表/引用/代码块的行原样保留，避免破坏其语义。
+ */
+private fun preserveLineBreaks(body: String): String {
+    if (body.isBlank()) return body
+    val lines = body.lines()
+    return buildString {
+        lines.forEachIndexed { index, line ->
+            append(line)
+            val isLast = index == lines.lastIndex
+            // 结构化行交由 markdown 自身排版，不强行加硬换行
+            val structured = line.trimStart().let {
+                it.startsWith("#") || it.startsWith("-") || it.startsWith("*") ||
+                        it.startsWith(">") || it.startsWith("```") ||
+                        Regex("^\\d+\\.").containsMatchIn(it)
+            }
+            if (!isLast && !structured && line.isNotBlank()) append("  ")
+            if (!isLast) append('\n')
+        }
+    }
+}
+
+/**
+ * `<details>` 折叠块：点击标题栏展开/收起，内容仍是 markdown。
+ * 用箭头的轻量旋转 + 垂直展开，符合克制无回弹的动效语汇。
+ */
+@Composable
+private fun MarkdownDetailsBlock(
+    summary: String,
+    body: String,
+    initiallyOpen: Boolean,
+    textColor: Color,
+    linkColor: Color,
+    contentColor: Color,
+    typography: MarkdownTypography,
+    colors: MarkdownColors
+) {
+    var expanded by remember { mutableStateOf(initiallyOpen) }
+    val motion = LocalMotionConfig.current
+    val arrow by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = Motion.spring(motion),
+        label = "details-arrow"
     )
+
+    Surface(
+        shape = squircleShape(12.dp),
+        color = contentColor.copy(alpha = 0.08f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(squircleShape(12.dp))
+            .clickable { expanded = !expanded }
+    ) {
+        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = linkColor,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer(rotationZ = arrow),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (expanded) "收起" else "展开",
+                        tint = linkColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    HorizontalDivider(
+                        color = contentColor.copy(alpha = 0.18f),
+                        thickness = 0.5.dp,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    if (body.isNotBlank()) {
+                        Markdown(
+                            content = body,
+                            colors = colors,
+                            typography = typography
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** 暂不支持的消息：文件、HTML、视频、语音、表单等 */
