@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.offset
@@ -30,6 +31,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,8 +47,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
@@ -59,11 +72,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,6 +131,45 @@ fun ChatListScreen(
     val stickyAlign by settings.stickyAlignmentFlow.collectAsState(initial = "center")
     val stickyCollapse by settings.showStickyCollapseToggleFlow.collectAsState(initial = true)
 
+    // ---------- 会话搜索 ----------
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    val searchReveal = remember { Animatable(if (isSearchActive) 1f else 0f) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    // 展开/收起：先动画到位再请求焦点，避免键盘抢在搜索框长出前弹出
+    LaunchedEffect(isSearchActive) {
+        if (isSearchActive) {
+            searchReveal.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium))
+            runCatching { searchFocusRequester.requestFocus() }
+        } else {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+            searchReveal.animateTo(0f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow))
+        }
+    }
+
+    // 搜索时本地过滤：会话名 / 最后一条消息 / 会话 ID
+    val filteredItems = remember(state.items, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isBlank()) state.items
+        else state.items.filter {
+            it.name.contains(q, ignoreCase = true) ||
+                    it.lastMessage.contains(q, ignoreCase = true) ||
+                    it.chatId.contains(q, ignoreCase = true)
+        }
+    }
+    fun closeSearch() {
+        searchQuery = ""
+        isSearchActive = false
+        focusManager.clearFocus()
+    }
+    BackHandler(enabled = isSearchActive) {
+        if (searchQuery.isNotEmpty()) searchQuery = "" else closeSearch()
+    }
+
     // Token 失效：清完本地凭证后回到登录页
     LaunchedEffect(state.sessionExpired) {
         if (state.sessionExpired) onSessionExpired()
@@ -129,30 +192,47 @@ fun ChatListScreen(
                 .padding(start = 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "消息",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onBackground
-            )
-            Spacer(Modifier.weight(1f))
-            // TODO: 搜索会话（功能待接入，先占位）
-            IconButton(onClick = { /* 搜索 */ }) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "搜索",
-                    tint = colors.onSurfaceVariant
+            val barAlpha = (1f - searchReveal.value).coerceIn(0f, 1f)
+            Row(
+                modifier = Modifier.alpha(barAlpha).weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "消息",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onBackground
                 )
-            }
-            // TODO: 新建会话 / 扫一扫（功能待接入，先占位）
-            IconButton(onClick = { /* 新建 */ }) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "新建",
-                    tint = colors.onSurfaceVariant
-                )
+                Spacer(Modifier.weight(1f))
+                // 搜索会话
+                IconButton(onClick = { isSearchActive = true }, enabled = !isSearchActive) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "搜索",
+                        tint = colors.onSurfaceVariant
+                    )
+                }
+                // TODO: 新建会话 / 扫一扫（功能待接入，先占位）
+                IconButton(onClick = { /* 新建 */ }) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "新建",
+                        tint = colors.onSurfaceVariant
+                    )
+                }
             }
         }
+
+        // 搜索栏：从顶栏下沿被裁剪着抽出，整条由 searchReveal 单一进度驱动
+        ConversationSearchBar(
+            reveal = searchReveal,
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            onClose = { closeSearch() },
+            onClear = { searchQuery = "" },
+            focusRequester = searchFocusRequester,
+            enabled = isSearchActive
+        )
 
         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
 
@@ -196,6 +276,7 @@ fun ChatListScreen(
         ) {
             // 骨架 → 内容不做硬切：淡出淡入，避免数据到达时画面"啪"地闪一下
             val phase = when {
+                isSearchActive -> ListPhase.Search
                 state.isLoading && state.items.isEmpty() -> ListPhase.Loading
                 state.error != null && state.items.isEmpty() -> ListPhase.Error
                 state.items.isEmpty() -> ListPhase.Empty
@@ -250,6 +331,35 @@ fun ChatListScreen(
                         }
                     }
 
+                    ListPhase.Search -> if (filteredItems.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), Alignment.Center) {
+                            Text(
+                                if (searchQuery.isBlank()) "输入关键词搜索会话" else "没有找到相关会话",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(filteredItems, key = { it.chatId }) { conversation ->
+                                ConversationRow(
+                                    conversation = conversation,
+                                    onClick = {
+                                        closeSearch()
+                                        onOpenChat(conversation)
+                                    }
+                                )
+                                HorizontalDivider(
+                                    color = colors.outlineVariant.copy(alpha = 0.4f),
+                                    modifier = Modifier.padding(start = 82.dp, end = 18.dp)
+                                )
+                            }
+                        }
+                    }
+
                     ListPhase.Content -> LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize()
@@ -294,8 +404,91 @@ fun ChatListScreen(
     }
 }
 
-/** 列表的四种面貌，用来驱动淡入淡出，而不是直接 if/else 硬切 */
-private enum class ListPhase { Loading, Error, Empty, Content }
+/** 列表的几种面貌，用来驱动淡入淡出，而不是直接 if/else 硬切 */
+private enum class ListPhase { Loading, Error, Empty, Content, Search }
+
+/**
+ * 会话搜索栏：从顶栏下沿被裁剪着抽出，整条由 [reveal] 单一进度驱动，
+ * 内容用 requiredHeight 固定排版、外层裁剪，做到"被露出来"而非被压扁。
+ */
+@Composable
+private fun ConversationSearchBar(
+    reveal: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    onClear: () -> Unit,
+    focusRequester: FocusRequester,
+    enabled: Boolean
+) {
+    val progress = reveal.value.coerceIn(0f, 1f)
+    if (progress <= 0f) return
+
+    val colors = MaterialTheme.colorScheme
+    val container = colors.surfaceContainerHigh
+    val contentColor = colors.onSurface
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp * progress)
+            .clipToBoundsLazy()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, top = 6.dp)
+                .requiredHeight(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(container)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "退出搜索",
+                tint = contentColor,
+                modifier = Modifier.size(20.dp).clickable(onClick = onClose)
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "搜索会话名称、消息或 ID",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                        maxLines = 1
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = contentColor),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    cursorBrush = SolidColor(colors.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    singleLine = true,
+                    enabled = enabled
+                )
+            }
+            AnimatedVisibility(
+                visible = query.isNotEmpty(),
+                enter = fadeIn(animationSpec = tween(120)) + scaleIn(initialScale = 0.85f, animationSpec = tween(140)),
+                exit = fadeOut(animationSpec = tween(90)) + scaleOut(targetScale = 0.85f, animationSpec = tween(90))
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Clear,
+                    contentDescription = "清除",
+                    tint = contentColor,
+                    modifier = Modifier.size(20.dp).clickable(onClick = onClear)
+                )
+            }
+        }
+    }
+}
+
+/** clipToBounds 的别名 */
+private fun Modifier.clipToBoundsLazy(): Modifier = this.then(Modifier.clipToBounds())
 
 @Composable
 private fun ConversationRow(
