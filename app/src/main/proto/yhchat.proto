@@ -200,6 +200,16 @@ message RecallMsg {
   ChatType chat_type = 4;       // 信息所属对象类型
 }
 
+// 按钮点击上报请求（POST /v1/msg/button-report，字段编号与官方 full.proto 一致）
+message ButtonReportRequest {
+  RequestHeader header = 1;
+  string msg_id = 2;        // 按钮所属消息 ID
+  ChatType chat_type = 3;   // 会话类型
+  string chat_id = 4;       // 会话 ID
+  string sender_id = 5;     // 按钮所属消息的发送者 ID（机器人）
+  string value = 6;         // 被点击按钮的 value
+}
+
 // 发送消息响应
 message MsgSendResponse {
   ResponseHeader header = 1;

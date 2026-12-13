@@ -20,6 +20,7 @@ import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.QiniuUploader
 import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.data.network.WebSocketManager
+import com.uno.yhchat.proto.ButtonReportRequest
 import com.uno.yhchat.proto.Content
 import com.uno.yhchat.proto.ListMsgBySeqRequest
 import com.uno.yhchat.proto.ListMsgRequest
@@ -465,6 +466,40 @@ class ChatViewModel(
                 handleSessionExpired()
             } catch (e: Exception) {
                 _uiState.update { it.copy(toast = "撤回失败：${e.message ?: "未知错误"}") }
+            }
+        }
+    }
+
+    /**
+     * 按钮点击上报：POST /v1/msg/button-report。
+     * 静默处理——成功无提示，失败给一条短 toast；不改变消息列表状态。
+     */
+    fun reportButton(msgId: String, senderId: String, value: String) {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+
+                val payload = ButtonReportRequest.newBuilder()
+                    .setMsgId(msgId)
+                    .setChatTypeValue(chatType)
+                    .setChatId(chatId)
+                    .setSenderId(senderId)
+                    .setValue(value)
+                    .build()
+
+                val response = ApiClient.apiService.reportButton(
+                    token,
+                    payload.toByteArray().toRequestBody(PROTO_MEDIA_TYPE)
+                )
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+                val bytes = response.body()?.bytes() ?: throw IOException("上报响应为空")
+                ProtoDecoder.decodeCommonResponse(bytes).getOrThrow()
+            } catch (e: SessionExpiredException) {
+                handleSessionExpired()
+            } catch (e: Exception) {
+                _uiState.update { it.copy(toast = "按钮操作失败：${e.message ?: "未知错误"}") }
             }
         }
     }

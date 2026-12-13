@@ -107,6 +107,13 @@ interface YhchatApiService {
         @Body request: RequestBody
     ): Response<ResponseBody>
 
+    /** 按钮点击上报：body 为 ButtonReportRequest 序列化后的字节 */
+    @POST("v1/msg/button-report")
+    suspend fun reportButton(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
+
     /** 拉取消息列表：body 为 ListMsgBySeqRequest 序列化后的字节 */
     @POST("v1/msg/list-message-by-seq")
     suspend fun listMessageBySeq(

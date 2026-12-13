@@ -124,6 +124,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -196,12 +197,6 @@ private val URL_PATTERN = Regex(
 )
 
 /** 云湖消息类型，对应 proto 里的 ContentType 枚举 */
-/** buttons 是 JSON 字符串，空串和 "[]" 都算没有按钮 */
-private fun hasButtons(raw: String): Boolean {
-    val t = raw.trim()
-    return t.isNotEmpty() && t != "[]" && t != "{}" && t != "null"
-}
-
 private object MessageType {
     const val TEXT = 1
     const val IMAGE = 2
@@ -215,6 +210,11 @@ private object MessageType {
      */
     fun isTextual(type: Int): Boolean = type == TEXT || type == TIP
 }
+
+/** 按钮 actionType：与 MessageButtons.kt 保持一致 */
+private const val BUTTON_ACTION_OPEN_URL = 1
+private const val BUTTON_ACTION_COPY = 2
+private const val BUTTON_ACTION_REPORT = 3
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -281,6 +281,26 @@ fun ChatScreen(
     // 正在编辑的消息：非空时输入框进入编辑态，发送键改为「保存」
     var editingMsg by remember { mutableStateOf<ChatMessage?>(null) }
     val clipboardManager = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
+
+    // 消息按钮点击：按 actionType 分发——打开链接 / 复制文本 / 点击上报
+    val handleButtonClick: (MessageButton, ChatMessage) -> Unit = { button, message ->
+        when (button.actionType) {
+            BUTTON_ACTION_OPEN_URL -> {
+                runCatching { uriHandler.openUri(button.url) }
+                    .onFailure { Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show() }
+            }
+
+            BUTTON_ACTION_COPY -> {
+                clipboardManager.setText(AnnotatedString(button.value))
+                Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+            }
+
+            BUTTON_ACTION_REPORT -> {
+                viewModel.reportButton(message.msgId, message.sender.id, button.value)
+            }
+        }
+    }
 
     // 发送：输入栏与表情面板共用（表情面板发送后不关闭，方便继续选表情）
     val doSend = {
@@ -406,6 +426,7 @@ fun ChatScreen(
                         },
                         onMenuRequest = { msg, pos -> menuMsg = msg; menuAnchor = pos },
                         onQuoteClick = { viewModel.jumpToMessage(it) },
+                        onButtonClick = handleButtonClick,
                         jumpToMsgId = state.jumpToMsgId,
                         highlightMsgId = state.highlightMsgId,
                         onJumpConsumed = { viewModel.consumeJump() },
@@ -682,6 +703,7 @@ private fun MessageList(
     onEditClick: (ChatMessage) -> Unit,
     onMenuRequest: (ChatMessage, IntOffset) -> Unit,
     onQuoteClick: (String) -> Unit,
+    onButtonClick: (MessageButton, ChatMessage) -> Unit,
     jumpToMsgId: String?,
     highlightMsgId: String?,
     onJumpConsumed: () -> Unit,
@@ -781,7 +803,8 @@ private fun MessageList(
                     onEditClick = { onEditClick(message) },
                     menuTrigger = menuTrigger,
                     onMenuRequest = { pos -> onMenuRequest(message, pos) },
-                    onQuoteClick = onQuoteClick
+                    onQuoteClick = onQuoteClick,
+                    onButtonClick = onButtonClick
                 )
             }
 
@@ -914,7 +937,8 @@ private fun MessageRow(
     onImageClick: (String) -> Unit,
     onEditClick: () -> Unit,
     onMenuRequest: (IntOffset) -> Unit,
-    onQuoteClick: (String) -> Unit
+    onQuoteClick: (String) -> Unit,
+    onButtonClick: (MessageButton, ChatMessage) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -1032,7 +1056,8 @@ private fun MessageRow(
             onImageClick = onImageClick,
             onEditClick = onEditClick,
             onQuoteClick = onQuoteClick,
-            onMenuRequest = onMenuRequest
+            onMenuRequest = onMenuRequest,
+            onButtonClick = onButtonClick
         )
 
         if (outgoing) {
@@ -1094,10 +1119,13 @@ private fun MessageBubble(
     onImageClick: (String) -> Unit,
     onEditClick: () -> Unit,
     onQuoteClick: (String) -> Unit,
-    onMenuRequest: (IntOffset) -> Unit
+    onMenuRequest: (IntOffset) -> Unit,
+    onButtonClick: (MessageButton, ChatMessage) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
+    // 解析按钮（按行），在正文下方渲染；非法结构已被解析层过滤
+    val buttonRows = remember(message.content.buttons) { parseMessageButtons(message.content.buttons) }
     // 长按只作用于气泡本体：记录气泡在窗口中的偏移，长按手势在此换算为窗口坐标给浮动菜单定位
     var bubbleWindowOffset by remember { mutableStateOf(IntOffset.Zero) }
     // 两种风格的核心差异：经典用淡紫容器色，Uno 原创用实心主色气泡
@@ -1238,6 +1266,16 @@ private fun MessageBubble(
                         showSenderName = showSenderName,
                         fillWidth = message.quoteMsgText.isNotBlank() ||
                                 message.quoteImageUrl.isNotBlank()
+                    )
+                }
+
+                // 消息按钮：解析 content.buttons，按行渲染可点击按钮
+                if (buttonRows.isNotEmpty()) {
+                    MessageButtonGroup(
+                        rows = buttonRows,
+                        contentColor = textColor,
+                        accentColor = if (outgoing) textColor else colors.primary,
+                        onButtonClick = { button -> onButtonClick(button, message) }
                     )
                 }
 
@@ -1510,18 +1548,6 @@ private fun TextBubble(
                 )
             }
 
-            // 云湖的按钮存在 content.buttons 里，本客户端不解析，只如实告知
-            if (hasButtons(message.content.buttons)) {
-                Text(
-                    text = "（本消息带有按钮，本客户端暂不支持显示按钮）",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp
-                    ),
-                    color = textColor.copy(alpha = 0.55f),
-                    modifier = Modifier.padding(top = 4.dp, end = 44.dp)
-                )
-            }
         }
 
         Text(
@@ -1834,6 +1860,72 @@ private fun UnsupportedBubble(contentColor: Color) {
             color = contentColor
         )
     }
+}
+
+/**
+ * 消息按钮组：解析后的按钮按行排布（一行可多个并排）。
+ * 样式是轻量描边胶囊，颜色从气泡正文色派生，深浅色/两种气泡风格自适应。
+ */
+@Composable
+private fun MessageButtonGroup(
+    rows: List<ButtonRow>,
+    contentColor: Color,
+    accentColor: Color,
+    onButtonClick: (MessageButton) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        HorizontalDivider(
+            color = contentColor.copy(alpha = 0.18f),
+            thickness = 0.5.dp,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        rows.forEachIndexed { rowIndex, row ->
+            if (rowIndex > 0) Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.buttons.forEach { button ->
+                    MessageButtonChip(
+                        button = button,
+                        contentColor = contentColor,
+                        accentColor = accentColor,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onButtonClick(button) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 单个按钮胶囊：描边 + 淡填充，点击态轻微加深 */
+@Composable
+private fun MessageButtonChip(
+    button: MessageButton,
+    contentColor: Color,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Text(
+        text = button.text,
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        ),
+        color = accentColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .clip(squircleShape(12.dp))
+            .background(contentColor.copy(alpha = 0.06f))
+            .border(1.dp, accentColor.copy(alpha = 0.35f), squircleShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 7.dp)
+    )
 }
 
 // ------------------------------------------------------------
