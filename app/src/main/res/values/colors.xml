@@ -3,4 +3,6 @@
 <resources>
     <color name="uno_background">#141218</color>
     <color name="uno_primary">#D0BCFF</color>
+    <!-- 深色模式桌面图标背景：比 App 背景略亮，白色气泡图标在上面清晰 -->
+    <color name="ic_launcher_background_night">#FF1E1B24</color>
 </resources>
