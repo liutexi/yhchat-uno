@@ -176,6 +176,7 @@ dependencies {
 
     // ---- Jetpack Compose ----
     implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.foundation)   // HorizontalPager：表情面板统一分页
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
