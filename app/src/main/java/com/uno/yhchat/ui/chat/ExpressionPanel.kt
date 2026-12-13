@@ -4,11 +4,13 @@
 // · 嵌在输入栏上方展开，半透明背景透出聊天壁纸，不是 Dialog 遮罩。
 // · 顶部图标 Tab：设置(齿轮) / 表情(笑脸) / 收藏(爱心) / 市场(商店)，
 //   选中项下方一条短下划线指示。
-// · 表情页：最近使用 + 所有表情（系统 emoji 网格，一行 8 个）。
+// · 表情页：assets/fengtwemoji 的 SVG 表情——最近使用 + 全部（一行 8 个），
+//   点击追加 [.表情名] 代码到输入框（云湖表情体系，非系统 emoji）。
 // · 收藏页：云湖个人收藏 + 表情包；市场页：第三方目录；设置：表情包管理。
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,21 +30,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,10 +56,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.decode.SvgDecoder
+import coil.request.ImageRequest
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ExpressionItemData
 import com.uno.yhchat.data.model.StickerPackData
@@ -63,24 +73,52 @@ import kotlinx.coroutines.launch
 
 private enum class EmojiTab { EMOJI, FAVORITE, MARKET }
 
+/** 一个内置 SVG 表情 */
+private data class SvgExpression(val code: String, val fileName: String)
+
 /**
  * 内联表情面板。
- * @param onPickEmoji 点击系统 emoji（追加到输入框）
+ * @param onPickExpression 点击内置 SVG 表情，追加 [.表情名] 代码到输入框
  * @param onSendSticker 点击云湖图片表情（直接发图片消息）
  */
 @Composable
 fun ExpressionPanel(
-    onPickEmoji: (String) -> Unit,
+    onPickExpression: (String) -> Unit,
     onSendSticker: SendSticker,
     onToast: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val repo = remember { UnoApplication.instance.stickerRepository }
     val scope = rememberCoroutineScope()
 
     var tab by remember { mutableStateOf(EmojiTab.EMOJI) }
     var showManager by remember { mutableStateOf(false) }
 
+    // ---- 内置 SVG 表情 ----
+    val allExpressions = remember(context) {
+        runCatching {
+            context.assets.list("fengtwemoji")
+                ?.filter { it.endsWith(".svg", ignoreCase = true) }
+                ?.map { file -> SvgExpression(normalizeExpression(file.removeSuffix(".svg")), file) }
+                ?.sortedBy { it.code }
+        }.getOrNull() ?: emptyList()
+    }
+    var query by remember { mutableStateOf("") }
+    val filteredExpressions = remember(allExpressions, query) {
+        val q = query.trim()
+        if (q.isEmpty()) allExpressions
+        else allExpressions.filter { it.code.contains(q, ignoreCase = true) }
+    }
+    // 最近使用：复用 DataStore，存的是 [.xxx] code
+    val recent by UnoApplication.instance.settingsDataStore.recentExpressionsFlow
+        .collectAsState(initial = emptyList())
+    val recentItems = remember(allExpressions, recent) {
+        val byCode = allExpressions.associateBy { it.code }
+        recent.mapNotNull { byCode[it] }
+    }
+
+    // ---- 云湖表情数据 ----
     var expressions by remember { mutableStateOf<List<ExpressionItemData>>(emptyList()) }
     var packs by remember { mutableStateOf<List<StickerPackData>>(emptyList()) }
     fun reloadCloud() {
@@ -89,11 +127,7 @@ fun ExpressionPanel(
             packs = repo.listPacks()
         }
     }
-    LaunchedEffectOnce { reloadCloud() }
-
-    // 最近使用的 emoji（复用 DataStore，存 emoji 字符）
-    val recent by UnoApplication.instance.settingsDataStore.recentExpressionsFlow
-        .collectAsState(initial = emptyList())
+    LaunchedEffect(Unit) { reloadCloud() }
 
     Column(
         modifier = Modifier
@@ -109,15 +143,13 @@ fun ExpressionPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // 设置（齿轮）——不是 Tab，点击进管理
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
                     .clickable { showManager = true },
                 contentAlignment = Alignment.Center
             ) {
-                        androidx.compose.material3.IconButton(onClick = { showManager = true }) {
+                androidx.compose.material3.IconButton(onClick = { showManager = true }) {
                     Icon(
                         Icons.Default.Settings,
                         contentDescription = "表情包管理",
@@ -160,12 +192,15 @@ fun ExpressionPanel(
             label = "emoji-tab-content"
         ) { current ->
             when (current) {
-                EmojiTab.EMOJI -> EmojiPage(
-                    recent = recent,
-                    onPick = { emoji ->
-                        onPickEmoji(emoji)
+                EmojiTab.EMOJI -> SvgExpressionPage(
+                    query = query,
+                    onQueryChange = { query = it },
+                    filtered = filteredExpressions,
+                    recentItems = recentItems,
+                    onPick = { code ->
+                        onPickExpression(code)
                         scope.launch {
-                            UnoApplication.instance.settingsDataStore.addRecentExpression(emoji)
+                            UnoApplication.instance.settingsDataStore.addRecentExpression(code)
                         }
                     },
                     onClearRecent = {
@@ -235,16 +270,44 @@ private fun EmojiTabChip(
     }
 }
 
-/** 表情页：最近使用（一行）+ 所有表情（8 列网格） */
+/** 表情页：搜索框 + 最近使用 + 全部 SVG 表情（8 列网格） */
 @Composable
-private fun EmojiPage(
-    recent: List<String>,
+private fun SvgExpressionPage(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    filtered: List<SvgExpression>,
+    recentItems: List<SvgExpression>,
     onPick: (String) -> Unit,
     onClearRecent: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 270.dp)) {
-        if (recent.isNotEmpty()) {
+    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 268.dp)) {
+        // 搜索框
+        Row(
+            modifier = Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(19.dp))
+                .background(colors.surfaceContainerHigh).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Search, "搜索表情", tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(8.dp))
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+                cursorBrush = SolidColor(colors.primary),
+                modifier = Modifier.weight(1f),
+                decorationBox = { inner ->
+                    if (query.isEmpty()) Text("搜索表情", fontSize = 13.sp,
+                        color = colors.onSurfaceVariant.copy(alpha = 0.7f))
+                    inner()
+                }
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+        if (query.isBlank() && recentItems.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("最近使用", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
@@ -253,15 +316,19 @@ private fun EmojiPage(
             }
             LazyRow(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(recent, key = { it }) { emoji ->
-                    EmojiCell(emoji) { onPick(emoji) }
+                items(recentItems, key = { it.fileName }) { item ->
+                    SvgExpressionCell(item) { onPick(item.code) }
                 }
             }
         }
-        Text("所有表情", fontSize = 12.sp, color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 4.dp))
+
+        Text(
+            if (query.isBlank()) "所有表情" else "搜索结果 · ${filtered.size}",
+            fontSize = 12.sp, color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 4.dp)
+        )
         LazyVerticalGrid(
             columns = GridCells.Fixed(8),
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -269,15 +336,23 @@ private fun EmojiPage(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            items(ALL_EMOJIS, key = { it }) { emoji ->
-                EmojiCell(emoji) { onPick(emoji) }
+            items(filtered, key = { it.fileName }) { item ->
+                SvgExpressionCell(item) { onPick(item.code) }
             }
         }
     }
 }
 
 @Composable
-private fun EmojiCell(emoji: String, onClick: () -> Unit) {
+private fun SvgExpressionCell(item: SvgExpression, onClick: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val model = remember(context, item.fileName) {
+        ImageRequest.Builder(context)
+            .data("file:///android_asset/fengtwemoji/${Uri.encode(item.fileName)}")
+            .decoderFactory(SvgDecoder.Factory())
+            .crossfade(true)
+            .build()
+    }
     Box(
         modifier = Modifier
             .size(40.dp)
@@ -285,7 +360,12 @@ private fun EmojiCell(emoji: String, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(emoji, fontSize = 26.sp)
+        AsyncImage(
+            model = model,
+            contentDescription = item.code,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(36.dp)
+        )
     }
 }
 
@@ -341,6 +421,8 @@ private fun PackChip(text: String, selected: Boolean, onClick: () -> Unit) {
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         color = if (selected) MaterialTheme.colorScheme.onPrimary
         else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) MaterialTheme.colorScheme.primary
@@ -348,10 +430,4 @@ private fun PackChip(text: String, selected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     )
-}
-
-/** 只执行一次的 LaunchedEffect */
-@Composable
-private fun LaunchedEffectOnce(block: () -> Unit) {
-    androidx.compose.runtime.LaunchedEffect(Unit) { block() }
 }

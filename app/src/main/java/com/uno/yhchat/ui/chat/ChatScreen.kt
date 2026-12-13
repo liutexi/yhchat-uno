@@ -455,7 +455,7 @@ fun ChatScreen(
         Column(modifier = Modifier.align(Alignment.BottomCenter)) {
             if (showExpressionPicker) {
                 ExpressionPanel(
-                    onPickEmoji = { emoji -> input = input + emoji },
+                    onPickExpression = { code -> input = input + code },
                     onSendSticker = { key, url ->
                         viewModel.sendStickerImage(key, url)
                         showExpressionPicker = false
