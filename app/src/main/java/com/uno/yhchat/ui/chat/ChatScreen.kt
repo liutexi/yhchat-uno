@@ -223,6 +223,7 @@ fun ChatScreen(
     onBack: () -> Unit,
     onSessionExpired: () -> Unit = {},
     onOpenBackground: (String, String) -> Unit = { _, _ -> },
+    onOpenStickerManager: () -> Unit = {},
     backgroundRefreshToken: Int = 0,
     isLargeScreen: Boolean = false,
     modifier: Modifier = Modifier
@@ -461,6 +462,10 @@ fun ChatScreen(
                         showExpressionPicker = false
                     },
                     onToast = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+                    onOpenManager = {
+                        showExpressionPicker = false
+                        onOpenStickerManager()
+                    },
                     onDismiss = { showExpressionPicker = false }
                 )
             }

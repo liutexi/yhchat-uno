@@ -83,6 +83,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
+import com.uno.yhchat.ui.chat.StickerManagerScreen
 import com.uno.yhchat.ui.chatlist.ChatListScreen
 import com.uno.yhchat.ui.contacts.ContactsScreen
 import com.uno.yhchat.ui.common.Motion
@@ -105,6 +106,8 @@ fun MainScreen(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     // 聊天背景设置页：Pair(chatId, chatName)，null = 未打开
     var bgPage by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // 表情包管理页是否在前台
+    var showStickerManager by remember { mutableStateOf(false) }
     // 背景设置完成后递增，通知会话页重新加载背景
     var bgRefreshToken by remember { mutableIntStateOf(0) }
 
@@ -121,9 +124,10 @@ fun MainScreen(
     val layers = rememberSaveableStateHolder()
 
     // 返回键：先退背景页，再退聊天页/设置页，最后才退出 App
-    BackHandler(enabled = bgPage != null || openedChat != null || showSettings) {
+    BackHandler(enabled = bgPage != null || showStickerManager || openedChat != null || showSettings) {
         when {
             bgPage != null -> bgPage = null
+            showStickerManager -> showStickerManager = false
             openedChat != null -> openedChat = null
             showSettings -> showSettings = false
         }
@@ -148,6 +152,7 @@ fun MainScreen(
                     onBack = { openedChat = null },
                     onSessionExpired = onSessionExpired,
                     onOpenBackground = { id, name -> bgPage = id to name },
+                    onOpenStickerManager = { showStickerManager = true },
                     backgroundRefreshToken = bgRefreshToken,
                     isLargeScreen = isLargeScreen
                 )
@@ -194,6 +199,25 @@ fun MainScreen(
                 },
                 modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             )
+        }
+
+        // 表情包管理页：整屏平推覆盖
+        androidx.compose.animation.AnimatedContent(
+            targetState = showStickerManager,
+            transitionSpec = {
+                val forward = targetState
+                Motion.tabPushIn(forward, screenSlidePx, motionConfig) togetherWith
+                    Motion.tabPushOut(forward, screenSlidePx, motionConfig)
+            },
+            label = "sticker-manager-layer",
+            modifier = Modifier.fillMaxSize().clipToBounds()
+        ) { show ->
+            if (show) {
+                StickerManagerScreen(
+                    onBack = { showStickerManager = false },
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                )
+            }
         }
     }
 }

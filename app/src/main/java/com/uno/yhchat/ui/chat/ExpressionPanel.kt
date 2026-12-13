@@ -86,6 +86,7 @@ fun ExpressionPanel(
     onPickExpression: (String) -> Unit,
     onSendSticker: SendSticker,
     onToast: (String) -> Unit,
+    onOpenManager: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -93,7 +94,6 @@ fun ExpressionPanel(
     val scope = rememberCoroutineScope()
 
     var tab by remember { mutableStateOf(EmojiTab.EMOJI) }
-    var showManager by remember { mutableStateOf(false) }
 
     // ---- 内置 SVG 表情 ----
     val allExpressions = remember(context) {
@@ -146,10 +146,10 @@ fun ExpressionPanel(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clickable { showManager = true },
+                    .clickable(onClick = onOpenManager),
                 contentAlignment = Alignment.Center
             ) {
-                androidx.compose.material3.IconButton(onClick = { showManager = true }) {
+                androidx.compose.material3.IconButton(onClick = onOpenManager) {
                     Icon(
                         Icons.Default.Settings,
                         contentDescription = "表情包管理",
@@ -232,16 +232,6 @@ fun ExpressionPanel(
                 )
             }
         }
-    }
-
-    if (showManager) {
-        StickerManagerDialog(
-            expressions = expressions,
-            packs = packs,
-            onChanged = { reloadCloud() },
-            toast = onToast,
-            onDismiss = { showManager = false }
-        )
     }
 }
 
