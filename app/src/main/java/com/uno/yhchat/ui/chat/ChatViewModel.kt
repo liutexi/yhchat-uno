@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uno.yhchat.data.local.TokenDataStore
 import com.uno.yhchat.data.model.ChatMessage
+import com.uno.yhchat.data.model.ContactGroup
 import com.uno.yhchat.data.model.EditRecordRequest
 import com.uno.yhchat.data.model.MessageContent
 import com.uno.yhchat.data.model.Sender
@@ -20,6 +21,7 @@ import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.QiniuUploader
 import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.data.network.WebSocketManager
+import com.uno.yhchat.proto.AddressBookListRequest
 import com.uno.yhchat.proto.ButtonReportRequest
 import com.uno.yhchat.proto.Content
 import com.uno.yhchat.proto.ListMsgBySeqRequest
@@ -73,7 +75,9 @@ class ChatViewModel(
         /** 点击引用要跳转到的消息 id（一次性，UI 消费后置空） */
         val jumpToMsgId: String? = null,
         /** 跳转目标消息 id，用于高亮闪烁（一次性） */
-        val highlightMsgId: String? = null
+        val highlightMsgId: String? = null,
+        /** 我在当前群的权限等级：0 普通 / 2 管理员 / 100 群主；决定能否撤回他人消息 */
+        val myRole: Int = 0
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -85,6 +89,7 @@ class ChatViewModel(
     init {
         observeRealtime()
         loadMyAvatar()
+        if (chatType == 2) loadMyRole()
     }
 
     /** 拉取自己的头像：自己发出的消息本地构造时没有 sender 头像，用它兜底。 */
@@ -110,6 +115,35 @@ class ChatViewModel(
                 }
             } catch (_: Exception) {
                 // 头像拉取失败不影响聊天主流程，悬浮头像会用空图兜底
+            }
+        }
+    }
+
+    /**
+     * 拉取我在当前群的权限等级（群主 100 / 管理员 2 / 普通 0）。
+     * 通讯录「我加入的群聊」分组带 permission_level，据此判断能否撤回他人消息。
+     * 失败时保持普通成员（0），不影响聊天主流程。
+     */
+    private fun loadMyRole() {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull() ?: return@launch
+                val body = AddressBookListRequest.newBuilder()
+                    .build()
+                    .toByteArray()
+                    .toRequestBody(PROTO_MEDIA_TYPE)
+                val response = ApiClient.apiService.getAddressBookList(token, body)
+                if (!response.isSuccessful) return@launch
+                val bytes = response.body()?.bytes() ?: return@launch
+                val groups: List<ContactGroup> = ProtoDecoder.decodeAddressBook(bytes)
+                    .getOrDefault(emptyList())
+                // 通讯录只给「我加入的群聊」带权限，按 chatId 精确匹配取我的角色
+                val role = groups.flatMap { it.contacts }
+                    .firstOrNull { it.chatId == chatId && it.chatType == 2 }
+                    ?.permissionLevel ?: 0
+                _uiState.update { it.copy(myRole = role) }
+            } catch (_: Exception) {
+                // 权限拉取失败：按普通成员处理，仅能撤回自己的消息
             }
         }
     }

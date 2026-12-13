@@ -246,6 +246,8 @@ fun ChatScreen(
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
     val isGroup = conversation.chatType == 2
+    // 群主(100) / 管理员(2) 可撤回群内成员与机器人的消息
+    val canModerate = isGroup && (state.myRole == 100 || state.myRole == 2)
     val bubbleStyle by UnoApplication.instance.settingsDataStore.bubbleStyleFlow
         .collectAsState(initial = BubbleStyle.UNO)
     // 消息操作菜单：触发方式 + 样式（可在设置页切换）
@@ -562,9 +564,17 @@ fun ChatScreen(
                     }
                 )
                 if (isMurexide) {
-                    MurexideActionMenu(message = msg, callbacks = menuCallbacks)
+                    MurexideActionMenu(
+                        message = msg,
+                        callbacks = menuCallbacks,
+                        canModerate = canModerate
+                    )
                 } else {
-                    MessageActionMenu(message = msg, callbacks = menuCallbacks)
+                    MessageActionMenu(
+                        message = msg,
+                        callbacks = menuCallbacks,
+                        canModerate = canModerate
+                    )
                 }
             }
         }
@@ -2137,18 +2147,32 @@ private data class MenuAction(
     val onClick: () -> Unit
 )
 
-/** 根据消息能力算出当前可用的动作列表。 */
-private fun messageActions(message: ChatMessage, c: MessageMenuCallbacks): List<MenuAction> {
+/**
+ * 根据消息能力与我的权限算出可用动作列表。
+ * @param canModerate 我在本群是否管理员/群主——是则可撤回他人（成员/机器人）消息
+ */
+private fun messageActions(
+    message: ChatMessage,
+    c: MessageMenuCallbacks,
+    canModerate: Boolean
+): List<MenuAction> {
     val actions = mutableListOf<MenuAction>()
     actions += MenuAction(Icons.Default.Share, "引用", onClick = c.onQuote)
     if (message.content.text.isNotBlank()) {
         actions += MenuAction(Icons.Default.Create, "复制", onClick = c.onCopy)
     }
+    // 编辑仅支持自己的文本消息（协议只按发送者编辑，管理员不能改他人消息）
     if (message.isOutgoing && MessageType.isTextual(message.contentType)) {
         actions += MenuAction(Icons.Default.Edit, "编辑", onClick = c.onEdit)
     }
-    if (message.isOutgoing) {
-        actions += MenuAction(Icons.AutoMirrored.Filled.ArrowBack, "撤回", destructive = true, onClick = c.onRecall)
+    // 撤回：自己的消息始终可撤；群管理员/群主还能撤回成员与机器人的消息
+    if (message.isOutgoing || canModerate) {
+        actions += MenuAction(
+            Icons.AutoMirrored.Filled.ArrowBack,
+            "撤回",
+            destructive = true,
+            onClick = c.onRecall
+        )
     }
     return actions
 }
@@ -2157,10 +2181,11 @@ private fun messageActions(message: ChatMessage, c: MessageMenuCallbacks): List<
 @Composable
 private fun MessageActionMenu(
     message: ChatMessage,
-    callbacks: MessageMenuCallbacks
+    callbacks: MessageMenuCallbacks,
+    canModerate: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
-    val actions = messageActions(message, callbacks)
+    val actions = messageActions(message, callbacks, canModerate)
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = colors.surfaceContainerHigh,
@@ -2207,10 +2232,11 @@ private fun CanaryMenuItem(action: MenuAction) {
 @Composable
 private fun MurexideActionMenu(
     message: ChatMessage,
-    callbacks: MessageMenuCallbacks
+    callbacks: MessageMenuCallbacks,
+    canModerate: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
-    val actions = messageActions(message, callbacks)
+    val actions = messageActions(message, callbacks, canModerate)
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = colors.surfaceContainer,
