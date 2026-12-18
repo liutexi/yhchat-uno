@@ -217,6 +217,7 @@ fun SettingsScreen(
     val menuTrigger by settings.menuTriggerFlow.collectAsState(initial = "long_press")
     val menuStyle by settings.menuStyleFlow.collectAsState(initial = "canary")
     val customFont by settings.customFontFlow.collectAsState(initial = "")
+    val fontScale by settings.fontScaleFlow.collectAsState(initial = 1f)
 
     var page by remember { mutableIntStateOf(PAGE_HOME) }
 
@@ -370,7 +371,9 @@ fun SettingsScreen(
                 ) {
                     FontContent(
                         currentFont = customFont,
-                        onSelect = { name -> scope.launch { settings.setCustomFont(name) } }
+                        fontScale = fontScale,
+                        onSelect = { name -> scope.launch { settings.setCustomFont(name) } },
+                        onFontScaleChange = { scale -> scope.launch { settings.setFontScale(scale) } }
                     )
                 }
 
@@ -1875,7 +1878,9 @@ private fun PreviewMenuItemRow(
 @Composable
 private fun FontContent(
     currentFont: String,
-    onSelect: (String) -> Unit
+    fontScale: Float,
+    onSelect: (String) -> Unit,
+    onFontScaleChange: (Float) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1911,19 +1916,34 @@ private fun FontContent(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = "云湖 chat · Uno 字体预览",
-                style = MaterialTheme.typography.titleMedium,
+                text = "你好，世界",
+                style = MaterialTheme.typography.displaySmall,
                 color = colors.onSurface,
                 fontFamily = previewFamily
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = "这是一段用来预览字体的文字，包含中文、English 与 1234567890。",
-                style = MaterialTheme.typography.bodyMedium,
+                text = "1234567.,!?",
+                style = MaterialTheme.typography.bodyLarge,
                 color = colors.onSurfaceVariant,
                 fontFamily = previewFamily
             )
         }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    MxGroupHeader("字体大小")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSliderRow(
+            title = "字体大小",
+            value = fontScale,
+            valueRange = 0.8f..1.4f,
+            steps = 5,
+            valueLabel = "${(fontScale * 100).toInt()}%",
+            description = "标准 100%，全局生效",
+            isTop = isTop, isBottom = isBottom,
+            onValueChange = onFontScaleChange
+        )
     }
 
     Spacer(Modifier.height(14.dp))

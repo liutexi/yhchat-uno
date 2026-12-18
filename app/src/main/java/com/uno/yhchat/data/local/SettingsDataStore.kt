@@ -49,6 +49,8 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         // 自定义字体：存字体文件名（空字符串 = 系统字体）
         private val KEY_CUSTOM_FONT = stringPreferencesKey("custom_font")
+        // 字体大小倍率：1.0 = 标准
+        private val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
     }
 
     /** 新人引导是否已完成；默认 false（首次登录需展示） */
@@ -70,6 +72,15 @@ class SettingsDataStore(private val context: Context) {
             if (fileName.isBlank()) it.remove(KEY_CUSTOM_FONT)
             else it[KEY_CUSTOM_FONT] = fileName
         }
+    }
+
+    /** 字体大小倍率；默认 1.0 */
+    val fontScaleFlow: Flow<Float> = context.settingsStore.data.map {
+        it[KEY_FONT_SCALE] ?: 1f
+    }
+
+    suspend fun setFontScale(scale: Float) {
+        context.settingsStore.edit { it[KEY_FONT_SCALE] = scale }
     }
 
     // ---- 表情面板：最近使用 ----

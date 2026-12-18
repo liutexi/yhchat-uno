@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
             // 自定义字体：空 = 系统字体；改字体后整棵树重组，全局立即生效
             val customFont by settings.customFontFlow.collectAsState(initial = "")
             val appFontFamily = remember(customFont) { fontRepo.fontFamily(customFont) }
+            val fontScale by settings.fontScaleFlow.collectAsState(initial = 1f)
             // 液态玻璃开关：全局提供，聊天页 / 悬浮底栏 / 预览页统一联动
             val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
             // 动效强度 / 玻璃模糊倍率：设置页调节后整棵树重组，实时生效
@@ -63,7 +64,7 @@ class MainActivity : ComponentActivity() {
                 LocalMotionConfig provides MotionConfig(motionIntensity),
                 LocalHazeState provides hazeState
             ) {
-            UnoTheme(themeMode = themeMode, glassBlur = glassBlur, fontFamily = appFontFamily) {
+            UnoTheme(themeMode = themeMode, glassBlur = glassBlur, fontFamily = appFontFamily, fontScale = fontScale) {
                 // null = 还在读本地 Token，先不渲染导航，避免登录页闪一下
                 var startDestination by remember { mutableStateOf<String?>(null) }
 

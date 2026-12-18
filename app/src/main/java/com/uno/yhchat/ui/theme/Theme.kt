@@ -114,7 +114,8 @@ private val UnoShapes = Shapes(
 
 // 排版：标题收紧字距、加大字重；正文保持默认。
 // fontFamily 非空时把自定义字体应用到全部 15 个 TextStyle，实现全局换字体。
-private fun unoTypography(fontFamily: FontFamily?): Typography {
+// fontScale 按比例缩放字号与行高，实现全局字体大小调节。
+private fun unoTypography(fontFamily: FontFamily?, fontScale: Float): Typography {
     val base = Typography().let { base ->
         base.copy(
             displaySmall = TextStyle(
@@ -131,23 +132,28 @@ private fun unoTypography(fontFamily: FontFamily?): Typography {
             labelLarge = base.labelLarge.copy(letterSpacing = 0.sp)
         )
     }
-    if (fontFamily == null) return base
+    // 逐样式应用字体 + 缩放字号/行高
+    fun TextStyle.applyAll(): TextStyle = copy(
+        fontFamily = fontFamily ?: this.fontFamily,
+        fontSize = fontSize * fontScale,
+        lineHeight = lineHeight * fontScale
+    )
     return base.copy(
-        displayLarge = base.displayLarge.copy(fontFamily = fontFamily),
-        displayMedium = base.displayMedium.copy(fontFamily = fontFamily),
-        displaySmall = base.displaySmall.copy(fontFamily = fontFamily),
-        headlineLarge = base.headlineLarge.copy(fontFamily = fontFamily),
-        headlineMedium = base.headlineMedium.copy(fontFamily = fontFamily),
-        headlineSmall = base.headlineSmall.copy(fontFamily = fontFamily),
-        titleLarge = base.titleLarge.copy(fontFamily = fontFamily),
-        titleMedium = base.titleMedium.copy(fontFamily = fontFamily),
-        titleSmall = base.titleSmall.copy(fontFamily = fontFamily),
-        bodyLarge = base.bodyLarge.copy(fontFamily = fontFamily),
-        bodyMedium = base.bodyMedium.copy(fontFamily = fontFamily),
-        bodySmall = base.bodySmall.copy(fontFamily = fontFamily),
-        labelLarge = base.labelLarge.copy(fontFamily = fontFamily),
-        labelMedium = base.labelMedium.copy(fontFamily = fontFamily),
-        labelSmall = base.labelSmall.copy(fontFamily = fontFamily)
+        displayLarge = base.displayLarge.applyAll(),
+        displayMedium = base.displayMedium.applyAll(),
+        displaySmall = base.displaySmall.applyAll(),
+        headlineLarge = base.headlineLarge.applyAll(),
+        headlineMedium = base.headlineMedium.applyAll(),
+        headlineSmall = base.headlineSmall.applyAll(),
+        titleLarge = base.titleLarge.applyAll(),
+        titleMedium = base.titleMedium.applyAll(),
+        titleSmall = base.titleSmall.applyAll(),
+        bodyLarge = base.bodyLarge.applyAll(),
+        bodyMedium = base.bodyMedium.applyAll(),
+        bodySmall = base.bodySmall.applyAll(),
+        labelLarge = base.labelLarge.applyAll(),
+        labelMedium = base.labelMedium.applyAll(),
+        labelSmall = base.labelSmall.applyAll()
     )
 }
 
@@ -157,12 +163,14 @@ private fun unoTypography(fontFamily: FontFamily?): Typography {
  * @param themeMode "dark"（默认）/ "light" / "system"，来自设置页，持久化在 DataStore。
  * @param glassBlur 液态玻璃模糊强度倍率，来自设置页；0=不模糊，1=标准，2=强。
  * @param fontFamily 自定义字体；null = 系统字体。
+ * @param fontScale 字体大小倍率；1f = 标准。
  */
 @Composable
 fun UnoTheme(
     themeMode: String = ThemeMode.DARK,
     glassBlur: Float = 1f,
     fontFamily: FontFamily? = null,
+    fontScale: Float = 1f,
     content: @Composable () -> Unit
 ) {
     val dark = when (themeMode) {
@@ -191,7 +199,7 @@ fun UnoTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         shapes = UnoShapes,
-        typography = remember(fontFamily) { unoTypography(fontFamily) },
+        typography = remember(fontFamily, fontScale) { unoTypography(fontFamily, fontScale) },
         content = {
             // 液态玻璃材质：轮廓样式、模糊倍率、高级材质开关
             CompositionLocalProvider(
