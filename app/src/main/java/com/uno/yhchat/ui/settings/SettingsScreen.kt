@@ -124,6 +124,13 @@ private const val PAGE_BUBBLE_PREVIEW = 6
 private const val PAGE_CHAT_LIST = 7
 private const val PAGE_MENU_PREVIEW = 8
 
+/** 页面层级：主页 0 / 一级子页 1 / 二级预览页 2 —— 用于判断平推方向 */
+private fun pageDepth(page: Int): Int = when (page) {
+    PAGE_HOME -> 0
+    PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW -> 2
+    else -> 1
+}
+
 /** WS 连接测试状态。 */
 private sealed interface WsTestState {
     data object Idle : WsTestState
@@ -236,13 +243,23 @@ fun SettingsScreen(
         contentColor = MaterialTheme.colorScheme.onBackground
     ) {
         val motionConfig = LocalMotionConfig.current
-        // 设置子页切换：MD3e fade through（淡出→淡入 + 轻微呼吸缩放），
-        // 比整屏平推更柔和、更贴合同层级的内容切换语义，长列表也不掉帧。
+        val density = LocalDensity.current
+        // 设置子页切换：与会话进出 / 底部 Tab 同一套 mx 式方向感知平推。
+        // 进入更深层（主页→子页→预览）从右侧推进；返回更浅层从左回退；同层淡入淡出。
+        val slidePx = with(density) { 420.dp.toPx() }.toInt()
         AnimatedContent(
             targetState = page,
             transitionSpec = {
-                Motion.fadeThroughIn(motionConfig) togetherWith
-                    Motion.fadeThroughOut(motionConfig)
+                val from = pageDepth(initialState)
+                val to = pageDepth(targetState)
+                when {
+                    to > from -> Motion.tabPushIn(true, slidePx, motionConfig) togetherWith
+                            Motion.tabPushOut(true, slidePx, motionConfig)
+                    to < from -> Motion.tabPushIn(false, slidePx, motionConfig) togetherWith
+                            Motion.tabPushOut(false, slidePx, motionConfig)
+                    else -> Motion.fadeThroughIn(motionConfig) togetherWith
+                            Motion.fadeThroughOut(motionConfig)
+                }
             },
             label = "settings-page"
         ) { current ->
