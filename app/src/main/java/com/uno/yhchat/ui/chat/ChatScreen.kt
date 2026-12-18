@@ -111,6 +111,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -260,6 +261,9 @@ fun ChatScreen(
         .collectAsState(initial = "long_press")
     val menuStyle by UnoApplication.instance.settingsDataStore.menuStyleFlow
         .collectAsState(initial = "canary")
+    // 液态悬浮会话顶栏开关（Murexide 风格）
+    val floatingTopBar by UnoApplication.instance.settingsDataStore.floatingTopBarFlow
+        .collectAsState(initial = false)
 
     var input by rememberSaveable { mutableStateOf("") }
     // 表情选择面板开关
@@ -388,6 +392,9 @@ fun ChatScreen(
                 name = conversation.name,
                 avatarUrl = conversation.avatarUrl,
                 isGroup = isGroup,
+                floating = floatingTopBar && liquidGlassEnabled && liquidBackdrop != null,
+                liquidBackdrop = liquidBackdrop,
+                hazeState = hazeState,
                 onBack = onBack,
                 onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
             )
@@ -612,7 +619,7 @@ fun ChatScreen(
 }
 
 // ------------------------------------------------------------
-// 顶栏：渐变描边环头像 + 双行标题 + 圆形按钮（Uno 自有语言，不依赖玻璃材质）
+// 顶栏：普通版（Uno 自有语言） / Murexide 风格液态悬浮玻璃版，由开关切换
 // ------------------------------------------------------------
 
 @Composable
@@ -620,11 +627,27 @@ private fun ChatTopBar(
     name: String,
     avatarUrl: String,
     isGroup: Boolean,
+    floating: Boolean,
+    liquidBackdrop: Backdrop?,
+    hazeState: HazeState,
     onBack: () -> Unit,
     onMoreClick: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
+    if (floating && liquidBackdrop != null) {
+        FloatingChatTopBar(
+            name = name,
+            avatarUrl = avatarUrl,
+            isGroup = isGroup,
+            liquidBackdrop = liquidBackdrop,
+            hazeState = hazeState,
+            onBack = onBack,
+            onMoreClick = onMoreClick
+        )
+        return
+    }
 
+    // ---- 普通顶栏：渐变描边环头像 + 双行标题 + 圆形按钮 ----
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -643,7 +666,6 @@ private fun ChatTopBar(
 
         Spacer(Modifier.width(10.dp))
 
-        // 头像：主色渐变描边环，给会话对象一个识别符号
         Box(
             modifier = Modifier
                 .size(40.dp)
@@ -691,6 +713,130 @@ private fun ChatTopBar(
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(21.dp)
             )
+        }
+    }
+}
+
+/**
+ * Murexide 风格液态悬浮顶栏：
+ * 顶部一层从 surface 渐变到透明的遮罩（让下方消息透出但可读），
+ * 返回 / 标题 / 更多各自是独立的玻璃胶囊，悬浮在内容之上。
+ */
+@Composable
+private fun FloatingChatTopBar(
+    name: String,
+    avatarUrl: String,
+    isGroup: Boolean,
+    liquidBackdrop: Backdrop,
+    hazeState: HazeState,
+    onBack: () -> Unit,
+    onMoreClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val controlSize = 48.dp
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // 顶部渐变遮罩：消息从顶栏下方透出
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            colors.surface.copy(alpha = 0.9f),
+                            colors.surface.copy(alpha = 0.6f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 4.dp)
+                .zIndex(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 返回：圆形玻璃按钮
+            Box(
+                modifier = Modifier
+                    .size(controlSize)
+                    .glassControl(
+                        shape = CircleShape,
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        useGlassBar = true
+                    )
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack, "返回",
+                    tint = colors.onSurface, modifier = Modifier.size(21.dp)
+                )
+            }
+
+            Spacer(Modifier.width(4.dp))
+
+            // 标题：圆角玻璃胶囊（头像 + 名称 + 类型）
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(controlSize)
+                    .glassControl(
+                        shape = RoundedCornerShape(24.dp),
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        useGlassBar = true
+                    )
+                    .clip(RoundedCornerShape(24.dp))
+                    .padding(start = 5.dp, end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RemoteAvatar(
+                    url = avatarUrl,
+                    size = 34.dp,
+                    contentDescription = name.takeIf { it.isNotBlank() }
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = name.ifBlank { "会话" },
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp
+                        ),
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (isGroup) "群聊" else "私聊",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(4.dp))
+
+            // 更多：圆形玻璃按钮
+            Box(
+                modifier = Modifier
+                    .size(controlSize)
+                    .glassControl(
+                        shape = CircleShape,
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        useGlassBar = true
+                    )
+                    .clickable(onClick = onMoreClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.MoreVert, "更多",
+                    tint = colors.onSurfaceVariant, modifier = Modifier.size(21.dp)
+                )
+            }
         }
     }
 }

@@ -202,6 +202,7 @@ fun SettingsScreen(
     val largeScreenMode by settings.largeScreenModeFlow.collectAsState(initial = "auto")
     val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
     val floatingNavEnabled by settings.floatingNavEnabledFlow.collectAsState(initial = true)
+    val floatingTopBar by settings.floatingTopBarFlow.collectAsState(initial = false)
     val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
     val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
     val wsState by WebSocketManager.getInstance().state.collectAsState()
@@ -287,6 +288,7 @@ fun SettingsScreen(
                         largeScreenMode = largeScreenMode,
                         liquidGlassEnabled = liquidGlassEnabled,
                         floatingNavEnabled = floatingNavEnabled,
+                        floatingTopBar = floatingTopBar,
                         motionIntensity = motionIntensity,
                         onTheme = { showThemeDialog = true },
                         onBubble = { page = PAGE_BUBBLE_PREVIEW },
@@ -303,6 +305,9 @@ fun SettingsScreen(
                         },
                         onFloatingNav = { enabled ->
                             scope.launch { settings.setFloatingNavEnabled(enabled) }
+                        },
+                        onFloatingTopBar = { enabled ->
+                            scope.launch { settings.setFloatingTopBar(enabled) }
                         },
                         onMotionIntensity = { value ->
                             scope.launch { settings.setMotionIntensity(value) }
@@ -1068,6 +1073,7 @@ private fun AppearanceContent(
     largeScreenMode: String,
     liquidGlassEnabled: Boolean,
     floatingNavEnabled: Boolean,
+    floatingTopBar: Boolean,
     motionIntensity: Float,
     onTheme: () -> Unit,
     onBubble: () -> Unit,
@@ -1077,6 +1083,7 @@ private fun AppearanceContent(
     onLargeScreen: (Boolean) -> Unit,
     onLiquidGlass: (Boolean) -> Unit,
     onFloatingNav: (Boolean) -> Unit,
+    onFloatingTopBar: (Boolean) -> Unit,
     onMotionIntensity: (Float) -> Unit,
     onGlassPreview: () -> Unit
 ) {
@@ -1103,7 +1110,7 @@ private fun AppearanceContent(
     }
 
     MxGroupHeader("材质")
-    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+    MxSettingsGroup(count = 4) { index, isTop, isBottom ->
         when (index) {
             0 -> MxSettingsItem(
                 title = "液态玻璃",
@@ -1118,6 +1125,13 @@ private fun AppearanceContent(
                 isTop = isTop, isBottom = isBottom,
                 trailing = { MxSwitch(checked = floatingNavEnabled) },
                 onClick = { onFloatingNav(!floatingNavEnabled) }
+            )
+            2 -> MxSettingsItem(
+                title = "悬浮会话顶栏",
+                subtitle = if (floatingTopBar) "顶栏控件悬浮为玻璃胶囊（需开启液态玻璃）" else "关闭（使用普通顶栏）",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = floatingTopBar) },
+                onClick = { onFloatingTopBar(!floatingTopBar) }
             )
             else -> MxSettingsItem(
                 title = "预览效果", subtitle = "实时查看",

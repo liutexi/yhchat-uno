@@ -30,6 +30,8 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_LARGE_SCREEN_MODE = stringPreferencesKey("large_screen_mode")
         private val KEY_LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
         private val KEY_FLOATING_NAV = booleanPreferencesKey("floating_nav")
+        // 会话顶栏：液态悬浮玻璃顶栏（Murexide 风格）
+        private val KEY_FLOATING_TOP_BAR = booleanPreferencesKey("floating_top_bar")
         private val KEY_MOTION_INTENSITY = floatPreferencesKey("motion_intensity")
         private val KEY_GLASS_BLUR = floatPreferencesKey("glass_blur")
         // 会话列表 - 置顶会话显示设置（对齐 MD3 的 display_settings 偏好）
@@ -227,6 +229,15 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setFloatingNavEnabled(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_FLOATING_NAV] = enabled }
+    }
+
+    /** 会话顶栏液态悬浮玻璃；默认关闭（保持普通顶栏） */
+    val floatingTopBarFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_FLOATING_TOP_BAR] ?: false
+    }
+
+    suspend fun setFloatingTopBar(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_FLOATING_TOP_BAR] = enabled }
     }
 
     /** 主题模式流；没设置过时默认深色（Uno 原本就是深色优先） */
