@@ -45,6 +45,17 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_RECENT_EXPRESSIONS = stringPreferencesKey("recent_expressions")
         const val EXPRESSION_SEPARATOR = "\u0001"
         const val MAX_RECENT_EXPRESSIONS = 24
+        // 新人引导：首次登录成功后展示一次，看完置 true
+        private val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+    }
+
+    /** 新人引导是否已完成；默认 false（首次登录需展示） */
+    val onboardingDoneFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_ONBOARDING_DONE] ?: false
+    }
+
+    suspend fun setOnboardingDone(done: Boolean) {
+        context.settingsStore.edit { it[KEY_ONBOARDING_DONE] = done }
     }
 
     // ---- 表情面板：最近使用 ----

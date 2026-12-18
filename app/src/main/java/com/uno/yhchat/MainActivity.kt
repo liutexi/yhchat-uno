@@ -19,6 +19,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
@@ -26,6 +27,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.uno.yhchat.ui.main.MainScreen
 import com.uno.yhchat.ui.login.LoginScreen
+import com.uno.yhchat.ui.onboarding.OnboardingScreen
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.MotionConfig
 import com.uno.yhchat.ui.theme.LocalHazeState
@@ -33,6 +35,7 @@ import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.UnoTheme
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,12 +79,27 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val navController = rememberNavController()
+                val scope = rememberCoroutineScope()
                 NavHost(navController = navController, startDestination = destination) {
                     composable("login") {
                         LoginScreen(
                             onLoginSuccess = { _ ->
+                                // 首次登录成功后：未完成引导先进引导页，否则直接进会话
+                                scope.launch {
+                                    val done = settings.onboardingDoneFlow.firstOrNull() ?: false
+                                    navController.navigate(if (done) "chats" else "onboarding") {
+                                        popUpTo("login") { inclusive = true }
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    composable("onboarding") {
+                        OnboardingScreen(
+                            onFinish = {
+                                scope.launch { settings.setOnboardingDone(true) }
                                 navController.navigate("chats") {
-                                    popUpTo("login") { inclusive = true }
+                                    popUpTo("onboarding") { inclusive = true }
                                 }
                             }
                         )
