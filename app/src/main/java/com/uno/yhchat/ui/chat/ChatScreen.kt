@@ -719,8 +719,8 @@ private fun ChatTopBar(
 
 /**
  * Murexide 风格液态悬浮顶栏：
- * 顶部一层从 surface 渐变到透明的遮罩（让下方消息透出但可读），
- * 返回 / 标题 / 更多各自是独立的玻璃胶囊，悬浮在内容之上。
+ * 不加任何顶部遮罩，返回 / 标题 / 更多各自是独立的玻璃胶囊，
+ * 直接悬浮在消息内容之上，backdrop 采样下方画面呈现真实液态玻璃折射。
  */
 @Composable
 private fun FloatingChatTopBar(
@@ -735,20 +735,6 @@ private fun FloatingChatTopBar(
     val colors = MaterialTheme.colorScheme
     val controlSize = 48.dp
     Box(modifier = Modifier.fillMaxWidth()) {
-        // 顶部渐变遮罩：消息从顶栏下方透出
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            colors.surface.copy(alpha = 0.9f),
-                            colors.surface.copy(alpha = 0.6f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
