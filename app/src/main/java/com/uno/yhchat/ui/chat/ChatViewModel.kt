@@ -764,15 +764,26 @@ class ChatViewModel(
                 val obj = runCatching {
                     Json.parseToJsonElement(item.contentOld).jsonObject
                 }.getOrNull()
+                // 单个字段类型异常不能拖垮整条历史，逐字段兜底
                 fun field(vararg names: String): String = names.firstNotNullOfOrNull { name ->
-                    obj?.get(name)?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    runCatching {
+                        obj?.get(name)?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    }.getOrNull()
                 }.orEmpty()
+                // buttons 可能是「JSON 字符串」也可能是「数组对象」，两种形态都兼容
+                val buttonsRaw = runCatching {
+                    when (val el = obj?.get("buttons")) {
+                        null -> ""
+                        is kotlinx.serialization.json.JsonPrimitive -> el.content
+                        else -> el.toString()   // JsonArray / JsonObject → 直接给 parseMessageButtons
+                    }
+                }.getOrDefault("")
                 EditHistoryEntry(
                     contentType = item.contentType,
                     text = field("text"),
                     imageUrl = field("imageUrl", "image_url"),
                     expressionId = field("expressionId", "expression_id"),
-                    buttons = parseMessageButtons(field("buttons")),
+                    buttons = parseMessageButtons(buttonsRaw),
                     timeMs = item.msgTime
                 )
             }

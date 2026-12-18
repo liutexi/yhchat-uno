@@ -42,7 +42,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.uno.yhchat"   // 用户指定包名
+        // 本地编译（无签名）统一用 com.uno.debug，避免覆盖正式版；CI 注入签名时仍为 com.uno.yhchat
+        applicationId = if (hasReleaseSigning) "com.uno.yhchat" else "com.uno.debug"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -91,7 +92,7 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
+            // applicationId 已在 defaultConfig 按「有无签名」区分，本地统一 com.uno.debug，不再叠加后缀
             versionNameSuffix = "-debug"
         }
         release {
