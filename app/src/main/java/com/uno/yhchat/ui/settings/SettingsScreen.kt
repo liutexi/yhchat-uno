@@ -310,7 +310,7 @@ fun SettingsScreen(
                 }
 
                 PAGE_MESSAGE -> SettingsSubPage(
-                    title = "消息",
+                    title = "控制",
                     onBack = { page = PAGE_HOME }
                 ) {
                     MessageContent(
@@ -662,13 +662,13 @@ private fun SettingsHomePage(
                     onClick = { onOpenPage(PAGE_CHAT_LIST) }
                 )
             )
-        if (matches("消息与连接", "WebSocket 状态与连接测试"))
+        if (matches("控制", "消息操作与实时连接"))
             add(
                 HomeEntry(
-                    icon = Icons.Default.Wifi,
+                    icon = Icons.Default.Build,
                     tint = colors.secondary,
-                    title = "消息与连接",
-                    subtitle = "WebSocket 状态与连接测试",
+                    title = "控制",
+                    subtitle = "消息操作与实时连接",
                     onClick = { onOpenPage(PAGE_MESSAGE) }
                 )
             )
