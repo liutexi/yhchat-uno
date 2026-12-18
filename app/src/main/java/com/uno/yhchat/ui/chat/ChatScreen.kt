@@ -190,6 +190,9 @@ private val BubbleMaxWidth = 272.dp
 /** 当前气泡风格，由设置页驱动；默认 Uno 原创，与 DataStore 默认值一致 */
 private val LocalBubbleStyle = compositionLocalOf { BubbleStyle.UNO }
 
+/** 点击头像打开他人主页：(userId, name, avatarUrl) */
+private val LocalOpenUserProfile = compositionLocalOf<(String, String, String) -> Unit> { { _, _, _ -> } }
+
 /** 匹配 http/https 与 www. 开头的网址 */
 private val URL_PATTERN = Regex(
     pattern = "(https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|www\\.[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+)",
@@ -224,6 +227,7 @@ fun ChatScreen(
     onSessionExpired: () -> Unit = {},
     onOpenBackground: (String, String) -> Unit = { _, _ -> },
     onOpenStickerManager: () -> Unit = {},
+    onOpenUserProfile: (String, String, String) -> Unit = { _, _, _ -> },
     backgroundRefreshToken: Int = 0,
     isLargeScreen: Boolean = false,
     modifier: Modifier = Modifier
@@ -366,7 +370,8 @@ fun ChatScreen(
 
     CompositionLocalProvider(
         LocalBubbleStyle provides bubbleStyle,
-        LocalLiquidGlassBackdrop provides liquidBackdrop
+        LocalLiquidGlassBackdrop provides liquidBackdrop,
+        LocalOpenUserProfile provides onOpenUserProfile
     ) {
     Box(
         modifier = modifier
@@ -970,6 +975,7 @@ private fun MessageRow(
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
+    val openProfile = LocalOpenUserProfile.current
     // Uno 原创气泡带三角尾巴，头像贴底与尾巴对齐才连成一体；
     // 经典风格没有尾巴，头像沿用垂直居中
     val rowAlignment = if (isUno) Alignment.Bottom else Alignment.CenterVertically
@@ -1043,7 +1049,14 @@ private fun MessageRow(
                 InlineAvatar(
                     url = message.sender.avatarUrl,
                     label = message.sender.name,
-                    modifier = Modifier.padding(end = if (isUno) 6.dp else 8.dp)
+                    modifier = Modifier.padding(end = if (isUno) 6.dp else 8.dp),
+                    onClick = {
+                        openProfile(
+                            message.sender.id,
+                            message.sender.name,
+                            message.sender.avatarUrl
+                        )
+                    }
                 )
             } else {
                 Spacer(Modifier.width(AvatarSize + 8.dp))
@@ -1111,7 +1124,8 @@ private fun MessageRow(
 private fun InlineAvatar(
     url: String,
     label: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     // 无头像时不再用彩色底 + 首字，改为中性默认人形图标；
@@ -1120,7 +1134,8 @@ private fun InlineAvatar(
         modifier = modifier
             .size(AvatarSize)
             .clip(CircleShape)
-            .background(colors.surfaceContainerHighest),
+            .background(colors.surfaceContainerHighest)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center
     ) {
         if (url.isNotBlank()) {

@@ -175,6 +175,16 @@ message GetUserResponse {
     string register_time = 7;              // 注册时间 YYYY-MM-DD hh:mm:ss
     int32 online_day = 11;                 // 在线天数
     int32 continuous_online_day = 12;      // 连续在线天数
+    bool is_vip = 13;                      // 是否 VIP
+    VipStatus vip_status = 15;             // VIP 状态
+    ProfileInfo profile_info = 19;         // 用户资料
+    string ip_geo = 20;                    // IP 归属地(国家)
+  }
+  message ProfileInfo {
+    string introduction = 2;               // 简介
+    int32 gender = 3;                      // 1男 2女 3其他
+    string city = 5;                       // 城市
+    string district = 6;                   // 地区
   }
   Data data = 2;
 }

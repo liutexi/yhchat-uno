@@ -26,9 +26,19 @@ import com.uno.yhchat.proto.UserInfo as UserInfoProto
 
 /** 用户详情补充数据：在线天数 + 勋章（供「我的」页使用） */
 data class UserExtras(
+    val id: String = "",
+    val name: String = "",
+    val avatarUrl: String = "",
     val medals: List<String> = emptyList(),
     val onlineDay: Int = 0,
-    val continuousOnlineDay: Int = 0
+    val continuousOnlineDay: Int = 0,
+    val isVip: Boolean = false,
+    val vipStatus: Int = 0,
+    val ipGeo: String = "",
+    val introduction: String = "",
+    val gender: Int = 0,
+    val city: String = "",
+    val registerTime: String = ""
 )
 
 object ProtoDecoder {
@@ -47,9 +57,19 @@ object ProtoDecoder {
         }
         val d = response.data
         UserExtras(
+            id = d.id,
+            name = d.name,
+            avatarUrl = d.avatarUrl,
             medals = d.medalList.map { it.name }.filter { it.isNotBlank() },
             onlineDay = d.onlineDay,
-            continuousOnlineDay = d.continuousOnlineDay
+            continuousOnlineDay = d.continuousOnlineDay,
+            isVip = d.isVip,
+            vipStatus = d.vipStatusValue,
+            ipGeo = d.ipGeo,
+            introduction = d.profileInfo.introduction,
+            gender = d.profileInfo.gender,
+            city = d.profileInfo.city,
+            registerTime = d.registerTime
         )
     }
 
