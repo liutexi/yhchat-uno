@@ -47,6 +47,8 @@ class SettingsDataStore(private val context: Context) {
         const val MAX_RECENT_EXPRESSIONS = 24
         // 新人引导：首次登录成功后展示一次，看完置 true
         private val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        // 自定义字体：存字体文件名（空字符串 = 系统字体）
+        private val KEY_CUSTOM_FONT = stringPreferencesKey("custom_font")
     }
 
     /** 新人引导是否已完成；默认 false（首次登录需展示） */
@@ -56,6 +58,18 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setOnboardingDone(done: Boolean) {
         context.settingsStore.edit { it[KEY_ONBOARDING_DONE] = done }
+    }
+
+    /** 当前自定义字体文件名；空 = 系统字体 */
+    val customFontFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_CUSTOM_FONT] ?: ""
+    }
+
+    suspend fun setCustomFont(fileName: String) {
+        context.settingsStore.edit {
+            if (fileName.isBlank()) it.remove(KEY_CUSTOM_FONT)
+            else it[KEY_CUSTOM_FONT] = fileName
+        }
     }
 
     // ---- 表情面板：最近使用 ----

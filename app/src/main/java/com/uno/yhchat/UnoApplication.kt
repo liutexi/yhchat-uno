@@ -15,6 +15,7 @@ import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.decode.VideoFrameDecoder
+import com.uno.yhchat.data.local.FontRepository
 import com.uno.yhchat.data.local.SettingsDataStore
 import com.uno.yhchat.data.local.TokenDataStore
 import com.uno.yhchat.data.network.RealtimeController
@@ -31,6 +32,9 @@ class UnoApplication : Application(), ImageLoaderFactory {
 
     // 表情仓库：云湖官方表情/表情包 + 第三方表情包目录
     val stickerRepository: StickerRepository by lazy { StickerRepository(tokenDataStore) }
+
+    // 自定义字体仓库：上传字体保存到私有目录
+    val fontRepository: FontRepository by lazy { FontRepository(this) }
 
     // 实时消息：跟随进程常驻，设置里的开关直接控制它的连接
     private val realtimeController: RealtimeController by lazy {

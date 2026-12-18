@@ -9,6 +9,8 @@ package com.uno.yhchat.ui.settings
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -68,6 +70,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -123,6 +126,7 @@ private const val PAGE_GLASS_PREVIEW = 5
 private const val PAGE_BUBBLE_PREVIEW = 6
 private const val PAGE_CHAT_LIST = 7
 private const val PAGE_MENU_PREVIEW = 8
+private const val PAGE_FONT = 9
 
 /** 页面层级：主页 0 / 一级子页 1 / 二级预览页 2 —— 用于判断平推方向 */
 private fun pageDepth(page: Int): Int = when (page) {
@@ -212,6 +216,7 @@ fun SettingsScreen(
     // 消息操作菜单设置
     val menuTrigger by settings.menuTriggerFlow.collectAsState(initial = "long_press")
     val menuStyle by settings.menuStyleFlow.collectAsState(initial = "canary")
+    val customFont by settings.customFontFlow.collectAsState(initial = "")
 
     var page by remember { mutableIntStateOf(PAGE_HOME) }
 
@@ -285,6 +290,7 @@ fun SettingsScreen(
                         onTheme = { showThemeDialog = true },
                         onBubble = { page = PAGE_BUBBLE_PREVIEW },
                         onIcon = { showIconDialog = true },
+                        onFont = { page = PAGE_FONT },
                         onBackground = { onOpenBackground("all", "全局背景") },
                         onLargeScreen = { enabled ->
                             scope.launch {
@@ -356,6 +362,16 @@ fun SettingsScreen(
                     onBack = { page = PAGE_MESSAGE }
                 ) {
                     MessageMenuPreviewContent(menuStyle = menuStyle)
+                }
+
+                PAGE_FONT -> SettingsSubPage(
+                    title = "字体",
+                    onBack = { page = PAGE_APPEARANCE }
+                ) {
+                    FontContent(
+                        currentFont = customFont,
+                        onSelect = { name -> scope.launch { settings.setCustomFont(name) } }
+                    )
                 }
 
                 PAGE_CHAT_LIST -> SettingsSubPage(
@@ -1053,6 +1069,7 @@ private fun AppearanceContent(
     onTheme: () -> Unit,
     onBubble: () -> Unit,
     onIcon: () -> Unit,
+    onFont: () -> Unit,
     onBackground: () -> Unit,
     onLargeScreen: (Boolean) -> Unit,
     onLiquidGlass: (Boolean) -> Unit,
@@ -1076,8 +1093,8 @@ private fun AppearanceContent(
                 isTop = isTop, isBottom = isBottom, onClick = onIcon, showArrow = true
             )
             else -> MxSettingsItem(
-                title = "字体大小", subtitle = "跟随系统",
-                isTop = isTop, isBottom = isBottom
+                title = "字体", subtitle = "系统字体或自定义字体",
+                isTop = isTop, isBottom = isBottom, onClick = onFont, showArrow = true
             )
         }
     }
@@ -1848,5 +1865,120 @@ private fun PreviewMenuItemRow(
         )
         Spacer(Modifier.width(10.dp))
         Text(text = label, fontSize = 14.sp, color = tint)
+    }
+}
+
+// ------------------------------------------------------------
+// 字体设置：系统字体 / 上传字体 / 快速预览
+// ------------------------------------------------------------
+
+@Composable
+private fun FontContent(
+    currentFont: String,
+    onSelect: (String) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
+    val fontRepo = remember { UnoApplication.instance.fontRepository }
+    var fonts by remember { mutableStateOf(fontRepo.listFonts()) }
+
+    fun refresh() { fonts = fontRepo.listFonts() }
+
+    val pickFont = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val saved = fontRepo.saveFont(uri)
+            if (saved != null) {
+                Toast.makeText(context, "字体已导入", Toast.LENGTH_SHORT).show()
+                refresh()
+                onSelect(saved)
+            } else {
+                Toast.makeText(context, "导入失败，请选择 .ttf / .otf 文件", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // 当前字体对应的 FontFamily（用于预览；空 = 系统默认）
+    val previewFamily = remember(currentFont) { fontRepo.fontFamily(currentFont) }
+
+    MxGroupHeader("快速预览")
+    Surface(
+        shape = squircleShape(18.dp),
+        color = colors.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "云湖 chat · Uno 字体预览",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface,
+                fontFamily = previewFamily
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "这是一段用来预览字体的文字，包含中文、English 与 1234567890。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                fontFamily = previewFamily
+            )
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    MxGroupHeader("选择字体")
+    MxSettingsGroup(count = 1 + fonts.size) { index, isTop, isBottom ->
+        if (index == 0) {
+            MxSettingsItem(
+                title = "系统字体",
+                subtitle = if (currentFont.isBlank()) "当前使用中" else "使用系统默认字体",
+                isTop = isTop, isBottom = isBottom,
+                trailing = {
+                    if (currentFont.isBlank()) {
+                        Icon(Icons.Default.Check, null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                    }
+                },
+                onClick = { onSelect("") }
+            )
+        } else {
+            val name = fonts[index - 1]
+            MxSettingsItem(
+                title = name,
+                subtitle = if (currentFont == name) "当前使用中" else "点击应用",
+                isTop = isTop, isBottom = isBottom,
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (currentFont == name) {
+                            Icon(Icons.Default.Check, null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                        }
+                        Icon(
+                            Icons.Default.Close, "删除字体",
+                            tint = colors.error,
+                            modifier = Modifier.size(20.dp).clickable {
+                                val wasCurrent = currentFont == name
+                                if (fontRepo.deleteFont(name)) {
+                                    if (wasCurrent) onSelect("")
+                                    refresh()
+                                    Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                    }
+                },
+                onClick = { onSelect(name) }
+            )
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    androidx.compose.material3.FilledTonalButton(
+        onClick = { pickFont.launch("font/*") },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(Icons.Default.Create, null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("上传字体文件（.ttf / .otf）")
     }
 }

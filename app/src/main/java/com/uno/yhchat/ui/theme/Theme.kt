@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,21 +112,42 @@ private val UnoShapes = Shapes(
     extraLarge = RoundedCornerShape(4.dp),
 )
 
-// 排版：标题收紧字距、加大字重；正文保持默认
-private val UnoTypography = Typography().let { base ->
-    base.copy(
-        displaySmall = TextStyle(
-            fontSize = 40.sp,
-            lineHeight = 44.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-1.5).sp
-        ),
-        headlineSmall = base.headlineSmall.copy(
-            fontWeight = FontWeight.Medium,
-            letterSpacing = (-0.2).sp
-        ),
-        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Medium),
-        labelLarge = base.labelLarge.copy(letterSpacing = 0.sp)
+// 排版：标题收紧字距、加大字重；正文保持默认。
+// fontFamily 非空时把自定义字体应用到全部 15 个 TextStyle，实现全局换字体。
+private fun unoTypography(fontFamily: FontFamily?): Typography {
+    val base = Typography().let { base ->
+        base.copy(
+            displaySmall = TextStyle(
+                fontSize = 40.sp,
+                lineHeight = 44.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-1.5).sp
+            ),
+            headlineSmall = base.headlineSmall.copy(
+                fontWeight = FontWeight.Medium,
+                letterSpacing = (-0.2).sp
+            ),
+            titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Medium),
+            labelLarge = base.labelLarge.copy(letterSpacing = 0.sp)
+        )
+    }
+    if (fontFamily == null) return base
+    return base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = fontFamily),
+        displayMedium = base.displayMedium.copy(fontFamily = fontFamily),
+        displaySmall = base.displaySmall.copy(fontFamily = fontFamily),
+        headlineLarge = base.headlineLarge.copy(fontFamily = fontFamily),
+        headlineMedium = base.headlineMedium.copy(fontFamily = fontFamily),
+        headlineSmall = base.headlineSmall.copy(fontFamily = fontFamily),
+        titleLarge = base.titleLarge.copy(fontFamily = fontFamily),
+        titleMedium = base.titleMedium.copy(fontFamily = fontFamily),
+        titleSmall = base.titleSmall.copy(fontFamily = fontFamily),
+        bodyLarge = base.bodyLarge.copy(fontFamily = fontFamily),
+        bodyMedium = base.bodyMedium.copy(fontFamily = fontFamily),
+        bodySmall = base.bodySmall.copy(fontFamily = fontFamily),
+        labelLarge = base.labelLarge.copy(fontFamily = fontFamily),
+        labelMedium = base.labelMedium.copy(fontFamily = fontFamily),
+        labelSmall = base.labelSmall.copy(fontFamily = fontFamily)
     )
 }
 
@@ -134,11 +156,13 @@ private val UnoTypography = Typography().let { base ->
  *
  * @param themeMode "dark"（默认）/ "light" / "system"，来自设置页，持久化在 DataStore。
  * @param glassBlur 液态玻璃模糊强度倍率，来自设置页；0=不模糊，1=标准，2=强。
+ * @param fontFamily 自定义字体；null = 系统字体。
  */
 @Composable
 fun UnoTheme(
     themeMode: String = ThemeMode.DARK,
     glassBlur: Float = 1f,
+    fontFamily: FontFamily? = null,
     content: @Composable () -> Unit
 ) {
     val dark = when (themeMode) {
@@ -167,7 +191,7 @@ fun UnoTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         shapes = UnoShapes,
-        typography = UnoTypography,
+        typography = remember(fontFamily) { unoTypography(fontFamily) },
         content = {
             // 液态玻璃材质：轮廓样式、模糊倍率、高级材质开关
             CompositionLocalProvider(
