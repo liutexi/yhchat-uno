@@ -489,12 +489,22 @@ fun ChatScreen(
     }
 
     // 编辑历史弹窗：点击气泡「已编辑」后，按消息类型还原各次编辑前的内容
-    if (editHistoryMsgId != null) {
+    // 历史里自带的按钮点击时，用原消息(msgId/senderId)发请求，即「发送原来的请求」
+    editHistoryMsgId?.let { hid ->
+        val historyMsg = state.messages.firstOrNull { it.msgId == hid }
         EditHistoryDialog(
             entries = editHistory,
             loading = editHistoryLoading,
             onDismiss = { editHistoryMsgId = null },
-            onImageClick = { viewerUrl = it }
+            onImageClick = { viewerUrl = it },
+            onButtonClick = { button ->
+                if (historyMsg != null) handleButtonClick(button, historyMsg)
+                else if (button.actionType == BUTTON_ACTION_COPY) {
+                    clipboardManager.setText(AnnotatedString(button.value))
+                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                }
+                Unit
+            }
         )
     }
 
@@ -1884,7 +1894,7 @@ private fun UnsupportedBubble(contentColor: Color) {
  * 样式是轻量描边胶囊，颜色从气泡正文色派生，深浅色/两种气泡风格自适应。
  */
 @Composable
-private fun MessageButtonGroup(
+internal fun MessageButtonGroup(
     rows: List<ButtonRow>,
     contentColor: Color,
     accentColor: Color,

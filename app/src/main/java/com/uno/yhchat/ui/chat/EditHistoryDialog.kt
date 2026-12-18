@@ -108,13 +108,15 @@ private fun ehTypeLabel(type: Int): String = when (type) {
  * @param loading 是否正在加载
  * @param onDismiss 关闭回调
  * @param onImageClick 点击编辑前图片时看大图
+ * @param onButtonClick 点击编辑前消息自带的按钮（打开链接/复制/上报）
  */
 @Composable
 fun EditHistoryDialog(
     entries: List<EditHistoryEntry>,
     loading: Boolean,
     onDismiss: () -> Unit,
-    onImageClick: (String) -> Unit = {}
+    onImageClick: (String) -> Unit = {},
+    onButtonClick: (MessageButton) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val motion = LocalMotionConfig.current
@@ -185,7 +187,8 @@ fun EditHistoryDialog(
                                     version = index + 1,
                                     entry = entry,
                                     isLast = index == entries.lastIndex,
-                                    onImageClick = onImageClick
+                                    onImageClick = onImageClick,
+                                    onButtonClick = onButtonClick
                                 )
                             }
                         }
@@ -277,7 +280,8 @@ private fun EditHistoryItem(
     version: Int,
     entry: EditHistoryEntry,
     isLast: Boolean,
-    onImageClick: (String) -> Unit
+    onImageClick: (String) -> Unit,
+    onButtonClick: (MessageButton) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     Row(modifier = Modifier.fillMaxWidth()) {
@@ -353,19 +357,25 @@ private fun EditHistoryItem(
 
                 Spacer(Modifier.height(8.dp))
 
-                EditHistoryContent(entry = entry, onImageClick = onImageClick)
+                EditHistoryContent(
+                    entry = entry,
+                    onImageClick = onImageClick,
+                    onButtonClick = onButtonClick
+                )
             }
         }
     }
 }
 
-/** 按编辑前的消息类型还原内容 */
+/** 按编辑前的消息类型还原内容 + 展示该版本自带的按钮 */
 @Composable
 private fun EditHistoryContent(
     entry: EditHistoryEntry,
-    onImageClick: (String) -> Unit
+    onImageClick: (String) -> Unit,
+    onButtonClick: (MessageButton) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    Column {
     when {
         // 图片：显示缩略图，点击看大图
         entry.contentType == EHType.IMAGE && entry.imageUrl.isNotBlank() -> {
@@ -422,6 +432,17 @@ private fun EditHistoryContent(
                 )
             )
         }
+    }
+
+    // 编辑前消息自带的按钮：点击可打开链接/复制/上报（用原消息信息发请求）
+    if (entry.buttons.isNotEmpty()) {
+        MessageButtonGroup(
+            rows = entry.buttons,
+            contentColor = colors.onSurface,
+            accentColor = colors.primary,
+            onButtonClick = onButtonClick
+        )
+    }
     }
 }
 

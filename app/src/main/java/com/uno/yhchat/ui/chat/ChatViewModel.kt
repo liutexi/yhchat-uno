@@ -772,6 +772,7 @@ class ChatViewModel(
                     text = field("text"),
                     imageUrl = field("imageUrl", "image_url"),
                     expressionId = field("expressionId", "expression_id"),
+                    buttons = parseMessageButtons(field("buttons")),
                     timeMs = item.msgTime
                 )
             }
@@ -808,6 +809,7 @@ data class EditHistoryEntry(
     val text: String = "",
     val imageUrl: String = "",
     val expressionId: String = "",
+    val buttons: List<ButtonRow> = emptyList(),
     val timeMs: Long = 0L
 )
 
