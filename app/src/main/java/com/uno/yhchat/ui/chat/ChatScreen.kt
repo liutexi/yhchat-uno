@@ -1272,7 +1272,8 @@ private fun MessageBubble(
                         text = message.content.text,
                         textColor = textColor,
                         linkColor = if (outgoing) textColor else colors.primary,
-                        contentColor = textColor
+                        contentColor = textColor,
+                        onImageClick = onImageClick
                     )
                 } else if (!MessageType.isTextual(message.contentType)) {
                     UnsupportedBubble(contentColor = textColor)
@@ -1306,12 +1307,19 @@ private fun MessageBubble(
                     )
                 }
 
-                // md 角标：markdown 消息在气泡右下角标出「MD」，对方和自己发的都显示
+                // md 角标 + 时间：markdown 消息在气泡右下角标出「MD」与发送时间
                 if (isMarkdown) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(
+                            text = formatBubbleTime(message.sendTimestampMs),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = textColor.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
                         Text(
                             text = "MD",
                             style = MaterialTheme.typography.labelSmall.copy(
@@ -1645,7 +1653,8 @@ private fun MarkdownBubble(
     text: String,
     textColor: Color,
     linkColor: Color,
-    contentColor: Color
+    contentColor: Color,
+    onImageClick: (String) -> Unit
 ) {
     val bodyStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
     val typography = markdownTypography(
@@ -1706,15 +1715,31 @@ private fun MarkdownBubble(
                     typography = typography,
                     colors = colors
                 )
+
+                is MdPart.Image -> {
+                    val url = remember(part.url) { avatarImageUrl(part.url, sizePx = 720) }
+                    if (url != null) {
+                        AsyncImage(
+                            model = url,
+                            contentDescription = part.alt.ifBlank { "图片" },
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(squircleShape(12.dp))
+                                .clickable { onImageClick(part.url) }
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/** Markdown 文本的一个片段：普通文本 或 HTML 折叠块 */
+/** Markdown 文本的一个片段：普通文本 / HTML 折叠块 / 图片 */
 private sealed interface MdPart {
     data class Text(val markdown: String) : MdPart
     data class Details(val summary: String, val body: String, val open: Boolean) : MdPart
+    data class Image(val alt: String, val url: String) : MdPart
 }
 
 /** `<details open>` 里的 open 表示默认展开 */
@@ -1722,6 +1747,16 @@ private val DETAILS_BLOCK_REGEX = Regex(
     """<details\b([^>]*)>\s*<summary>(.*?)</summary>(.*?)</details>""",
     RegexOption.DOT_MATCHES_ALL
 )
+
+/** Markdown 图片语法 ![alt](url) */
+private val MD_IMAGE_REGEX = Regex("""!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)""")
+
+/** 统一的 token：details 块或图片，带区间与解析结果 */
+private sealed interface MdToken {
+    val range: IntRange
+    data class Details(override val range: IntRange, val m: MatchResult) : MdToken
+    data class Image(override val range: IntRange, val alt: String, val url: String) : MdToken
+}
 /** 服务端在不支持折叠时附带的降级提示行，支持后就不再显示 */
 private val FOLD_FALLBACK_HINT = "不支持折叠元素加载"
 
@@ -1730,21 +1765,34 @@ private val FOLD_FALLBACK_HINT = "不支持折叠元素加载"
  * 无 `<details>` 时原样返回单个文本段，保证零额外开销与行为不变。
  */
 private fun parseMarkdownParts(raw: String): List<MdPart> {
-    val matches = DETAILS_BLOCK_REGEX.findAll(raw).toList()
-    if (matches.isEmpty()) return listOf(MdPart.Text(stripFoldHint(raw)))
+    // 收集两类 token：折叠块 + 图片，按出现位置排序后统一切分
+    val tokens = buildList<MdToken> {
+        DETAILS_BLOCK_REGEX.findAll(raw).forEach { add(MdToken.Details(it.range, it)) }
+        MD_IMAGE_REGEX.findAll(raw).forEach { m ->
+            add(MdToken.Image(m.range, m.groupValues[1], m.groupValues[2]))
+        }
+    }.sortedBy { it.range.first }
+
+    if (tokens.isEmpty()) return listOf(MdPart.Text(stripFoldHint(raw)))
 
     val parts = mutableListOf<MdPart>()
     var cursor = 0
-    for (m in matches) {
-        val leading = raw.substring(cursor, m.range.first)
-        val leadingClean = stripFoldHint(leading).trim()
-        if (leadingClean.isNotBlank()) parts += MdPart.Text(leadingClean)
+    for (token in tokens) {
+        val leading = stripFoldHint(raw.substring(cursor, token.range.first)).trim()
+        if (leading.isNotBlank()) parts += MdPart.Text(leading)
 
-        val open = m.groupValues[1].contains("open", ignoreCase = true)
-        val summary = m.groupValues[2].trim().ifBlank { "详细信息" }
-        val body = preserveLineBreaks(stripFoldHint(m.groupValues[3]).trim())
-        parts += MdPart.Details(summary = summary, body = body, open = open)
-        cursor = m.range.last + 1
+        when (token) {
+            is MdToken.Details -> {
+                val m = token.m
+                val open = m.groupValues[1].contains("open", ignoreCase = true)
+                val summary = m.groupValues[2].trim().ifBlank { "详细信息" }
+                val body = preserveLineBreaks(stripFoldHint(m.groupValues[3]).trim())
+                parts += MdPart.Details(summary = summary, body = body, open = open)
+            }
+
+            is MdToken.Image -> parts += MdPart.Image(token.alt, token.url)
+        }
+        cursor = token.range.last + 1
     }
     val trailing = stripFoldHint(raw.substring(cursor)).trim()
     if (trailing.isNotBlank()) parts += MdPart.Text(trailing)
