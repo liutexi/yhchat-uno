@@ -20,6 +20,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,16 +109,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import coil.imageLoader
 import com.uno.yhchat.BuildConfig
+import com.uno.yhchat.R
 import com.uno.yhchat.UnoApplication
+import com.uno.yhchat.data.network.ApiClient
+import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.WebSocketManager
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -125,6 +132,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.squircleShape
+import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.buildCustomColorScheme
 import com.uno.yhchat.ui.theme.LocalHazeState
@@ -242,6 +250,21 @@ fun SettingsScreen(
     val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
     val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
     val wsState by WebSocketManager.getInstance().state.collectAsState()
+
+    // 自身头像（气泡预览里「我方」用真实头像）
+    var myAvatarUrl by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        runCatching {
+            val token = UnoApplication.instance.tokenDataStore.tokenFlow.firstOrNull()
+            if (!token.isNullOrBlank()) {
+                val resp = ApiClient.apiService.getUserInfo(token)
+                val bytes = resp.takeIf { it.isSuccessful }?.body()?.bytes()
+                if (bytes != null) {
+                    myAvatarUrl = ProtoDecoder.decodeUserInfo(bytes).getOrNull()?.avatarUrl.orEmpty()
+                }
+            }
+        }
+    }
 
     // 置顶会话设置
     val showSticky by settings.showStickyConversationsFlow.collectAsState(initial = true)
@@ -393,6 +416,7 @@ fun SettingsScreen(
                         avatarTheme = bubbleAvatarTheme,
                         showMyAvatar = showMyBubbleAvatar,
                         showTags = showMsgTags,
+                        myAvatarUrl = myAvatarUrl,
                         onSelect = { scope.launch { settings.setBubbleStyle(it) } },
                         onCornerChange = { scope.launch { settings.setBubbleCornerRadius(it) } },
                         onOpacityChange = { scope.launch { settings.setBubbleOpacity(it) } },
@@ -1847,7 +1871,7 @@ private fun themeModeLabel(mode: String): String = when (mode) {
 }
 
 private fun bubbleStyleLabel(style: String): String = when (style) {
-    BubbleStyle.CLASSIC -> "经典"
+    BubbleStyle.CLASSIC -> "Telegram"
     else -> "Uno 原创"
 }
 
@@ -1950,6 +1974,7 @@ private fun BubblePreviewContent(
     avatarTheme: Boolean,
     showMyAvatar: Boolean,
     showTags: Boolean,
+    myAvatarUrl: String,
     onSelect: (String) -> Unit,
     onCornerChange: (Float) -> Unit,
     onOpacityChange: (Float) -> Unit,
@@ -1983,7 +2008,8 @@ private fun BubblePreviewContent(
                 senderName = "那狗吧",
                 tags = listOf("化学式" to "#66CCFF", "Hi" to "#6DB4FF"),
                 seedColor = Color(0xFF42A5F5),
-                avatarLabel = "那"
+                avatarLabel = "那",
+                avatarRes = R.drawable.peer_avatar
             )
             PreviewBubble(
                 outgoing = false,
@@ -1995,7 +2021,8 @@ private fun BubblePreviewContent(
                 showMyAvatar = showMyAvatar,
                 showTags = showTags,
                 seedColor = Color(0xFF42A5F5),
-                avatarLabel = "那"
+                avatarLabel = "那",
+                avatarRes = R.drawable.peer_avatar
             )
             PreviewBubble(
                 outgoing = true,
@@ -2007,7 +2034,8 @@ private fun BubblePreviewContent(
                 showMyAvatar = showMyAvatar,
                 showTags = showTags,
                 seedColor = Color(0xFFFF8A65),
-                avatarLabel = "我"
+                avatarLabel = "我",
+                avatarUrl = myAvatarUrl
             )
         }
     }
@@ -2024,8 +2052,8 @@ private fun BubblePreviewContent(
             )
         } else {
             MxSettingsItem(
-                title = "经典",
-                subtitle = "大圆角 · 组内粘连 · 淡紫容器色",
+                title = "Telegram",
+                subtitle = "经典圆角 · 弯曲尖角尾巴 · 浅绿/白气泡",
                 isTop = isTop, isBottom = isBottom,
                 trailing = if (!isUno) {{ Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary) }} else null,
                 onClick = { onSelect(BubbleStyle.CLASSIC) }
@@ -2087,7 +2115,7 @@ private fun BubblePreviewContent(
     }
 }
 
-/** 气泡预览：按 Murexide 的气泡规则渲染示例，包含头像取色、圆角与透明度 */
+/** 气泡预览：Uno 原创 / Telegram 两种风格，包含头像取色、圆角与透明度 */
 @Composable
 private fun PreviewBubble(
     outgoing: Boolean,
@@ -2102,7 +2130,9 @@ private fun PreviewBubble(
     avatarLabel: String,
     showName: Boolean = false,
     senderName: String = "",
-    tags: List<Pair<String, String>> = emptyList()
+    tags: List<Pair<String, String>> = emptyList(),
+    avatarRes: Int? = null,
+    avatarUrl: String = ""
 ) {
     val base = MaterialTheme.colorScheme
     val isDay = base.background.luminance() > 0.5f
@@ -2111,14 +2141,19 @@ private fun PreviewBubble(
         if (avatarTheme) buildCustomColorScheme(base, seedColor, isDay) else base
     }
     val colors = scheme
+    // Telegram 经典配色：自己浅绿/深蓝，对方白/深灰
+    val tgOutgoing = if (isDay) Color(0xFFE3FFC6) else Color(0xFF2B5278)
+    val tgIncoming = if (isDay) Color(0xFFFFFFFF) else Color(0xFF1F2C3A)
+    val tgOutgoingText = if (isDay) Color(0xFF1C1C1C) else Color(0xFFFFFFFF)
     val bubbleColor = when {
         outgoing && isUno -> colors.primary.copy(alpha = opacity)
-        outgoing -> colors.primaryContainer.copy(alpha = opacity)
+        outgoing -> tgOutgoing.copy(alpha = opacity)
+        !isUno -> tgIncoming.copy(alpha = opacity)
         else -> colors.surfaceContainerHigh.copy(alpha = opacity)
     }
     val textColor = when {
         outgoing && isUno -> colors.onPrimary
-        outgoing -> colors.onPrimaryContainer
+        outgoing -> tgOutgoingText
         else -> colors.onSurface
     }
     val radius = cornerRadius.coerceIn(0f, 24f).dp
@@ -2127,7 +2162,8 @@ private fun PreviewBubble(
         if (outgoing) RoundedCornerShape(radius, radius, smallRadius, radius)
         else RoundedCornerShape(radius, radius, radius, smallRadius)
     } else {
-        RoundedCornerShape(radius, radius, smallRadius, smallRadius)
+        // Telegram：四角均匀圆角约 12dp
+        RoundedCornerShape(12.dp)
     }
     val showAvatar = if (outgoing) showMyAvatar else true
     val avatarColor = if (avatarTheme) seedColor else colors.primary
@@ -2138,7 +2174,7 @@ private fun PreviewBubble(
         verticalAlignment = Alignment.Bottom
     ) {
         if (!outgoing) {
-            PreviewAvatarCircle(avatarLabel, avatarColor)
+            PreviewAvatar(label = avatarLabel, color = avatarColor, resId = avatarRes, url = avatarUrl)
             Spacer(Modifier.width(8.dp))
         }
         Column(horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {
@@ -2176,9 +2212,43 @@ private fun PreviewBubble(
         if (outgoing) {
             if (showAvatar) {
                 Spacer(Modifier.width(8.dp))
-                PreviewAvatarCircle(avatarLabel, avatarColor)
+                PreviewAvatar(label = avatarLabel, color = avatarColor, resId = avatarRes, url = avatarUrl)
             }
         }
+    }
+}
+
+/** 预览头像：优先本地资源，其次网络 URL，都没有则用色块+首字兜底 */
+@Composable
+private fun PreviewAvatar(
+    label: String,
+    color: Color,
+    resId: Int? = null,
+    url: String = ""
+) {
+    val modifier = Modifier
+        .size(30.dp)
+        .clip(CircleShape)
+    when {
+        resId != null -> {
+            Image(
+                painter = painterResource(resId),
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+            )
+        }
+
+        url.isNotBlank() -> {
+            AsyncImage(
+                model = url,
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+            )
+        }
+
+        else -> PreviewAvatarCircle(label, color)
     }
 }
 

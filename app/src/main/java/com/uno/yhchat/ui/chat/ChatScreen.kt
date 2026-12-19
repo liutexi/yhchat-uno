@@ -1531,14 +1531,18 @@ private fun MessageBubble(
         if (outgoing) RoundedCornerShape(fullRadius, fullRadius, smallRadius, fullRadius)
         else RoundedCornerShape(fullRadius, fullRadius, fullRadius, smallRadius)
     } else {
+        // Telegram 风格：四角均匀圆角（约 12dp），组内粘连时首尾圆角收窄；
+        // 组底朝向头像侧收直角，与 Telegram 尾巴连成一体。
+        val tgRadius = 12.dp
+        val tgSmall = 5.dp
         RoundedCornerShape(
-            topStart = if (outgoing) fullRadius else if (isGroupTop) fullRadius else smallRadius,
-            topEnd = if (!outgoing) fullRadius else if (isGroupTop) fullRadius else smallRadius,
-            bottomStart = if (outgoing) fullRadius else if (isGroupBottom && !isImage) 0.dp else smallRadius,
-            bottomEnd = if (!outgoing) fullRadius else if (isGroupBottom && !isImage) 0.dp else smallRadius
+            topStart = if (outgoing) tgRadius else if (isGroupTop) tgRadius else tgSmall,
+            topEnd = if (!outgoing) tgRadius else if (isGroupTop) tgRadius else tgSmall,
+            bottomStart = if (outgoing) tgRadius else if (isGroupBottom && !isImage) 0.dp else tgSmall,
+            bottomEnd = if (!outgoing) tgRadius else if (isGroupBottom && !isImage) 0.dp else tgSmall
         )
     }
-    // Uno 每条非图片消息都带三角尾巴；经典只有组底才有尾巴
+    // Uno 每条非图片消息都带三角尾巴；Telegram 风格只有组底才有尾巴
     val hasTail = !isImage && (isUno || isGroupBottom)
     val isDayTheme = baseColors.background.luminance() > 0.5f
     val avatarUrlForTheme = if (outgoing) {
@@ -1554,14 +1558,19 @@ private fun MessageBubble(
         isDay = isDayTheme
     ) {
     val colors = MaterialTheme.colorScheme
+    // Telegram 经典配色：自己发的浅绿/深蓝，对方白/深灰；深浅主题自适应。
+    val tgOutgoing = if (isDayTheme) Color(0xFFE3FFC6) else Color(0xFF2B5278)
+    val tgIncoming = if (isDayTheme) Color(0xFFFFFFFF) else Color(0xFF1F2C3A)
+    val tgOutgoingText = if (isDayTheme) Color(0xFF1C1C1C) else Color(0xFFFFFFFF)
     val bubbleColor = when {
         outgoing && isUno -> colors.primary.copy(alpha = settings.opacity)
-        outgoing -> colors.primaryContainer.copy(alpha = settings.opacity)
+        outgoing -> tgOutgoing.copy(alpha = settings.opacity)
+        !isUno -> tgIncoming.copy(alpha = settings.opacity)
         else -> colors.surfaceContainerHigh.copy(alpha = settings.opacity)
     }
     val textColor = when {
         outgoing && isUno -> colors.onPrimary
-        outgoing -> colors.onPrimaryContainer
+        outgoing -> tgOutgoingText
         else -> colors.onSurface
     }
     // Uno 柔和阴影：对方淡黑、自己主色调，对应 0dp/1.5dp 的轻投影
@@ -1574,7 +1583,7 @@ private fun MessageBubble(
             when {
                 !hasTail -> Spacer(Modifier.width(12.dp))
                 isUno -> TriangleTail(color = bubbleColor, isMine = false)
-                else -> BubbleTail(color = bubbleColor, isMine = false)
+                else -> TelegramTail(color = bubbleColor, isMine = false)
             }
         }
 
@@ -1759,7 +1768,7 @@ private fun MessageBubble(
             when {
                 !hasTail -> Spacer(Modifier.width(12.dp))
                 isUno -> TriangleTail(color = bubbleColor, isMine = true)
-                else -> BubbleTail(color = bubbleColor, isMine = true)
+                else -> TelegramTail(color = bubbleColor, isMine = true)
             }
         }
     }
@@ -1884,6 +1893,34 @@ private fun BubbleTail(
         clipRect(left = 0f, top = 0f, right = w, bottom = h) {
             drawPath(path = diffPath, color = color)
         }
+    }
+}
+
+/**
+ * Telegram 风格气泡尾巴：贴在气泡底部、朝向头像一侧的弯曲尖角。
+ * 一条边与气泡侧边齐平，另一条边用二次贝塞尔向内凹，尖端朝下——Telegram 标志性小勾。
+ * isMine=false 尖朝左（对方），isMine=true 尖朝右（自己）。
+ */
+@Composable
+private fun TelegramTail(color: Color, isMine: Boolean) {
+    Canvas(modifier = Modifier.size(width = 10.dp, height = 11.dp)) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            if (isMine) {
+                // 尖朝右：右边缘竖直，左边缘向内凹
+                moveTo(w, 0f)
+                lineTo(w, h)
+                quadraticBezierTo(w * 0.15f, h * 0.5f, 0f, 0f)
+            } else {
+                // 尖朝左：左边缘竖直，右边缘向内凹
+                moveTo(0f, 0f)
+                lineTo(0f, h)
+                quadraticBezierTo(w * 0.85f, h * 0.5f, w, 0f)
+            }
+            close()
+        }
+        drawPath(path = path, color = color)
     }
 }
 
