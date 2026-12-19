@@ -8,7 +8,6 @@ package com.uno.yhchat.ui.chat
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /** 气泡最终配色：background 同时用于气泡本体与尾巴，content 用于正文 */
@@ -71,7 +70,7 @@ internal fun resolveBubbleShape(
     isImage: Boolean,
     cornerRadius: Float,
     standalone: Boolean = false
-): Shape {
+): RoundedCornerShape {
     if (isUno) {
         val safeRadius = cornerRadius.coerceIn(0f, 24f)
         val full = safeRadius.dp
