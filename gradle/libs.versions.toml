@@ -27,6 +27,8 @@ okhttp = "4.12.0"
 serialization = "1.8.0"
 datastore = "1.1.1"
 coil = "2.7.0"
+# HTML 消息解析（canary htmltext 引擎依赖 ksoup）
+ksoupHtml = "0.6.0"
 # Markdown 渲染：0.46.0 由 Kotlin 2.4.21 编译，与本项目 Kotlin 版本一致
 markdownRenderer = "0.46.0"
 # 液态玻璃双库：backdrop 负责折射玻璃，haze 负责毛玻璃降级。
@@ -82,6 +84,9 @@ coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coi
 coil-gif = { group = "io.coil-kt", name = "coil-gif", version.ref = "coil" }
 coil-video = { group = "io.coil-kt", name = "coil-video", version.ref = "coil" }
 coil-svg = { group = "io.coil-kt", name = "coil-svg", version.ref = "coil" }
+
+# ---- HTML 消息解析（ksoup）----
+ksoup-html = { group = "com.mohamedrejeb.ksoup", name = "ksoup-html", version.ref = "ksoupHtml" }
 
 # ---- Markdown 渲染（m3 模块已传递依赖 core，Gradle 按 module metadata 自动选 Android 变体）----
 markdown-renderer-m3 = { group = "com.mikepenz", name = "multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }

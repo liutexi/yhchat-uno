@@ -209,6 +209,9 @@ dependencies {
     implementation(libs.coil.video)
     implementation(libs.coil.svg)
 
+    // ---- HTML 消息解析（ksoup）：htmltext 渲染引擎 ----
+    implementation(libs.ksoup.html)
+
     // ---- Markdown 渲染：富文本消息（m3 主题，0.46.0 匹配 Kotlin 2.4.21）----
     implementation(libs.markdown.renderer.m3)
 

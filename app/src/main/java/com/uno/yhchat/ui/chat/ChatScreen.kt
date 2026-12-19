@@ -164,6 +164,7 @@ import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownColors
 import com.mikepenz.markdown.model.MarkdownTypography
+import com.uno.yhchat.ui.chat.htmltext.HtmlTextMessage
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
@@ -205,6 +206,7 @@ private object MessageType {
     const val TEXT = 1
     const val IMAGE = 2
     const val MARKDOWN = 3
+    const val HTML = 8
     const val EXPRESSION = 7
     const val TIP = 9
 
@@ -1320,6 +1322,7 @@ private fun MessageBubble(
             (message.contentType == MessageType.EXPRESSION &&
                     message.content.imageUrl.isNotBlank())
     val isMarkdown = message.contentType == MessageType.MARKDOWN
+    val isHtml = message.contentType == MessageType.HTML
 
     // 经典风格：18dp 大圆角 + 组内粘连 + 仅组底收直角画四分之一圆尾巴。
     // Uno 原创：单侧收角的卡片式气泡（左下/右下 4dp），每条独立、带三角尾巴与柔和阴影——
@@ -1422,6 +1425,20 @@ private fun MessageBubble(
                         contentColor = textColor,
                         onImageClick = onImageClick
                     )
+                } else if (isHtml) {
+                    // HTML 消息（contentType 8）：canary htmltext 引擎渲染全部标签，
+                    // 图片带 Referer、链接可点、深浅色自适应。
+                    val uriHandler = LocalUriHandler.current
+                    HtmlTextMessage(
+                        html = message.content.text,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        color = textColor,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp, lineHeight = 20.sp
+                        ),
+                        onUriClick = { url -> runCatching { uriHandler.openUri(url) } },
+                        onImageClick = onImageClick
+                    )
                 } else if (!MessageType.isTextual(message.contentType)) {
                     UnsupportedBubble(contentColor = textColor)
                 } else {
@@ -1454,8 +1471,8 @@ private fun MessageBubble(
                     )
                 }
 
-                // md 角标 + 时间：markdown 消息在气泡右下角标出「MD」与发送时间
-                if (isMarkdown) {
+                // 富文本角标 + 时间：markdown 标「MD」、HTML 标「</>」，都在右下角显示发送时间
+                if (isMarkdown || isHtml) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
@@ -1468,7 +1485,7 @@ private fun MessageBubble(
                             modifier = Modifier.padding(end = 6.dp)
                         )
                         Text(
-                            text = "MD",
+                            text = if (isHtml) "</>" else "MD",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
