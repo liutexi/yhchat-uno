@@ -390,10 +390,13 @@ class ChatViewModel(
         }
     }
 
-    /** 发送文本消息；quote 非空时作为引用消息发出（parent_id = 被引用消息 id） */
+    /**
+     * 发送文本消息；quote 非空时作为引用消息发出（parent_id = 被引用消息 id）。
+     * 纯空格消息也允许发送：只拦截真正的空串，普通文本仍去掉首尾空白。
+     */
     fun sendText(text: String, quote: QuoteTarget? = null) {
-        val body = text.trim()
-        if (body.isEmpty()) return
+        if (text.isEmpty()) return
+        val body = if (text.isBlank()) text else text.trim()
 
         val msgId = UUID.randomUUID().toString().replace("-", "")
         val pending = ChatMessage(
@@ -427,8 +430,8 @@ class ChatViewModel(
      * 乐观更新本地文本与 edit 时间；失败回滚到原文。
      */
     fun editMessage(msgId: String, newText: String) {
-        val body = newText.trim()
-        if (body.isEmpty()) return
+        if (newText.isEmpty()) return
+        val body = if (newText.isBlank()) newText else newText.trim()
         viewModelScope.launch {
             val original = _uiState.value.messages.firstOrNull { it.msgId == msgId }
                 ?: return@launch

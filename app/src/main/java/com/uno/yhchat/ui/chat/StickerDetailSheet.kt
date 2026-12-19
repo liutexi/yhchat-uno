@@ -24,11 +24,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -45,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -103,7 +111,7 @@ fun StickerDetailSheet(
                     error = "表情包详情加载失败"
                 }
             }
-            // 2) 个人收藏表情（表情 15 字段是字符串 ID）
+            // 2) 个人收藏表情（expression_id 是字符串 ID）
             if (content.expressionId.isNotBlank() && content.expressionId != "0") {
                 expression = repo.listExpressions().firstOrNull { expr ->
                     expr.id.toString() == content.expressionId ||
@@ -159,325 +167,343 @@ fun StickerDetailSheet(
         else -> "表情"
     }
     val packItems = currentPack?.stickerItems?.filter { it.delFlag == 0 }.orEmpty()
+    val sourceLabel = when {
+        currentPack != null -> "表情包"
+        currentExpression != null -> "个人收藏"
+        loading -> "加载中"
+        else -> "表情"
+    }
+    val detailId = when {
+        content.stickerItemId > 0 -> content.stickerItemId.toString()
+        stickerItem != null -> stickerItem.id.toString()
+        currentExpression != null -> currentExpression.id.toString()
+        else -> ""
+    }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = colors.surfaceContainerLow
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        containerColor = colors.surfaceContainerLow,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 4.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(colors.onSurfaceVariant.copy(alpha = 0.35f))
+            )
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
+                .padding(horizontal = 18.dp)
+                .padding(top = 6.dp, bottom = 22.dp)
                 .navigationBarsPadding()
         ) {
-            // 头部：表情预览 + 名称 + 来源
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(96.dp)
-                        .clip(squircleShape(24.dp))
-                        .background(colors.surfaceContainerHighest)
-                        .border(
-                            0.5.dp,
-                            colors.outlineVariant.copy(alpha = 0.5f),
-                            squircleShape(24.dp)
+            // 头部英雄区：表情预览 + 名称 + 来源徽章
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(squircleShape(28.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                colors.primary.copy(alpha = 0.18f),
+                                colors.tertiary.copy(alpha = 0.08f),
+                                colors.surfaceContainerHigh.copy(alpha = 0.55f)
+                            )
                         )
-                        .padding(8.dp),
-                    contentAlignment = Alignment.Center
+                    )
+                    .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f), squircleShape(28.dp))
+                    .padding(horizontal = 18.dp, vertical = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (previewUrl != null) {
-                        AsyncImage(
-                            model = previewUrl,
-                            contentDescription = itemName,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Text("?", color = colors.onSurfaceVariant, fontSize = 26.sp)
+                    Box(
+                        modifier = Modifier
+                            .size(116.dp)
+                            .clip(squircleShape(30.dp))
+                            .background(colors.surfaceContainerLowest.copy(alpha = 0.55f))
+                            .border(
+                                0.5.dp,
+                                colors.outlineVariant.copy(alpha = 0.35f),
+                                squircleShape(30.dp)
+                            )
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (previewUrl != null) {
+                            AsyncImage(
+                                model = previewUrl,
+                                contentDescription = itemName,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text("?", color = colors.onSurfaceVariant, fontSize = 28.sp)
+                        }
                     }
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                    Spacer(Modifier.height(14.dp))
                     Text(
                         text = itemName,
                         style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         color = colors.onSurface,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = when {
-                            currentPack != null -> "来自表情包「${currentPack.name.ifBlank { "未命名" }}」"
-                            currentExpression != null -> "来自个人收藏表情"
-                            loading -> "正在查找所属表情包…"
-                            else -> "未找到所属表情包"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            if (loading) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = colors.primary
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "正在加载表情详情…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-
-            // 单个表情详情
-            DetailSection("表情详情") {
-                DetailRow("名称", itemName)
-                DetailRow(
-                    "表情 ID",
-                    when {
-                        content.stickerItemId > 0 -> content.stickerItemId.toString()
-                        stickerItem != null -> stickerItem.id.toString()
-                        currentExpression != null -> currentExpression.id.toString()
-                        else -> "—"
-                    }
-                )
-                DetailRow("图片 key", key.ifBlank { "—" }, singleLine = true)
-                if (currentExpression != null) {
-                    DetailRow("收藏时间", formatStickerTime(currentExpression.createTime))
-                    if (currentExpression.createBy.isNotBlank()) {
-                        DetailRow("收藏者 ID", currentExpression.createBy, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HeroBadge(sourceLabel, emphasized = true)
+                        if (detailId.isNotBlank()) HeroBadge("ID $detailId")
                     }
                 }
             }
 
             Spacer(Modifier.height(14.dp))
 
-            // 表情包合集信息
-            DetailSection("表情包合集") {
-                if (currentPack != null) {
-                    val cover = remember(currentPack.stickerItems) {
-                        packItems.firstOrNull()?.url?.let { stickerImageUrl(it) }
+            if (loading) {
+                LoadingCard()
+            } else {
+                StickerSection(title = "表情详情", icon = Icons.Default.Image) {
+                    InfoRow("名称", itemName)
+                    InfoRow("表情 ID", detailId.ifBlank { "—" })
+                    InfoRow("图片 key", key.ifBlank { "—" }, singleLine = true)
+                    if (currentExpression != null) {
+                        InfoRow("收藏时间", formatStickerTime(currentExpression.createTime))
+                        if (currentExpression.createBy.isNotBlank()) {
+                            InfoRow("收藏者 ID", currentExpression.createBy, singleLine = true)
+                        }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(squircleShape(16.dp))
-                                .background(colors.surfaceContainerHighest)
-                                .padding(5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (cover != null) {
-                                AsyncImage(
-                                    model = cover,
-                                    contentDescription = currentPack.name,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                StickerSection(title = "表情包合集", icon = Icons.Default.Folder) {
+                    if (currentPack != null) {
+                        val cover = remember(currentPack.stickerItems) {
+                            packItems.firstOrNull()?.url?.let { stickerImageUrl(it) }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PackCover(cover = cover, name = currentPack.name)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    currentPack.name.take(1).ifBlank { "包" },
-                                    color = colors.onSurfaceVariant,
-                                    fontWeight = FontWeight.Bold
+                                    text = currentPack.name.ifBlank { "未命名表情包" },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                currentPack.name.ifBlank { "未命名表情包" },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                stickerAuthorLabel(currentPack, currentAuthor),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        StatChip("${packItems.size} 个表情")
-                        if (currentPack.userCount > 0) StatChip("${currentPack.userCount} 人使用")
-                        if (currentPack.hot > 0) StatChip("热度 ${currentPack.hot}")
-                    }
-                    if (currentPack.createTime > 0) {
-                        Spacer(Modifier.height(8.dp))
-                        DetailRow("创建时间", formatStickerTime(currentPack.createTime))
-                    }
-                    if (currentPack.updateTime > 0) {
-                        DetailRow("更新时间", formatStickerTime(currentPack.updateTime))
-                    }
-                    if (fromCollection) {
-                        Text(
-                            "从你收藏的表情包中匹配到",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
-                    if (packItems.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            "合集内表情（${packItems.size}）",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            packItems.forEach { item ->
-                                val url = stickerImageUrl(item.url)
-                                val selected = item.id == stickerItem?.id ||
-                                        (key.isNotBlank() && stickerImageKey(item.url) == key)
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.width(64.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(squircleShape(14.dp))
-                                            .background(
-                                                if (selected) colors.primaryContainer
-                                                else colors.surfaceContainerHighest
-                                            )
-                                            .border(
-                                                if (selected) 1.5.dp else 0.5.dp,
-                                                if (selected) colors.primary
-                                                else colors.outlineVariant.copy(alpha = 0.5f),
-                                                squircleShape(14.dp)
-                                            )
-                                            .padding(5.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (url != null) {
-                                            AsyncImage(
-                                                model = url,
-                                                contentDescription = item.name.ifBlank { "表情" },
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        } else {
-                                            Text("?", color = colors.onSurfaceVariant)
-                                        }
-                                    }
+                                Spacer(Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = colors.onSurfaceVariant,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
                                     Text(
-                                        item.name.ifBlank { "表情" },
-                                        fontSize = 10.sp,
+                                        text = stickerAuthorLabel(currentPack, currentAuthor),
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = colors.onSurfaceVariant,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 3.dp)
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
-                    }
-                } else if (!loading) {
-                    if (currentExpression != null) {
-                        Text(
-                            "这是个人收藏的表情，不属于任何表情包合集。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
+                        Spacer(Modifier.height(12.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            StatChip("${packItems.size} 个表情")
+                            if (currentPack.userCount > 0) StatChip("${currentPack.userCount} 人使用")
+                            if (currentPack.hot > 0) StatChip("热度 ${currentPack.hot}")
+                        }
+                        if (currentPack.createTime > 0 || currentPack.updateTime > 0) {
+                            Spacer(Modifier.height(10.dp))
+                            if (currentPack.createTime > 0) {
+                                InfoRow("创建时间", formatStickerTime(currentPack.createTime))
+                            }
+                            if (currentPack.updateTime > 0) {
+                                InfoRow("更新时间", formatStickerTime(currentPack.updateTime))
+                            }
+                        }
+                        if (fromCollection) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "从你收藏的表情包中匹配到",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                        if (packItems.isNotEmpty()) {
+                            Spacer(Modifier.height(14.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "合集内表情",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${packItems.size} 个",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                packItems.forEach { item ->
+                                    val selected = item.id == stickerItem?.id ||
+                                            (key.isNotBlank() && stickerImageKey(item.url) == key)
+                                    PackItemCell(item = item, selected = selected)
+                                }
+                            }
+                        }
                     } else {
                         Text(
-                            "未找到所属表情包：对方可能使用了未收藏的表情包，或这只是一张普通图片表情。",
+                            text = if (currentExpression != null) {
+                                "这是个人收藏的表情，不属于任何表情包合集。"
+                            } else {
+                                "未找到所属表情包：对方可能使用了未收藏的表情包，或这只是一张普通图片表情。"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant
                         )
+                        if (error != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "详情加载失败：$error",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.error,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { reloadKey++ }) { Text("重试") }
+                            }
+                        }
                     }
                 }
-                if (error != null && currentPack == null) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "详情加载失败：$error",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.error,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = { reloadKey++ }) { Text("重试") }
+
+                Spacer(Modifier.height(18.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (previewUrl != null) {
+                        OutlinedButton(
+                            onClick = { onViewImage(previewUrl) },
+                            shape = squircleShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Image,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("查看大图")
+                        }
                     }
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (previewUrl != null) {
-                    OutlinedButton(
-                        onClick = { onViewImage(previewUrl) },
+                    Button(
+                        onClick = onDismiss,
                         shape = squircleShape(16.dp),
-                        modifier = Modifier.weight(1f)
-                    ) { Text("查看大图") }
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                    ) { Text("关闭") }
                 }
-                Button(
-                    onClick = onDismiss,
-                    shape = squircleShape(16.dp),
-                    modifier = Modifier.weight(1f)
-                ) { Text("关闭") }
             }
         }
     }
 }
 
 @Composable
-private fun DetailSection(
+private fun HeroBadge(text: String, emphasized: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (emphasized) colors.primary.copy(alpha = 0.16f)
+                else colors.surfaceContainerHighest.copy(alpha = 0.8f)
+            )
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (emphasized) colors.primary else colors.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun StickerSection(
     title: String,
+    icon: ImageVector,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val shape = squircleShape(24.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(squircleShape(22.dp))
-            .background(colors.surfaceContainerHigh.copy(alpha = 0.65f))
+            .clip(shape)
+            .background(colors.surfaceContainerHigh.copy(alpha = 0.55f))
+            .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(16.dp)
     ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.primary
-        )
-        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(colors.primary.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface
+            )
+        }
+        Spacer(Modifier.height(12.dp))
         content()
     }
 }
 
 @Composable
-private fun DetailRow(
+private fun InfoRow(
     label: String,
     value: String,
     singleLine: Boolean = false
@@ -486,21 +512,21 @@ private fun DetailRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.Top
     ) {
         Text(
-            label,
+            text = label,
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
-            modifier = Modifier.width(72.dp)
+            modifier = Modifier.width(78.dp)
         )
         Text(
-            value,
+            text = value,
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurface,
             modifier = Modifier.weight(1f),
-            maxLines = if (singleLine) 1 else 2,
+            maxLines = if (singleLine) 1 else 3,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -508,15 +534,128 @@ private fun DetailRow(
 
 @Composable
 private fun StatChip(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val colors = MaterialTheme.colorScheme
+    Box(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    )
+            .background(colors.surfaceContainerHighest.copy(alpha = 0.85f))
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun PackCover(cover: String?, name: String) {
+    val colors = MaterialTheme.colorScheme
+    val shape = squircleShape(18.dp)
+    Box(
+        modifier = Modifier
+            .size(58.dp)
+            .clip(shape)
+            .background(colors.surfaceContainerHighest)
+            .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.4f), shape)
+            .padding(5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (cover != null) {
+            AsyncImage(
+                model = cover,
+                contentDescription = name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = name.take(1).ifBlank { "包" },
+                color = colors.onSurfaceVariant,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun PackItemCell(
+    item: StickerItemData,
+    selected: Boolean
+) {
+    val colors = MaterialTheme.colorScheme
+    val url = stickerImageUrl(item.url)
+    val shape = squircleShape(18.dp)
+    Column(
+        modifier = Modifier.width(62.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(62.dp)
+                .clip(shape)
+                .background(
+                    if (selected) colors.primary.copy(alpha = 0.14f)
+                    else colors.surfaceContainerHighest
+                )
+                .border(
+                    width = if (selected) 1.5.dp else 0.5.dp,
+                    color = if (selected) colors.primary
+                    else colors.outlineVariant.copy(alpha = 0.4f),
+                    shape = shape
+                )
+                .padding(6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (url != null) {
+                AsyncImage(
+                    model = url,
+                    contentDescription = item.name.ifBlank { "表情" },
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text("?", color = colors.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = item.name.ifBlank { "表情" },
+            fontSize = 10.sp,
+            color = if (selected) colors.primary else colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun LoadingCard() {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(squircleShape(24.dp))
+            .background(colors.surfaceContainerHigh.copy(alpha = 0.55f))
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(20.dp),
+            strokeWidth = 2.dp,
+            color = colors.primary
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = "正在加载表情详情…",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant
+        )
+    }
 }
 
 private fun stickerAuthorLabel(
@@ -528,7 +667,6 @@ private fun stickerAuthorLabel(
         ?: author?.id?.takeIf { it != 0L }?.toString()
         ?: pack.createBy.takeIf { it.isNotBlank() }
     return when {
-        nickname != null && uid != null -> "作者：$nickname（ID $uid）"
         nickname != null -> "作者：$nickname"
         uid != null -> "作者 ID：$uid"
         else -> "作者未知"
