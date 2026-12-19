@@ -12,6 +12,7 @@ import com.uno.yhchat.data.model.ContactGroup
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.model.MessageContent
 import com.uno.yhchat.data.model.Sender
+import com.uno.yhchat.data.model.SenderTag
 import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.proto.AddressBookListResponse
 import com.uno.yhchat.proto.CommonResponse
@@ -178,7 +179,8 @@ object ProtoDecoder {
         id = senderId,
         name = senderNickname,
         avatarUrl = senderAvatarUrl,
-        type = senderTypeValue
+        type = senderTypeValue,
+        tags = tagList.map { SenderTag(id = it.id, text = it.text, color = it.color) }
     )
 
     private fun Content.toMessageContent(): MessageContent {

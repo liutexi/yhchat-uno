@@ -107,6 +107,13 @@ message Content {
   int64 audio_duration = 22;
 }
 
+// 用户标签（发送者名称旁展示）
+message Tag {
+  int64 id = 1;
+  string text = 3;
+  string color = 4;
+}
+
 // 发送者信息
 message Sender {
   string sender_id = 1;
@@ -114,6 +121,7 @@ message Sender {
   string sender_nickname = 3;
   string sender_avatar_url = 4;
   int64 is_vip = 5;
+  repeated Tag tag = 7;
 }
 
 // ---------------- 用户 ----------------

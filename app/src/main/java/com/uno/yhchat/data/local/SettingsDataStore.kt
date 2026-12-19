@@ -27,6 +27,12 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_WS_ENABLED = booleanPreferencesKey("ws_enabled")
         private val KEY_ICON_COLOR = stringPreferencesKey("icon_color")
         private val KEY_BUBBLE_STYLE = stringPreferencesKey("bubble_style")
+        // 气泡外观（移植自 Murexide）：圆角 / 不透明度 / 头像配色 / 我的头像 / 用户标签
+        private val KEY_BUBBLE_CORNER = floatPreferencesKey("bubble_corner_radius")
+        private val KEY_BUBBLE_OPACITY = floatPreferencesKey("bubble_opacity")
+        private val KEY_BUBBLE_AVATAR_THEME = booleanPreferencesKey("bubble_avatar_theme")
+        private val KEY_SHOW_MY_BUBBLE_AVATAR = booleanPreferencesKey("show_my_bubble_avatar")
+        private val KEY_SHOW_MSG_TAGS = booleanPreferencesKey("show_msg_tags")
         private val KEY_LARGE_SCREEN_MODE = stringPreferencesKey("large_screen_mode")
         private val KEY_LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
         private val KEY_FLOATING_NAV = booleanPreferencesKey("floating_nav")
@@ -285,6 +291,51 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setBubbleStyle(style: String) {
         context.settingsStore.edit { it[KEY_BUBBLE_STYLE] = style }
+    }
+
+    /** 气泡圆角（dp），0..24；默认 18（对齐 Murexide） */
+    val bubbleCornerRadiusFlow: Flow<Float> = context.settingsStore.data.map {
+        (it[KEY_BUBBLE_CORNER] ?: 18f).coerceIn(0f, 24f)
+    }
+
+    suspend fun setBubbleCornerRadius(value: Float) {
+        context.settingsStore.edit { it[KEY_BUBBLE_CORNER] = value.coerceIn(0f, 24f) }
+    }
+
+    /** 气泡不透明度，0.4..1.0；默认 0.9 */
+    val bubbleOpacityFlow: Flow<Float> = context.settingsStore.data.map {
+        (it[KEY_BUBBLE_OPACITY] ?: 0.9f).coerceIn(0.4f, 1f)
+    }
+
+    suspend fun setBubbleOpacity(value: Float) {
+        context.settingsStore.edit { it[KEY_BUBBLE_OPACITY] = value.coerceIn(0.4f, 1f) }
+    }
+
+    /** 跟随头像配色：根据发送者头像的主色为气泡生成独立主题；默认开启 */
+    val bubbleAvatarThemeFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_BUBBLE_AVATAR_THEME] ?: true
+    }
+
+    suspend fun setBubbleAvatarTheme(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_BUBBLE_AVATAR_THEME] = enabled }
+    }
+
+    /** 在我发送的消息气泡旁显示我的头像；默认开启 */
+    val showMyBubbleAvatarFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SHOW_MY_BUBBLE_AVATAR] ?: true
+    }
+
+    suspend fun setShowMyBubbleAvatar(show: Boolean) {
+        context.settingsStore.edit { it[KEY_SHOW_MY_BUBBLE_AVATAR] = show }
+    }
+
+    /** 在发送者名称旁显示用户标签；默认开启 */
+    val showMsgTagsFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SHOW_MSG_TAGS] ?: true
+    }
+
+    suspend fun setShowMsgTags(show: Boolean) {
+        context.settingsStore.edit { it[KEY_SHOW_MSG_TAGS] = show }
     }
 
     /** 大屏模式：auto=自动（≥600dp 启用侧边栏），phone=强制手机布局 */

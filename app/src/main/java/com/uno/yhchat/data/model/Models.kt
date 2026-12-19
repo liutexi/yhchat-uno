@@ -204,7 +204,16 @@ data class Sender(
     val id: String = "",
     val name: String = "",
     val avatarUrl: String = "",
-    val type: Int = 1
+    val type: Int = 1,
+    /** 发送者标签（text + color），群聊内显示在昵称旁 */
+    val tags: List<SenderTag> = emptyList()
+)
+
+/** 发送者标签：color 为服务端下发的颜色字符串（如 #66CCFF） */
+data class SenderTag(
+    val id: Long = 0L,
+    val text: String = "",
+    val color: String = ""
 )
 
 /** 消息内容：对应 full.proto 的 Content（只保留 Uno 常用字段） */

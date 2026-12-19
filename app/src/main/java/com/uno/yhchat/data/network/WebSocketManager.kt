@@ -362,7 +362,10 @@ class WebSocketManager private constructor() {
                 id = senderId,
                 name = sender?.name.orEmpty(),
                 avatarUrl = sender?.avatarUrl.orEmpty(),
-                type = sender?.chatType ?: 1
+                type = sender?.chatType ?: 1,
+                tags = sender?.tagList.orEmpty().map {
+                    com.uno.yhchat.data.model.SenderTag(id = it.id, text = it.text, color = it.color)
+                }
             ),
             // 自己的消息 WS 也会推回来，用发送者 ID 判断左右
             direction = if (selfId.isNotEmpty() && senderId == selfId) "right" else "left",

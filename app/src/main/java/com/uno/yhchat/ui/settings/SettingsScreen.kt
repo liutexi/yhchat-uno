@@ -104,6 +104,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -124,6 +125,7 @@ import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.theme.BubbleStyle
+import com.uno.yhchat.ui.theme.buildCustomColorScheme
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.materialSource
 import com.uno.yhchat.ui.theme.ThemeMode
@@ -225,6 +227,11 @@ fun SettingsScreen(
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
     val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
+    val bubbleCornerRadius by settings.bubbleCornerRadiusFlow.collectAsState(initial = 18f)
+    val bubbleOpacity by settings.bubbleOpacityFlow.collectAsState(initial = 0.9f)
+    val bubbleAvatarTheme by settings.bubbleAvatarThemeFlow.collectAsState(initial = true)
+    val showMyBubbleAvatar by settings.showMyBubbleAvatarFlow.collectAsState(initial = true)
+    val showMsgTags by settings.showMsgTagsFlow.collectAsState(initial = true)
     val largeScreenMode by settings.largeScreenModeFlow.collectAsState(initial = "auto")
     val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
     val floatingNavEnabled by settings.floatingNavEnabledFlow.collectAsState(initial = true)
@@ -364,12 +371,22 @@ fun SettingsScreen(
                 }
 
                 PAGE_BUBBLE_PREVIEW -> SettingsSubPage(
-                    title = "气泡风格预览",
+                    title = "气泡",
                     onBack = { page = PAGE_APPEARANCE }
                 ) {
                     BubblePreviewContent(
                         style = bubbleStyle,
-                        onSelect = { scope.launch { settings.setBubbleStyle(it) } }
+                        cornerRadius = bubbleCornerRadius,
+                        opacity = bubbleOpacity,
+                        avatarTheme = bubbleAvatarTheme,
+                        showMyAvatar = showMyBubbleAvatar,
+                        showTags = showMsgTags,
+                        onSelect = { scope.launch { settings.setBubbleStyle(it) } },
+                        onCornerChange = { scope.launch { settings.setBubbleCornerRadius(it) } },
+                        onOpacityChange = { scope.launch { settings.setBubbleOpacity(it) } },
+                        onAvatarTheme = { scope.launch { settings.setBubbleAvatarTheme(it) } },
+                        onShowMyAvatar = { scope.launch { settings.setShowMyBubbleAvatar(it) } },
+                        onShowTags = { scope.launch { settings.setShowMsgTags(it) } }
                     )
                 }
 
@@ -1349,7 +1366,8 @@ private fun AppearanceContent(
                 isTop = isTop, isBottom = isBottom, onClick = onTheme, showArrow = true
             )
             1 -> MxSettingsItem(
-                title = "气泡风格", subtitle = bubbleStyleLabel(bubbleStyle),
+                title = "气泡",
+                subtitle = "${bubbleStyleLabel(bubbleStyle)} · 圆角、透明度与头像配色",
                 isTop = isTop, isBottom = isBottom, onClick = onBubble, showArrow = true
             )
             2 -> MxSettingsItem(
@@ -1770,7 +1788,20 @@ private fun glassBlurLabel(value: Float): String = when {
 // ------------------------------------------------------------
 
 @Composable
-private fun BubblePreviewContent(style: String, onSelect: (String) -> Unit) {
+private fun BubblePreviewContent(
+    style: String,
+    cornerRadius: Float,
+    opacity: Float,
+    avatarTheme: Boolean,
+    showMyAvatar: Boolean,
+    showTags: Boolean,
+    onSelect: (String) -> Unit,
+    onCornerChange: (Float) -> Unit,
+    onOpacityChange: (Float) -> Unit,
+    onAvatarTheme: (Boolean) -> Unit,
+    onShowMyAvatar: (Boolean) -> Unit,
+    onShowTags: (Boolean) -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val isUno = style == BubbleStyle.UNO
 
@@ -1780,18 +1811,53 @@ private fun BubblePreviewContent(style: String, onSelect: (String) -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(colors.surfaceContainerHigh)
-            .padding(horizontal = 16.dp, vertical = 20.dp)
+            .background(colors.surfaceContainerLow)
+            .padding(horizontal = 12.dp, vertical = 16.dp)
     ) {
-        Column(
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)
-        ) {
-            PreviewBubble(outgoing = false, isUno = isUno, text = "这条消息长什么样，切换风格就能看到～")
-            PreviewBubble(outgoing = true, isUno = isUno, text = "嗯，右滑这条是发送方，颜色更深一点")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PreviewBubble(
+                outgoing = false,
+                isUno = isUno,
+                text = "你好！",
+                cornerRadius = cornerRadius,
+                opacity = opacity,
+                avatarTheme = avatarTheme,
+                showMyAvatar = showMyAvatar,
+                showTags = showTags,
+                showName = true,
+                senderName = "那狗吧",
+                tags = listOf("化学式" to "#66CCFF", "Hi" to "#6DB4FF"),
+                seedColor = Color(0xFF42A5F5),
+                avatarLabel = "那"
+            )
+            PreviewBubble(
+                outgoing = false,
+                isUno = isUno,
+                text = "看看这个气泡效果怎么样？",
+                cornerRadius = cornerRadius,
+                opacity = opacity,
+                avatarTheme = avatarTheme,
+                showMyAvatar = showMyAvatar,
+                showTags = showTags,
+                seedColor = Color(0xFF42A5F5),
+                avatarLabel = "那"
+            )
+            PreviewBubble(
+                outgoing = true,
+                isUno = isUno,
+                text = "效果不错！可以调整圆角和透明度",
+                cornerRadius = cornerRadius,
+                opacity = opacity,
+                avatarTheme = avatarTheme,
+                showMyAvatar = showMyAvatar,
+                showTags = showTags,
+                seedColor = Color(0xFFFF8A65),
+                avatarLabel = "我"
+            )
         }
     }
 
-    MxGroupHeader("选择风格")
+    MxGroupHeader("气泡样式")
     MxSettingsGroup(count = 2) { index, isTop, isBottom ->
         if (index == 0) {
             MxSettingsItem(
@@ -1804,53 +1870,202 @@ private fun BubblePreviewContent(style: String, onSelect: (String) -> Unit) {
         } else {
             MxSettingsItem(
                 title = "经典",
-                subtitle = "18dp 大圆角 · 组内粘连 · 淡紫容器色",
+                subtitle = "大圆角 · 组内粘连 · 淡紫容器色",
                 isTop = isTop, isBottom = isBottom,
                 trailing = if (!isUno) {{ Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary) }} else null,
                 onClick = { onSelect(BubbleStyle.CLASSIC) }
             )
         }
     }
+
+    MxGroupHeader("气泡外观")
+    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+        if (index == 0) {
+            MxSliderRow(
+                title = "气泡圆角",
+                value = cornerRadius,
+                valueRange = 0f..24f,
+                steps = 23,
+                valueLabel = "${cornerRadius.toInt()}dp",
+                description = "调整气泡四个角的圆角大小（0–24dp）",
+                isTop = isTop, isBottom = isBottom,
+                onValueChange = onCornerChange
+            )
+        } else {
+            MxSliderRow(
+                title = "气泡不透明度",
+                value = opacity,
+                valueRange = 0.4f..1f,
+                steps = 5,
+                valueLabel = "${(opacity * 100).toInt()}%",
+                description = "让聊天背景透过气泡显示（40%–100%）",
+                isTop = isTop, isBottom = isBottom,
+                onValueChange = onOpacityChange
+            )
+        }
+    }
+
+    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "跟随头像配色",
+                subtitle = "根据发送者头像的主色，为气泡生成独立主题",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = avatarTheme) },
+                onClick = { onAvatarTheme(!avatarTheme) }
+            )
+            1 -> MxSettingsItem(
+                title = "显示我的头像",
+                subtitle = "在我发送的消息气泡旁显示我的头像",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = showMyAvatar) },
+                onClick = { onShowMyAvatar(!showMyAvatar) }
+            )
+            else -> MxSettingsItem(
+                title = "显示用户标签",
+                subtitle = "在发送者名称旁显示 Ta 的标签",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = showTags) },
+                onClick = { onShowTags(!showTags) }
+            )
+        }
+    }
+}
+
+/** 气泡预览：按 Murexide 的气泡规则渲染示例，包含头像取色、圆角与透明度 */
+@Composable
+private fun PreviewBubble(
+    outgoing: Boolean,
+    isUno: Boolean,
+    text: String,
+    cornerRadius: Float,
+    opacity: Float,
+    avatarTheme: Boolean,
+    showMyAvatar: Boolean,
+    showTags: Boolean,
+    seedColor: Color,
+    avatarLabel: String,
+    showName: Boolean = false,
+    senderName: String = "",
+    tags: List<Pair<String, String>> = emptyList()
+) {
+    val base = MaterialTheme.colorScheme
+    val isDay = base.background.luminance() > 0.5f
+    // 预览用固定头像色走同一套取色算法；聊天页由 AvatarBubbleTheme 从真实头像取色
+    val scheme = remember(base, seedColor, isDay, avatarTheme) {
+        if (avatarTheme) buildCustomColorScheme(base, seedColor, isDay) else base
+    }
+    val colors = scheme
+    val bubbleColor = when {
+        outgoing && isUno -> colors.primary.copy(alpha = opacity)
+        outgoing -> colors.primaryContainer.copy(alpha = opacity)
+        else -> colors.surfaceContainerHigh.copy(alpha = opacity)
+    }
+    val textColor = when {
+        outgoing && isUno -> colors.onPrimary
+        outgoing -> colors.onPrimaryContainer
+        else -> colors.onSurface
+    }
+    val radius = cornerRadius.coerceIn(0f, 24f).dp
+    val smallRadius = (cornerRadius.coerceIn(0f, 24f) / 4f).dp
+    val shape = if (isUno) {
+        if (outgoing) RoundedCornerShape(radius, radius, smallRadius, radius)
+        else RoundedCornerShape(radius, radius, radius, smallRadius)
+    } else {
+        RoundedCornerShape(radius, radius, smallRadius, smallRadius)
+    }
+    val showAvatar = if (outgoing) showMyAvatar else true
+    val avatarColor = if (avatarTheme) seedColor else colors.primary
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        if (!outgoing) {
+            PreviewAvatarCircle(avatarLabel, avatarColor)
+            Spacer(Modifier.width(8.dp))
+        }
+        Column(horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {
+            if (showName) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = senderName,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = colors.primary,
+                        maxLines = 1
+                    )
+                    if (showTags) {
+                        tags.forEach { (label, hex) ->
+                            Spacer(Modifier.width(4.dp))
+                            PreviewTagChip(text = label, colorHex = hex, fallback = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 230.dp)
+                    .clip(shape)
+                    .background(bubbleColor)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    color = textColor
+                )
+            }
+        }
+        if (outgoing) {
+            if (showAvatar) {
+                Spacer(Modifier.width(8.dp))
+                PreviewAvatarCircle(avatarLabel, avatarColor)
+            }
+        }
+    }
 }
 
 @Composable
-private fun PreviewBubble(outgoing: Boolean, isUno: Boolean, text: String) {
-    val colors = MaterialTheme.colorScheme
-    val bubbleColor: Color
-    val textColor: Color
-    val shape: androidx.compose.ui.graphics.Shape
-    if (isUno) {
-        bubbleColor = if (outgoing) colors.primary else colors.surfaceContainerHigh
-        textColor = if (outgoing) colors.onPrimary else colors.onSurface
-        // RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
-        shape = if (outgoing) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
-        else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
-    } else {
-        val full = 18.dp
-        val inner = 4.5.dp
-        bubbleColor = if (outgoing) colors.primaryContainer else colors.surfaceContainerHigh
-        textColor = if (outgoing) colors.onPrimaryContainer else colors.onSurface
-        shape = RoundedCornerShape(
-            topStart = full,
-            topEnd = full,
-            bottomEnd = if (outgoing) 0.dp else full,
-            bottomStart = if (outgoing) full else 0.dp
+private fun PreviewAvatarCircle(label: String, color: Color) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(color),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold
         )
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (outgoing) androidx.compose.foundation.layout.Arrangement.End
-        else androidx.compose.foundation.layout.Arrangement.Start
+}
+
+@Composable
+private fun PreviewTagChip(
+    text: String,
+    colorHex: String,
+    fallback: Color
+) {
+    val color = runCatching {
+        Color(android.graphics.Color.parseColor(colorHex))
+    }.getOrDefault(fallback)
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.2f))
+            .padding(horizontal = 5.dp, vertical = 1.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 280.dp)
-                .clip(shape)
-                .background(bubbleColor)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-        ) {
-            Text(text = text, style = MaterialTheme.typography.bodyMedium, color = textColor)
-        }
+        Text(
+            text = text,
+            fontSize = 9.sp,
+            color = color,
+            maxLines = 1
+        )
     }
 }
 

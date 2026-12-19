@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -120,6 +122,8 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.SolidColor
@@ -175,6 +179,7 @@ import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.model.stickerImageKey
 import com.uno.yhchat.data.model.stickerImageUrl
+import com.uno.yhchat.data.model.SenderTag
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
@@ -182,6 +187,7 @@ import com.uno.yhchat.ui.common.avatarImageUrl
 import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.theme.BubbleStyle
+import com.uno.yhchat.ui.theme.AvatarBubbleTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -213,6 +219,15 @@ private val URL_PATTERN = Regex(
 )
 
 /** 云湖消息类型，对应 proto 里的 ContentType 枚举 */
+/** 气泡外观设置（对齐 Murexide 的气泡控制项） */
+private data class BubbleSettings(
+    val cornerRadius: Float = 18f,
+    val opacity: Float = 0.9f,
+    val avatarTheme: Boolean = true,
+    val showMyAvatar: Boolean = true,
+    val showTags: Boolean = true
+)
+
 private object MessageType {
     const val TEXT = 1
     const val IMAGE = 2
@@ -237,7 +252,8 @@ private fun isStickerMessage(message: ChatMessage): Boolean {
     val content = message.content
     if (message.contentType == MessageType.EXPRESSION) return true
     if (message.contentType != MessageType.IMAGE) return false
-    if (content.stickerUrl.isNotBlank() || content.stickerPackId > 0 || content.stickerItemId > 0) return true
+    // 注意：字段 9 在发送协议里也用于普通图片 key，不能仅凭 stickerUrl 非空判定
+    if (content.stickerPackId > 0 || content.stickerItemId > 0 || content.expressionId.isNotBlank()) return true
     val key = stickerImageKey(content.imageUrl)
     return key.startsWith("sticker/", ignoreCase = true)
 }
@@ -295,6 +311,24 @@ fun ChatScreen(
     // 液态悬浮会话顶栏开关（Murexide 风格）
     val floatingTopBar by UnoApplication.instance.settingsDataStore.floatingTopBarFlow
         .collectAsState(initial = false)
+    // 气泡外观设置（移植自 Murexide）：圆角 / 不透明度 / 头像配色 / 我的头像 / 用户标签
+    val bubbleCornerRadius by UnoApplication.instance.settingsDataStore.bubbleCornerRadiusFlow
+        .collectAsState(initial = 18f)
+    val bubbleOpacity by UnoApplication.instance.settingsDataStore.bubbleOpacityFlow
+        .collectAsState(initial = 0.9f)
+    val bubbleAvatarTheme by UnoApplication.instance.settingsDataStore.bubbleAvatarThemeFlow
+        .collectAsState(initial = true)
+    val showMyBubbleAvatar by UnoApplication.instance.settingsDataStore.showMyBubbleAvatarFlow
+        .collectAsState(initial = true)
+    val showMsgTags by UnoApplication.instance.settingsDataStore.showMsgTagsFlow
+        .collectAsState(initial = true)
+    val bubbleSettings = BubbleSettings(
+        cornerRadius = bubbleCornerRadius,
+        opacity = bubbleOpacity,
+        avatarTheme = bubbleAvatarTheme,
+        showMyAvatar = showMyBubbleAvatar,
+        showTags = showMsgTags
+    )
 
     var input by rememberSaveable { mutableStateOf("") }
     // 表情选择面板开关
@@ -497,6 +531,7 @@ fun ChatScreen(
                             onResend = viewModel::resend,
                             onImageClick = { viewerUrl = it },
                             onStickerClick = { msg -> stickerDetailMessage = msg },
+                            settings = bubbleSettings,
                             onEditClick = { msg ->
                                 editHistoryMsgId = msg.msgId
                                 editHistory = emptyList()
@@ -968,6 +1003,7 @@ private fun MessageList(
     onResend: (ChatMessage) -> Unit,
     onImageClick: (String) -> Unit,
     onStickerClick: (ChatMessage) -> Unit,
+    settings: BubbleSettings,
     onEditClick: (ChatMessage) -> Unit,
     onMenuRequest: (ChatMessage, IntOffset) -> Unit,
     onQuoteClick: (String) -> Unit,
@@ -1070,6 +1106,7 @@ private fun MessageList(
                     onResend = { onResend(message) },
                     onImageClick = onImageClick,
                     onStickerClick = onStickerClick,
+                    settings = settings,
                     onEditClick = { onEditClick(message) },
                     menuTrigger = menuTrigger,
                     swipeQuoteEnabled = swipeQuoteEnabled,
@@ -1210,6 +1247,7 @@ private fun MessageRow(
     onResend: () -> Unit,
     onImageClick: (String) -> Unit,
     onStickerClick: (ChatMessage) -> Unit,
+    settings: BubbleSettings,
     onEditClick: () -> Unit,
     onMenuRequest: (IntOffset) -> Unit,
     onQuoteClick: (String) -> Unit,
@@ -1387,6 +1425,7 @@ private fun MessageRow(
                 menuTrigger = menuTrigger,
                 onImageClick = onImageClick,
                 onStickerClick = onStickerClick,
+                settings = settings,
                 onEditClick = onEditClick,
                 onQuoteClick = onQuoteClick,
                 onMenuRequest = onMenuRequest,
@@ -1395,16 +1434,19 @@ private fun MessageRow(
         }
 
         if (outgoing) {
-            // Uno 风格：自己的头像每条都带；经典风格只在组首显示
-            if (isUno || isGroupTop) {
-                InlineAvatar(
-                    url = myAvatarUrl.takeIf { it.isNotBlank() }
-                        ?: message.sender.avatarUrl,
-                    label = "我",
-                    modifier = Modifier.padding(start = if (isUno) 6.dp else 8.dp)
-                )
-            } else {
-                Spacer(Modifier.width(AvatarSize + 8.dp))
+            // 「显示我的头像」关闭时完全隐藏，不留空位（对齐 Murexide）
+            if (settings.showMyAvatar) {
+                // Uno 风格：自己的头像每条都带；经典风格只在组首显示
+                if (isUno || isGroupTop) {
+                    InlineAvatar(
+                        url = myAvatarUrl.takeIf { it.isNotBlank() }
+                            ?: message.sender.avatarUrl,
+                        label = "我",
+                        modifier = Modifier.padding(start = if (isUno) 6.dp else 8.dp)
+                    )
+                } else {
+                    Spacer(Modifier.width(AvatarSize + 8.dp))
+                }
             }
         }
     }
@@ -1454,12 +1496,13 @@ private fun MessageBubble(
     menuTrigger: String,
     onImageClick: (String) -> Unit,
     onStickerClick: (ChatMessage) -> Unit,
+    settings: BubbleSettings,
     onEditClick: () -> Unit,
     onQuoteClick: (String) -> Unit,
     onMenuRequest: (IntOffset) -> Unit,
     onButtonClick: (MessageButton, ChatMessage) -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
+    val baseColors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
     // 解析按钮（按行），在正文下方渲染；非法结构已被解析层过滤
     val buttonRows = remember(message.content.buttons) { parseMessageButtons(message.content.buttons) }
@@ -1467,16 +1510,6 @@ private fun MessageBubble(
     var bubbleWindowOffset by remember { mutableStateOf(IntOffset.Zero) }
     // 两种风格的核心差异：经典用淡紫容器色，Uno 原创用实心主色气泡
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
-    val bubbleColor = when {
-        outgoing && isUno -> colors.primary
-        outgoing -> colors.primaryContainer
-        else -> colors.surfaceContainerHigh
-    }
-    val textColor = when {
-        outgoing && isUno -> colors.onPrimary
-        outgoing -> colors.onPrimaryContainer
-        else -> colors.onSurface
-    }
 
     // 表情（7）也带图，按图片渲染；图片和表情都能点开看大图
     val isImage = message.contentType == MessageType.IMAGE ||
@@ -1489,22 +1522,46 @@ private fun MessageBubble(
     // Uno 原创：单侧收角的卡片式气泡（左下/右下 4dp），每条独立、带三角尾巴与柔和阴影——
     // 造型来自 DeepSeek 建议，颜色改用 Uno 主题语义色以自适应深浅色。
     // RoundedCornerShape 参数顺序：(topStart, topEnd, bottomEnd, bottomStart)
+    // 圆角来自设置（0..24dp，默认 18），小圆角取 1/4，对齐 Murexide 的气泡形状规则
+    val fullRadius = settings.cornerRadius.coerceIn(0f, 24f).dp
+    val smallRadius = (settings.cornerRadius.coerceIn(0f, 24f) / 4f).dp
     val bubbleShape = if (isUno) {
-        // 收角从 4dp 放宽到 6dp：保留"单侧收角"的辨识度，但不再显得尖锐生硬
-        if (outgoing) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)
-        else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
+        if (outgoing) RoundedCornerShape(fullRadius, fullRadius, smallRadius, fullRadius)
+        else RoundedCornerShape(fullRadius, fullRadius, fullRadius, smallRadius)
     } else {
-        val full = BUBBLE_CORNER_DP.dp
-        val inner = BUBBLE_INNER_CORNER_DP.dp
         RoundedCornerShape(
-            topStart = if (outgoing) full else if (isGroupTop) full else inner,
-            topEnd = if (!outgoing) full else if (isGroupTop) full else inner,
-            bottomStart = if (outgoing) full else if (isGroupBottom && !isImage) 0.dp else inner,
-            bottomEnd = if (!outgoing) full else if (isGroupBottom && !isImage) 0.dp else inner
+            topStart = if (outgoing) fullRadius else if (isGroupTop) fullRadius else smallRadius,
+            topEnd = if (!outgoing) fullRadius else if (isGroupTop) fullRadius else smallRadius,
+            bottomStart = if (outgoing) fullRadius else if (isGroupBottom && !isImage) 0.dp else smallRadius,
+            bottomEnd = if (!outgoing) fullRadius else if (isGroupBottom && !isImage) 0.dp else smallRadius
         )
     }
     // Uno 每条非图片消息都带三角尾巴；经典只有组底才有尾巴
     val hasTail = !isImage && (isUno || isGroupBottom)
+    val isDayTheme = baseColors.background.luminance() > 0.5f
+    val avatarUrlForTheme = if (outgoing) {
+        myAvatarUrl.takeIf { it.isNotBlank() } ?: message.sender.avatarUrl
+    } else {
+        message.sender.avatarUrl
+    }
+
+    // 「跟随头像配色」：用发送者头像主色生成一套独立的 Material 配色，仅作用于本气泡
+    AvatarBubbleTheme(
+        avatarUrl = avatarUrlForTheme,
+        enabled = settings.avatarTheme,
+        isDay = isDayTheme
+    ) {
+    val colors = MaterialTheme.colorScheme
+    val bubbleColor = when {
+        outgoing && isUno -> colors.primary.copy(alpha = settings.opacity)
+        outgoing -> colors.primaryContainer.copy(alpha = settings.opacity)
+        else -> colors.surfaceContainerHigh.copy(alpha = settings.opacity)
+    }
+    val textColor = when {
+        outgoing && isUno -> colors.onPrimary
+        outgoing -> colors.onPrimaryContainer
+        else -> colors.onSurface
+    }
     // Uno 柔和阴影：对方淡黑、自己主色调，对应 0dp/1.5dp 的轻投影
     val shadowColor = if (outgoing) colors.primary.copy(alpha = 0.28f)
     else Color.Black.copy(alpha = 0.08f)
@@ -1553,6 +1610,16 @@ private fun MessageBubble(
                 )
         ) {
             Column {
+                // 发送者名称 + 用户标签（仅群聊组首显示）；TextBubble 内部不再重复绘制名称
+                if (showSenderName) {
+                    SenderHeader(
+                        name = message.sender.name.ifBlank { "对方" },
+                        isBot = message.sender.type == 3,
+                        tags = message.sender.tags,
+                        showTags = settings.showTags,
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                    )
+                }
                 // 引用卡片：有引用文本或引用图片时才显示，贴着气泡顶部
                 if (message.quoteMsgText.isNotBlank() || message.quoteImageUrl.isNotBlank()) {
                     QuoteCard(
@@ -1624,7 +1691,7 @@ private fun MessageBubble(
                             outgoing -> colors.onPrimaryContainer.copy(alpha = 0.6f)
                             else -> colors.onSurfaceVariant.copy(alpha = 0.7f)
                         },
-                        showSenderName = showSenderName,
+                        showSenderName = false,
                         fillWidth = message.quoteMsgText.isNotBlank() ||
                                 message.quoteImageUrl.isNotBlank()
                     )
@@ -1693,6 +1760,70 @@ private fun MessageBubble(
                 else -> BubbleTail(color = bubbleColor, isMine = true)
             }
         }
+    }
+    }
+}
+
+/** 发送者名称 + 用户标签（颜色来自协议 tag.color） */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SenderHeader(
+    name: String,
+    isBot: Boolean,
+    tags: List<SenderTag>,
+    showTags: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    FlowRow(
+        modifier = modifier.padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = colors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (isBot) {
+            SenderTagChip(
+                text = "机器人",
+                containerColor = colors.primary.copy(alpha = 0.2f),
+                contentColor = colors.primary
+            )
+        }
+        if (showTags) {
+            tags.forEach { tag ->
+                if (tag.text.isBlank()) return@forEach
+                val tagColor = runCatching {
+                    Color(android.graphics.Color.parseColor(tag.color))
+                }.getOrNull() ?: return@forEach
+                SenderTagChip(
+                    text = tag.text,
+                    containerColor = tagColor.copy(alpha = 0.2f),
+                    contentColor = lerp(tagColor, colors.onSurface, 0.5f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SenderTagChip(
+    text: String,
+    containerColor: Color,
+    contentColor: Color
+) {
+    Surface(shape = RoundedCornerShape(50), color = containerColor) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }
 
