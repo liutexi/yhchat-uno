@@ -230,6 +230,7 @@ fun SettingsScreen(
     // 消息操作菜单设置
     val menuTrigger by settings.menuTriggerFlow.collectAsState(initial = "long_press")
     val menuStyle by settings.menuStyleFlow.collectAsState(initial = "canary")
+    val swipeQuoteEnabled by settings.swipeQuoteFlow.collectAsState(initial = true)
     val customFont by settings.customFontFlow.collectAsState(initial = "")
     val fontScale by settings.fontScaleFlow.collectAsState(initial = 1f)
 
@@ -374,6 +375,8 @@ fun SettingsScreen(
                         },
                         menuTrigger = menuTrigger,
                         menuStyle = menuStyle,
+                        swipeQuoteEnabled = swipeQuoteEnabled,
+                        onSwipeQuoteToggle = { scope.launch { settings.setSwipeQuote(it) } },
                         onMenuTrigger = { showMenuTriggerDialog = true },
                         onMenuStyle = { showMenuStyleDialog = true },
                         onPreview = { page = PAGE_MENU_PREVIEW }
@@ -1301,6 +1304,8 @@ private fun MessageContent(
     onTest: () -> Unit,
     menuTrigger: String = "long_press",
     menuStyle: String = "canary",
+    swipeQuoteEnabled: Boolean = true,
+    onSwipeQuoteToggle: (Boolean) -> Unit = {},
     onMenuTrigger: () -> Unit = {},
     onMenuStyle: () -> Unit = {},
     onPreview: () -> Unit = {}
@@ -1351,16 +1356,23 @@ private fun MessageContent(
         }
     }
 
-    MxGroupHeader("消息菜单")
-    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+    MxGroupHeader("消息操作")
+    MxSettingsGroup(count = 4) { index, isTop, isBottom ->
         when (index) {
             0 -> MxSettingsItem(
+                title = "左滑引用",
+                subtitle = if (swipeQuoteEnabled) "向左滑动消息即可引用" else "关闭（左滑不触发引用）",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = swipeQuoteEnabled) },
+                onClick = { onSwipeQuoteToggle(!swipeQuoteEnabled) }
+            )
+            1 -> MxSettingsItem(
                 title = "触发方式",
                 subtitle = menuTriggerLabel(menuTrigger),
                 isTop = isTop, isBottom = isBottom,
                 onClick = onMenuTrigger, showArrow = true
             )
-            1 -> MxSettingsItem(
+            2 -> MxSettingsItem(
                 title = "菜单样式",
                 subtitle = menuStyleLabel(menuStyle),
                 isTop = isTop, isBottom = isBottom,

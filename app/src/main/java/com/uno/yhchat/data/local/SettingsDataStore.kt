@@ -43,6 +43,8 @@ class SettingsDataStore(private val context: Context) {
         // 消息操作菜单：触发方式（long_press / single_click）+ 样式（canary / murexide）
         private val KEY_MENU_TRIGGER = stringPreferencesKey("message_menu_trigger")
         private val KEY_MENU_STYLE = stringPreferencesKey("message_menu_style")
+        // 左滑消息引用
+        private val KEY_SWIPE_QUOTE = booleanPreferencesKey("swipe_quote")
         // 表情面板：最近使用的表情代码（用分隔符分隔，最多 24 个，最新在前）
         private val KEY_RECENT_EXPRESSIONS = stringPreferencesKey("recent_expressions")
         const val EXPRESSION_SEPARATOR = "\u0001"
@@ -136,6 +138,15 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setMenuStyle(style: String) {
         context.settingsStore.edit { it[KEY_MENU_STYLE] = style }
+    }
+
+    /** 左滑消息引用：默认开启 */
+    val swipeQuoteFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SWIPE_QUOTE] ?: true
+    }
+
+    suspend fun setSwipeQuote(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_SWIPE_QUOTE] = enabled }
     }
 
     // ---- 置顶会话显示设置 ----
