@@ -863,6 +863,11 @@ private fun extractTable(table: HtmlNode.Element): HtmlTableData {
     )
 }
 
+/** 单元格内容是否只含图片（可能包了一层 div/td 的空白）——用于识别「图 + 文」布局型表格 */
+private fun HtmlTableCell.isImageOnly(): Boolean =
+    node.children.any { it is HtmlNode.Element && it.tag == "img" } &&
+            node.children.none { it is HtmlNode.Text && it.text.isNotBlank() }
+
 @Composable
 private fun HtmlTableNode(
     node: HtmlNode.Element,
@@ -875,6 +880,12 @@ private fun HtmlTableNode(
     val hState = rememberScrollState()
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
 
+    // 布局型表格：单行 + 含「图片格」——官方卡片常用它做「图左文右」，
+    // 不能按数据表格等分列宽，否则图片被撑大、文字被挤成多行。
+    val isLayoutTable = table.rows.size == 1 &&
+            table.rows[0].cells.any { it.isImageOnly() } &&
+            !table.rows[0].cells.any { it.isHeader }
+
     Column(modifier = Modifier.fillMaxWidth().htmlBoxModel(table.style)) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val viewportWidth = if (maxWidth < Dp.Infinity && maxWidth > 0.dp) {
@@ -884,24 +895,33 @@ private fun HtmlTableNode(
             }
             val columnCount = table.rows.maxOf { row -> row.cells.sumOf { it.colSpan } }.coerceAtLeast(1)
             val columnWidth = (viewportWidth / columnCount).coerceIn(120.dp, 280.dp)
-            Box(
-                modifier = Modifier
-                    .width(viewportWidth)
-                    .horizontalScroll(hState)
-            ) {
+
+            // 数据表格保留横向滚动；布局型表格不滚动，自适应铺满
+            val rowContent: @Composable () -> Unit = {
                 Column {
                     table.rows.forEach { row ->
                         Row(
                             modifier = Modifier
+                                .then(if (isLayoutTable) Modifier.fillMaxWidth() else Modifier)
                                 .then(if (row.style.backgroundColor != null) Modifier.background(row.style.backgroundColor) else Modifier)
                                 .padding(bottom = table.borderSpacing.dp),
-                            horizontalArrangement = Arrangement.Start
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             row.cells.forEach { cell ->
                                 val baseText = if (cell.isHeader) inheritedText.copy(fontWeight = FontWeight.Bold) else inheritedText
+                                val imageCell = isLayoutTable && cell.isImageOnly()
                                 Box(
                                     modifier = Modifier
-                                        .width(columnWidth * cell.colSpan)
+                                        .then(if (imageCell) {
+                                            // 图片格：宽度随图片自身声明（如 width="36"），不占满
+                                            Modifier
+                                        } else if (isLayoutTable) {
+                                            // 文字格：占满剩余宽度，避免被挤成多行
+                                            Modifier.weight(1f * cell.colSpan)
+                                        } else {
+                                            Modifier.width(columnWidth * cell.colSpan)
+                                        })
                                         .then(
                                             if (cell.node.style.backgroundColor != null) Modifier.background(cell.node.style.backgroundColor)
                                             else Modifier
@@ -926,6 +946,11 @@ private fun HtmlTableNode(
                         }
                     }
                 }
+            }
+            if (isLayoutTable) {
+                rowContent()
+            } else {
+                Box(modifier = Modifier.width(viewportWidth).horizontalScroll(hState)) { rowContent() }
             }
         }
     }
