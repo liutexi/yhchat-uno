@@ -48,11 +48,12 @@ fun Modifier.glassControl(
     liquidBackdrop: Backdrop? = null,
     hazeState: HazeState,
     useGlassBar: Boolean,
-    isInteractive: Boolean = true
+    isInteractive: Boolean = true,
+    surfaceAlpha: Float = 0.6f
 ): Modifier =
     if (useGlassBar && liquidBackdrop != null) {
         val liquidGlassBlur = LocalLiquidGlassBlur.current
-        val color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f)
+        val color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = surfaceAlpha)
         val animationScope = rememberCoroutineScope()
         val interactiveHighlight = remember(animationScope) {
             InteractiveHighlight(animationScope = animationScope)

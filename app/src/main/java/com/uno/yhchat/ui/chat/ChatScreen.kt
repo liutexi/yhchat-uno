@@ -392,78 +392,107 @@ fun ChatScreen(
             )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            ChatTopBar(
-                name = conversation.name,
-                avatarUrl = conversation.avatarUrl,
-                isGroup = isGroup,
-                floating = floatingTopBar && liquidGlassEnabled && liquidBackdrop != null,
-                liquidBackdrop = liquidBackdrop,
-                hazeState = hazeState,
-                onBack = onBack,
-                onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
-            )
+            val floatingTopBarActive = floatingTopBar && liquidGlassEnabled && liquidBackdrop != null
 
-            // 消息区作为 backdrop 源层（背景图 + 列表）；玻璃输入栏在其外部采样，避免自引用递归。
-            // 同时挂 materialSource 供 haze 毛玻璃采样（液态玻璃关闭时输入栏走 haze）。
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
-                    .materialSource(hazeState)
-            ) {
-                // 聊天背景：底层铺云端设置的背景图（半透明保证气泡可读）
-                state.chatBackgroundUrl?.let { bgUrl ->
-                    AsyncImage(
-                        model = bgUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize(),
-                        alpha = 0.25f
-                    )
+            // 非悬浮：顶栏照常占 Column 顶部一行
+            if (!floatingTopBarActive) {
+                ChatTopBar(
+                    name = conversation.name,
+                    avatarUrl = conversation.avatarUrl,
+                    isGroup = isGroup,
+                    floating = false,
+                    liquidBackdrop = liquidBackdrop,
+                    hazeState = hazeState,
+                    onBack = onBack,
+                    onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
+                )
+            }
+
+            // 消息区容器：悬浮顶栏会作为覆盖层盖在它上面
+            Box(modifier = Modifier.weight(1f)) {
+                // 录制层：壁纸 + 列表专供 backdrop / haze 采样；玻璃顶栏在其外部，避免自引用递归
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
+                        .materialSource(hazeState)
+                ) {
+                    // 聊天背景：底层铺云端设置的背景图（半透明保证气泡可读）
+                    state.chatBackgroundUrl?.let { bgUrl ->
+                        AsyncImage(
+                            model = bgUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.matchParentSize(),
+                            alpha = 0.25f
+                        )
+                    }
+                    when {
+                        state.messages.isNotEmpty() -> MessageList(
+                            messages = state.messages,
+                            isGroup = isGroup,
+                            myAvatarUrl = state.myAvatarUrl,
+                            isLoadingMore = state.isLoadingMore,
+                            hasMore = state.hasMore,
+                            lastSentMsgId = state.lastSentMsgId,
+                            lastIncomingMsgId = state.lastIncomingMsgId,
+                            menuTrigger = menuTrigger,
+                            onLoadMore = viewModel::loadOlderMessages,
+                            onResend = viewModel::resend,
+                            onImageClick = { viewerUrl = it },
+                            onEditClick = { msg ->
+                                editHistoryMsgId = msg.msgId
+                                editHistory = emptyList()
+                                editHistoryLoading = true
+                                scope.launch {
+                                    editHistory = viewModel.loadEditHistory(msg.msgId)
+                                    editHistoryLoading = false
+                                }
+                            },
+                            onMenuRequest = { msg, pos -> menuMsg = msg; menuAnchor = pos },
+                            onQuoteClick = { viewModel.jumpToMessage(it) },
+                            onButtonClick = handleButtonClick,
+                            jumpToMsgId = state.jumpToMsgId,
+                            highlightMsgId = state.highlightMsgId,
+                            onJumpConsumed = { viewModel.consumeJump() },
+                            topSpacing = if (floatingTopBarActive) 64.dp else 6.dp,
+                            bottomSpacing = 78.dp
+                        )
+
+                        state.error != null && !state.isLoading -> ChatHint(
+                            text = state.error.orEmpty(),
+                            action = "重试",
+                            onAction = viewModel::loadMessages
+                        )
+
+                        state.isLoading -> Unit   // 加载态留白，不再铺顶部进度条与骨架
+                        else -> ChatHint(
+                            text = "这里还没有消息",
+                            action = null,
+                            onAction = null
+                        )
+                    }
                 }
-                when {
-                    state.messages.isNotEmpty() -> MessageList(
-                        messages = state.messages,
-                        isGroup = isGroup,
-                        myAvatarUrl = state.myAvatarUrl,
-                        isLoadingMore = state.isLoadingMore,
-                        hasMore = state.hasMore,
-                        lastSentMsgId = state.lastSentMsgId,
-                        lastIncomingMsgId = state.lastIncomingMsgId,
-                        menuTrigger = menuTrigger,
-                        onLoadMore = viewModel::loadOlderMessages,
-                        onResend = viewModel::resend,
-                        onImageClick = { viewerUrl = it },
-                        onEditClick = { msg ->
-                            editHistoryMsgId = msg.msgId
-                            editHistory = emptyList()
-                            editHistoryLoading = true
-                            scope.launch {
-                                editHistory = viewModel.loadEditHistory(msg.msgId)
-                                editHistoryLoading = false
-                            }
-                        },
-                        onMenuRequest = { msg, pos -> menuMsg = msg; menuAnchor = pos },
-                        onQuoteClick = { viewModel.jumpToMessage(it) },
-                        onButtonClick = handleButtonClick,
-                        jumpToMsgId = state.jumpToMsgId,
-                        highlightMsgId = state.highlightMsgId,
-                        onJumpConsumed = { viewModel.consumeJump() },
-                        bottomSpacing = 78.dp
-                    )
 
-                    state.error != null && !state.isLoading -> ChatHint(
-                        text = state.error.orEmpty(),
-                        action = "重试",
-                        onAction = viewModel::loadMessages
-                    )
-
-                    state.isLoading -> Unit   // 加载态留白，不再铺顶部进度条与骨架
-                    else -> ChatHint(
-                        text = "这里还没有消息",
-                        action = null,
-                        onAction = null
-                    )
+                // 悬浮顶栏覆盖层：盖在消息之上，玻璃胶囊直接采样下方的壁纸+消息
+                if (floatingTopBarActive) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .zIndex(2f)
+                    ) {
+                        ChatTopBar(
+                            name = conversation.name,
+                            avatarUrl = conversation.avatarUrl,
+                            isGroup = isGroup,
+                            floating = true,
+                            liquidBackdrop = liquidBackdrop,
+                            hazeState = hazeState,
+                            onBack = onBack,
+                            onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
+                        )
+                    }
                 }
             }
         }
@@ -755,7 +784,8 @@ private fun FloatingChatTopBar(
                         shape = CircleShape,
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
-                        useGlassBar = true
+                        useGlassBar = true,
+                        surfaceAlpha = 0.28f
                     )
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
@@ -777,7 +807,8 @@ private fun FloatingChatTopBar(
                         shape = RoundedCornerShape(24.dp),
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
-                        useGlassBar = true
+                        useGlassBar = true,
+                        surfaceAlpha = 0.28f
                     )
                     .clip(RoundedCornerShape(24.dp))
                     .padding(start = 5.dp, end = 10.dp),
@@ -817,7 +848,8 @@ private fun FloatingChatTopBar(
                         shape = CircleShape,
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
-                        useGlassBar = true
+                        useGlassBar = true,
+                        surfaceAlpha = 0.28f
                     )
                     .clickable(onClick = onMoreClick),
                 contentAlignment = Alignment.Center
@@ -875,6 +907,7 @@ private fun MessageList(
     jumpToMsgId: String?,
     highlightMsgId: String?,
     onJumpConsumed: () -> Unit,
+    topSpacing: Dp = 6.dp,
     bottomSpacing: Dp = 10.dp
 ) {
     // 悬浮输入栏占据底部空间，列表内容需要让出这段距离，避免最后一条被遮挡
@@ -943,7 +976,7 @@ private fun MessageList(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             reverseLayout = true,
-            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = bottomSpacing),
+            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = topSpacing, bottom = bottomSpacing),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             itemsIndexed(
