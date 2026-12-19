@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.zIndex
@@ -129,6 +130,7 @@ import com.uno.yhchat.ui.theme.buildCustomColorScheme
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.materialSource
 import com.uno.yhchat.ui.theme.ThemeMode
+import com.uno.yhchat.ui.theme.unoColorSchemeFor
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import kotlinx.coroutines.flow.first
@@ -150,6 +152,7 @@ private const val PAGE_CHAT_LIST = 7
 private const val PAGE_MENU_PREVIEW = 8
 private const val PAGE_FONT = 9
 private const val PAGE_SECRET = 10
+private const val PAGE_THEME_PREVIEW = 11
 
 /** 设置页顶栏是否用液态悬浮玻璃按钮（子页内部读取，避免逐层传参） */
 private val LocalSettingsFloatingTopBar = compositionLocalOf { false }
@@ -158,7 +161,7 @@ private val LocalSettingsLiquidGlass = compositionLocalOf { false }
 /** 页面层级：主页 0 / 一级子页 1 / 二级预览页 2 —— 用于判断平推方向 */
 private fun pageDepth(page: Int): Int = when (page) {
     PAGE_HOME -> 0
-    PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW -> 2
+    PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW, PAGE_THEME_PREVIEW -> 2
     else -> 1
 }
 
@@ -260,7 +263,6 @@ fun SettingsScreen(
     var wsTestState by remember { mutableStateOf<WsTestState>(WsTestState.Idle) }
 
     // 外观页的对话框
-    var showThemeDialog by remember { mutableStateOf(false) }
     var showIconDialog by remember { mutableStateOf(false) }
 
     // 会话列表页的对话框
@@ -332,7 +334,7 @@ fun SettingsScreen(
                         floatingNavEnabled = floatingNavEnabled,
                         floatingTopBar = floatingTopBar,
                         motionIntensity = motionIntensity,
-                        onTheme = { showThemeDialog = true },
+                        onTheme = { page = PAGE_THEME_PREVIEW },
                         onBubble = { page = PAGE_BUBBLE_PREVIEW },
                         onIcon = { showIconDialog = true },
                         onFont = { page = PAGE_FONT },
@@ -367,6 +369,16 @@ fun SettingsScreen(
                         blur = glassBlur,
                         onToggle = { scope.launch { settings.setLiquidGlassEnabled(it) } },
                         onBlurChange = { scope.launch { settings.setGlassBlur(it) } }
+                    )
+                }
+
+                PAGE_THEME_PREVIEW -> SettingsSubPage(
+                    title = "主题",
+                    onBack = { page = PAGE_APPEARANCE }
+                ) {
+                    ThemePreviewContent(
+                        currentMode = themeMode,
+                        onSelect = { mode -> scope.launch { settings.setThemeMode(mode) } }
                     )
                 }
 
@@ -516,32 +528,6 @@ fun SettingsScreen(
     }
 
     // ---------- 对话框（外观页）----------
-    if (showThemeDialog) {
-        AlertDialog(
-            onDismissRequest = { showThemeDialog = false },
-            title = { Text("主题") },
-            text = {
-                Column {
-                    ThemeOption("跟随系统", themeMode == ThemeMode.SYSTEM, {
-                        showThemeDialog = false
-                        scope.launch { settings.setThemeMode(ThemeMode.SYSTEM) }
-                    })
-                    ThemeOption("浅色", themeMode == ThemeMode.LIGHT, {
-                        showThemeDialog = false
-                        scope.launch { settings.setThemeMode(ThemeMode.LIGHT) }
-                    })
-                    ThemeOption("深色", themeMode == ThemeMode.DARK, {
-                        showThemeDialog = false
-                        scope.launch { settings.setThemeMode(ThemeMode.DARK) }
-                    })
-                }
-            },
-            confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
-    }
-
     if (showIconDialog) {
         AlertDialog(
             onDismissRequest = { showIconDialog = false },
@@ -1670,6 +1656,175 @@ private fun IconColorOption(
         )
         Spacer(Modifier.size(12.dp))
         Text(text = label, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+    }
+}
+
+/**
+ * 主题预览：选择深/浅/跟随系统，并排展示两套配色的迷你界面实时对比。
+ * 预览卡各自用 unoColorSchemeFor 局部套 MaterialTheme，与全局主题互不干扰。
+ */
+@Composable
+private fun ThemePreviewContent(
+    currentMode: String,
+    onSelect: (String) -> Unit
+) {
+    MxGroupHeader("选择主题")
+    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+        val mode = when (index) {
+            0 -> ThemeMode.SYSTEM
+            1 -> ThemeMode.LIGHT
+            else -> ThemeMode.DARK
+        }
+        val label = themeModeLabel(mode)
+        MxSettingsItem(
+            title = label,
+            subtitle = when (mode) {
+                ThemeMode.SYSTEM -> "跟随系统当前外观（${if (isSystemInDarkTheme()) "深色" else "浅色"}）"
+                ThemeMode.LIGHT -> "始终使用浅色配色"
+                else -> "始终使用深色配色"
+            },
+            isTop = isTop, isBottom = isBottom,
+            trailing = {
+                if (currentMode == mode) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+            },
+            onClick = { onSelect(mode) }
+        )
+    }
+
+    MxGroupHeader("效果预览")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            ThemePreviewCard(
+                mode = ThemeMode.LIGHT,
+                caption = "浅色",
+                selected = currentMode == ThemeMode.LIGHT,
+                onClick = { onSelect(ThemeMode.LIGHT) }
+            )
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            ThemePreviewCard(
+                mode = ThemeMode.DARK,
+                caption = "深色",
+                selected = currentMode == ThemeMode.DARK,
+                onClick = { onSelect(ThemeMode.DARK) }
+            )
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = "点击上方预览卡或「选择主题」中的选项即可应用",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+    )
+}
+
+/** 单张主题预览卡：局部套用目标配色，渲染迷你顶栏 + 消息气泡 + 开关项 */
+@Composable
+private fun ThemePreviewCard(
+    mode: String,
+    caption: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val outer = MaterialTheme.colorScheme
+    val cs = unoColorSchemeFor(mode)
+    MaterialTheme(colorScheme = cs) {
+        val c = MaterialTheme.colorScheme
+        Column {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(190.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) c.primary else c.outlineVariant,
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .clickable(onClick = onClick),
+                color = c.surfaceContainerLow
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 迷你顶栏
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(c.surfaceContainer)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(c.primary)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("消息", style = MaterialTheme.typography.labelLarge, color = c.onSurface)
+                    }
+                    // 迷你消息区
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(c.surfaceContainerHigh)
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                .fillMaxWidth(0.8f)
+                        ) {
+                            Text("你好呀", style = MaterialTheme.typography.bodySmall, color = c.onSurface)
+                        }
+                        Box(
+                            Modifier
+                                .align(Alignment.End)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(c.primary)
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text("在吗？", style = MaterialTheme.typography.bodySmall, color = c.onPrimary)
+                        }
+                    }
+                    // 迷你底栏
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(c.surfaceContainer)
+                            .padding(vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        Box(Modifier.size(7.dp).clip(RoundedCornerShape(4.dp)).background(c.primary))
+                        Box(Modifier.size(7.dp).clip(RoundedCornerShape(4.dp)).background(c.onSurfaceVariant.copy(alpha = 0.4f)))
+                        Box(Modifier.size(7.dp).clip(RoundedCornerShape(4.dp)).background(c.onSurfaceVariant.copy(alpha = 0.4f)))
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    caption,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) outer.primary else outer.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selected) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = outer.primary, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
     }
 }
 

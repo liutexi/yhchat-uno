@@ -8,6 +8,7 @@ package com.uno.yhchat.ui.theme
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -215,6 +216,13 @@ fun UnoTheme(
         }
     )
 }
+
+/**
+ * 按主题模式取 Uno 的配色方案（供设置页做深/浅色预览时局部套用）。
+ * SYSTEM 在此按「深色」近似；真正的系统跟随仍由 UnoTheme 处理。
+ */
+internal fun unoColorSchemeFor(themeMode: String): ColorScheme =
+    if (themeMode == ThemeMode.LIGHT) UnoLightColorScheme else UnoColorScheme
 
 /** 主题模式取值，设置页与主题共用，避免各写各的字符串 */
 object ThemeMode {
