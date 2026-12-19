@@ -47,7 +47,7 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = 1
-        versionName = "0.0.1"   // CI 会拼成 0.0.1-<提交哈希>
+        versionName = "0.0.1"   // 安装包版本名；CI 直接用此值
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
