@@ -181,15 +181,23 @@ object ProtoDecoder {
         type = senderTypeValue
     )
 
-    private fun Content.toMessageContent(): MessageContent = MessageContent(
-        text = text,
-        buttons = buttons,
-        imageUrl = imageUrl,
-        fileName = fileName,
-        fileUrl = fileUrl,
-        audioUrl = audioUrl,
-        videoUrl = videoUrl
-    )
+    private fun Content.toMessageContent(): MessageContent {
+        val sticker = stickerUrl
+        return MessageContent(
+            text = text,
+            buttons = buttons,
+            // 表情消息可能只有 sticker_url，与 image_url 合并成可展示地址
+            imageUrl = imageUrl.ifBlank { sticker },
+            fileName = fileName,
+            fileUrl = fileUrl,
+            audioUrl = audioUrl,
+            videoUrl = videoUrl,
+            stickerUrl = sticker,
+            expressionId = expressionId,
+            stickerItemId = stickerItemId,
+            stickerPackId = stickerPackId
+        )
+    }
 
     /**
      * 解码 POST /v1/conversation/list 的响应体 → 会话列表（按最后消息时间倒序）

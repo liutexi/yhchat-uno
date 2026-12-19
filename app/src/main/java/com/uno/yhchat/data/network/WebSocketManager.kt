@@ -376,7 +376,11 @@ class WebSocketManager private constructor() {
                 fileName = body?.fileName.orEmpty(),
                 fileUrl = body?.fileUrl.orEmpty(),
                 audioUrl = body?.audioUrl.orEmpty(),
-                videoUrl = body?.videoUrl.orEmpty()
+                videoUrl = body?.videoUrl.orEmpty(),
+                stickerUrl = body?.stickerUrl.orEmpty(),
+                expressionId = body?.expressionId.orEmpty(),
+                stickerItemId = body?.stickerItemId ?: 0L,
+                stickerPackId = body?.stickerPackId ?: 0L
             ),
             // 引用信息：WS 帧里字段名与官方一致，直接读取
             quoteMsgId = quoteMsgId,

@@ -15,6 +15,7 @@ import com.uno.yhchat.data.model.DirectoryStickerList
 import com.uno.yhchat.data.model.ExpressionItemData
 import com.uno.yhchat.data.model.ExpressionUrlRequest
 import com.uno.yhchat.data.model.StickerAddRequest
+import com.uno.yhchat.data.model.StickerDetailData
 import com.uno.yhchat.data.model.StickerIdRequest
 import com.uno.yhchat.data.model.StickerNameRequest
 import com.uno.yhchat.data.model.StickerPackData
@@ -69,6 +70,13 @@ class StickerRepository(private val tokenDataStore: TokenDataStore) {
         val token = token() ?: return null
         return runCatching { ok(ApiClient.apiService.stickerPackDetail(token, StickerIdRequest(id))) }
             .getOrNull()?.stickerPack
+    }
+
+    /** 表情包详情 + 作者信息（聊天里点开表情包时展示合集信息用） */
+    suspend fun packDetailWithAuthor(id: Long): StickerDetailData? {
+        val token = token() ?: return null
+        return runCatching { ok(ApiClient.apiService.stickerPackDetail(token, StickerIdRequest(id))) }
+            .getOrNull()
     }
 
     suspend fun addPack(id: Long): Boolean {

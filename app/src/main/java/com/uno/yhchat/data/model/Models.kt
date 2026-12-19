@@ -216,7 +216,15 @@ data class MessageContent(
     val fileName: String = "",
     val fileUrl: String = "",
     val audioUrl: String = "",
-    val videoUrl: String = ""
+    val videoUrl: String = "",
+    /** 表情消息：表情图片 key/URL（协议字段 9） */
+    val stickerUrl: String = "",
+    /** 个人收藏表情 ID（协议字段 15，字符串） */
+    val expressionId: String = "",
+    /** 表情包里的单个表情 ID（协议字段 25） */
+    val stickerItemId: Long = 0L,
+    /** 表情包（合集）ID（协议字段 26） */
+    val stickerPackId: Long = 0L
 )
 
 /** 聊天消息：对应 ListMsgResponse.MsgData，供消息列表渲染 */

@@ -173,6 +173,8 @@ import com.uno.yhchat.ui.chat.htmltext.HtmlTextMessage
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
+import com.uno.yhchat.data.model.stickerImageKey
+import com.uno.yhchat.data.model.stickerImageUrl
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
@@ -224,6 +226,20 @@ private object MessageType {
      * Markdown(3) 需要富文本渲染，本客户端不做半成品解析，统一交给「暂不支持」气泡。
      */
     fun isTextual(type: Int): Boolean = type == TEXT || type == TIP
+}
+
+/**
+ * 判断一条消息是不是表情（用于点击查看表情详情）：
+ * - 表情消息（contentType=7）一律算；
+ * - 图片消息带 sticker 字段 / 表情包 ID，或图片 key 位于 sticker/ 目录，也按表情处理。
+ */
+private fun isStickerMessage(message: ChatMessage): Boolean {
+    val content = message.content
+    if (message.contentType == MessageType.EXPRESSION) return true
+    if (message.contentType != MessageType.IMAGE) return false
+    if (content.stickerUrl.isNotBlank() || content.stickerPackId > 0 || content.stickerItemId > 0) return true
+    val key = stickerImageKey(content.imageUrl)
+    return key.startsWith("sticker/", ignoreCase = true)
 }
 
 /** 按钮 actionType：与 MessageButtons.kt 保持一致 */
@@ -285,6 +301,8 @@ fun ChatScreen(
     var showExpressionPicker by remember { mutableStateOf(false) }
     // 点开的图片地址（null = 没在看图）
     var viewerUrl by remember { mutableStateOf<String?>(null) }
+    // 对方表情消息：点击查看单个表情详情与表情包合集
+    var stickerDetailMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -478,6 +496,7 @@ fun ChatScreen(
                             onLoadMore = viewModel::loadOlderMessages,
                             onResend = viewModel::resend,
                             onImageClick = { viewerUrl = it },
+                            onStickerClick = { msg -> stickerDetailMessage = msg },
                             onEditClick = { msg ->
                                 editHistoryMsgId = msg.msgId
                                 editHistory = emptyList()
@@ -681,6 +700,18 @@ fun ChatScreen(
         ImageViewerDialog(
             rawUrl = url,
             onDismiss = { viewerUrl = null }
+        )
+    }
+
+    // 对方表情消息的详情弹层：单个表情详情 + 表情包合集信息
+    stickerDetailMessage?.let { msg ->
+        StickerDetailSheet(
+            message = msg,
+            onDismiss = { stickerDetailMessage = null },
+            onViewImage = { url ->
+                stickerDetailMessage = null
+                viewerUrl = url
+            }
         )
     }
 }
@@ -936,6 +967,7 @@ private fun MessageList(
     onLoadMore: () -> Unit,
     onResend: (ChatMessage) -> Unit,
     onImageClick: (String) -> Unit,
+    onStickerClick: (ChatMessage) -> Unit,
     onEditClick: (ChatMessage) -> Unit,
     onMenuRequest: (ChatMessage, IntOffset) -> Unit,
     onQuoteClick: (String) -> Unit,
@@ -1037,6 +1069,7 @@ private fun MessageList(
                     highlighted = message.msgId == highlightMsgId,
                     onResend = { onResend(message) },
                     onImageClick = onImageClick,
+                    onStickerClick = onStickerClick,
                     onEditClick = { onEditClick(message) },
                     menuTrigger = menuTrigger,
                     swipeQuoteEnabled = swipeQuoteEnabled,
@@ -1176,6 +1209,7 @@ private fun MessageRow(
     onSwipeQuote: () -> Unit,
     onResend: () -> Unit,
     onImageClick: (String) -> Unit,
+    onStickerClick: (ChatMessage) -> Unit,
     onEditClick: () -> Unit,
     onMenuRequest: (IntOffset) -> Unit,
     onQuoteClick: (String) -> Unit,
@@ -1352,6 +1386,7 @@ private fun MessageRow(
                 showSenderName = showSenderName,
                 menuTrigger = menuTrigger,
                 onImageClick = onImageClick,
+                onStickerClick = onStickerClick,
                 onEditClick = onEditClick,
                 onQuoteClick = onQuoteClick,
                 onMenuRequest = onMenuRequest,
@@ -1418,6 +1453,7 @@ private fun MessageBubble(
     showSenderName: Boolean,
     menuTrigger: String,
     onImageClick: (String) -> Unit,
+    onStickerClick: (ChatMessage) -> Unit,
     onEditClick: () -> Unit,
     onQuoteClick: (String) -> Unit,
     onMenuRequest: (IntOffset) -> Unit,
@@ -1537,12 +1573,18 @@ private fun MessageBubble(
                 }
 
                 if (isImage) {
+                    val stickerLike = isStickerMessage(message)
                     ImageBubble(
                         message = message,
                         shape = bubbleShape,
                         bubbleColor = bubbleColor,
                         contentColor = textColor,
-                        onImageClick = onImageClick
+                        isSticker = stickerLike,
+                        onImageClick = { url ->
+                            // 对方发来的表情：点击查看单个表情详情 + 表情包合集；其余仍看大图
+                            if (!outgoing && stickerLike) onStickerClick(message)
+                            else onImageClick(url)
+                        }
                     )
                 } else if (isMarkdown) {
                     MarkdownBubble(
@@ -1893,10 +1935,14 @@ private fun ImageBubble(
     shape: RoundedCornerShape,
     bubbleColor: Color,
     contentColor: Color,
+    isSticker: Boolean = false,
     onImageClick: (String) -> Unit
 ) {
-    val raw = message.content.imageUrl
-    val url = remember(raw) { avatarImageUrl(raw, sizePx = 480) }
+    val raw = message.content.imageUrl.ifBlank { message.content.stickerUrl }
+    // 表情图片通常是 CDN key（sticker/xxx），不能按普通图片补 https:// 前缀
+    val url = remember(raw, isSticker) {
+        if (isSticker) stickerImageUrl(raw) else avatarImageUrl(raw, sizePx = 480)
+    }
     val timeText = remember(message.sendTimestampMs) { formatBubbleTime(message.sendTimestampMs) }
     if (url != null) {
         Box {
@@ -1907,7 +1953,7 @@ private fun ImageBubble(
                 modifier = Modifier
                     .widthIn(max = 210.dp)
                     .clip(shape)
-                    .clickable { onImageClick(raw) }
+                    .clickable { onImageClick(if (isSticker) (url ?: raw) else raw) }
             )
             // 图片消息的时间戳：右下角、半透明气泡底、24dp 圆角
             Text(

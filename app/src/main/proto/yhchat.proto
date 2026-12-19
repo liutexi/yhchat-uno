@@ -89,13 +89,15 @@ message Content {
   repeated string at = 6;
   string form_json = 7;
   string parent = 8;
-  string image_name = 9;
+  string sticker_url = 9;       // 表情 URL（官方协议同名，字段 9）
   string post_id = 10;
   string post_title = 11;
   string post_content = 12;
   string post_content_type = 13;
   repeated string post_image_url = 14;
-  string expression_id = 15;
+  string expression_id = 15;    // 个人收藏表情 ID
+  int64 sticker_item_id = 25;    // 表情包内的单个表情 ID
+  int64 sticker_pack_id = 26;    // 表情包（合集）ID
   string parent_img_url = 16;
   string parent_img_name = 17;
   int64 file_size = 18;

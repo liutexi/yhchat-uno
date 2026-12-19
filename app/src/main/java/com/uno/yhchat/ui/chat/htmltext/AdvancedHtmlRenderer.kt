@@ -705,7 +705,7 @@ private fun HtmlDetailsNode(
     onLinkClick: ((String) -> Unit)?
 ) {
     var expanded by remember { mutableStateOf(node.attrs.containsKey("open")) }
-    val summary = node.children.firstOrNull { it is HtmlNode.Element && it.tag == "summary" }
+    val summary = node.children.firstOrNull { it is HtmlNode.Element && it.tag == "summary" } as? HtmlNode.Element
     val content = node.children.filterNot { it == summary }
     val openStateStyle = remember(node.attrs[DETAILS_OPEN_STYLE_ATTR]) {
         node.attrs[DETAILS_OPEN_STYLE_ATTR]
