@@ -141,6 +141,8 @@ import com.uno.yhchat.ui.theme.ThemeMode
 import com.uno.yhchat.ui.theme.unoColorSchemeFor
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
+import com.uno.yhchat.ui.chat.resolveBubblePalette
+import com.uno.yhchat.ui.chat.resolveBubbleShape
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -1995,48 +1997,18 @@ private fun BubblePreviewContent(
             .padding(horizontal = 12.dp, vertical = 16.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PreviewBubble(
-                outgoing = false,
-                isUno = isUno,
-                text = "你好！",
-                cornerRadius = cornerRadius,
-                opacity = opacity,
-                avatarTheme = avatarTheme,
-                showMyAvatar = showMyAvatar,
-                showTags = showTags,
-                showName = true,
-                senderName = "那狗吧",
-                tags = listOf("化学式" to "#66CCFF", "Hi" to "#6DB4FF"),
-                seedColor = Color(0xFF42A5F5),
-                avatarLabel = "那",
-                avatarRes = R.drawable.peer_avatar
-            )
-            PreviewBubble(
-                outgoing = false,
-                isUno = isUno,
-                text = "看看这个气泡效果怎么样？",
-                cornerRadius = cornerRadius,
-                opacity = opacity,
-                avatarTheme = avatarTheme,
-                showMyAvatar = showMyAvatar,
-                showTags = showTags,
-                seedColor = Color(0xFF42A5F5),
-                avatarLabel = "那",
-                avatarRes = R.drawable.peer_avatar
-            )
-            PreviewBubble(
-                outgoing = true,
-                isUno = isUno,
-                text = "效果不错！可以调整圆角和透明度",
-                cornerRadius = cornerRadius,
-                opacity = opacity,
-                avatarTheme = avatarTheme,
-                showMyAvatar = showMyAvatar,
-                showTags = showTags,
-                seedColor = Color(0xFFFF8A65),
-                avatarLabel = "我",
-                avatarUrl = myAvatarUrl
-            )
+            PreviewBubbleSamples.forEach { sample ->
+                PreviewBubble(
+                    sample = sample,
+                    isUno = isUno,
+                    cornerRadius = cornerRadius,
+                    opacity = opacity,
+                    avatarTheme = avatarTheme,
+                    showMyAvatar = showMyAvatar,
+                    showTags = showTags,
+                    myAvatarUrl = myAvatarUrl
+                )
+            }
         }
     }
 
@@ -2115,81 +2087,119 @@ private fun BubblePreviewContent(
     }
 }
 
-/** 气泡预览：Uno 原创 / Telegram 两种风格，包含头像取色、圆角与透明度 */
+/** 设置页预览用的一条示例消息 */
+private data class PreviewBubbleSample(
+    val outgoing: Boolean,
+    val text: String,
+    val seedColor: Color,
+    val avatarLabel: String,
+    val showName: Boolean = false,
+    val senderName: String = "",
+    val tags: List<Pair<String, String>> = emptyList(),
+    val avatarRes: Int? = null,
+    val useMyAvatar: Boolean = false
+)
+
+/** 示例数据只构造一次，避免每次重组重新分配列表 */
+private val PreviewBubbleSamples = listOf(
+    PreviewBubbleSample(
+        outgoing = false,
+        text = "你好！",
+        seedColor = Color(0xFF42A5F5),
+        avatarLabel = "x",
+        showName = true,
+        senderName = "xhkj",
+        tags = listOf("化学式" to "#66CCFF", "Hi" to "#6DB4FF"),
+        avatarRes = R.drawable.peer_avatar
+    ),
+    PreviewBubbleSample(
+        outgoing = false,
+        text = "看看这个气泡效果怎么样？",
+        seedColor = Color(0xFF42A5F5),
+        avatarLabel = "x",
+        avatarRes = R.drawable.peer_avatar
+    ),
+    PreviewBubbleSample(
+        outgoing = true,
+        text = "效果不错！可以调整圆角和透明度",
+        seedColor = Color(0xFFFF8A65),
+        avatarLabel = "我",
+        useMyAvatar = true
+    )
+)
+
+/** 气泡预览：与聊天页共用配色/形状计算，包含头像取色、圆角与透明度 */
 @Composable
 private fun PreviewBubble(
-    outgoing: Boolean,
+    sample: PreviewBubbleSample,
     isUno: Boolean,
-    text: String,
     cornerRadius: Float,
     opacity: Float,
     avatarTheme: Boolean,
     showMyAvatar: Boolean,
     showTags: Boolean,
-    seedColor: Color,
-    avatarLabel: String,
-    showName: Boolean = false,
-    senderName: String = "",
-    tags: List<Pair<String, String>> = emptyList(),
-    avatarRes: Int? = null,
-    avatarUrl: String = ""
+    myAvatarUrl: String
 ) {
     val base = MaterialTheme.colorScheme
     val isDay = base.background.luminance() > 0.5f
     // 预览用固定头像色走同一套取色算法；聊天页由 AvatarBubbleTheme 从真实头像取色
-    val scheme = remember(base, seedColor, isDay, avatarTheme) {
-        if (avatarTheme) buildCustomColorScheme(base, seedColor, isDay) else base
+    val colors = remember(base, sample.seedColor, isDay, avatarTheme) {
+        if (avatarTheme) buildCustomColorScheme(base, sample.seedColor, isDay) else base
     }
-    val colors = scheme
-    // Telegram 经典配色：自己浅绿/深蓝，对方白/深灰
-    val tgOutgoing = if (isDay) Color(0xFFE3FFC6) else Color(0xFF2B5278)
-    val tgIncoming = if (isDay) Color(0xFFFFFFFF) else Color(0xFF1F2C3A)
-    val tgOutgoingText = if (isDay) Color(0xFF1C1C1C) else Color(0xFFFFFFFF)
-    val bubbleColor = when {
-        outgoing && isUno -> colors.primary.copy(alpha = opacity)
-        outgoing -> tgOutgoing.copy(alpha = opacity)
-        !isUno -> tgIncoming.copy(alpha = opacity)
-        else -> colors.surfaceContainerHigh.copy(alpha = opacity)
-    }
-    val textColor = when {
-        outgoing && isUno -> colors.onPrimary
-        outgoing -> tgOutgoingText
-        else -> colors.onSurface
-    }
-    val radius = cornerRadius.coerceIn(0f, 24f).dp
-    val smallRadius = (cornerRadius.coerceIn(0f, 24f) / 4f).dp
-    val shape = if (isUno) {
-        if (outgoing) RoundedCornerShape(radius, radius, smallRadius, radius)
-        else RoundedCornerShape(radius, radius, radius, smallRadius)
-    } else {
-        // Telegram：四角均匀圆角约 12dp
-        RoundedCornerShape(12.dp)
-    }
-    val showAvatar = if (outgoing) showMyAvatar else true
-    val avatarColor = if (avatarTheme) seedColor else colors.primary
+    val palette = resolveBubblePalette(
+        colors = colors,
+        isDay = isDay,
+        isUno = isUno,
+        outgoing = sample.outgoing,
+        opacity = opacity
+    )
+    val shape = resolveBubbleShape(
+        isUno = isUno,
+        outgoing = sample.outgoing,
+        isGroupTop = true,
+        isGroupBottom = false,
+        isImage = false,
+        cornerRadius = cornerRadius,
+        standalone = true
+    )
+    val avatarColor = if (avatarTheme) sample.seedColor else colors.primary
+    val avatarUrl = if (sample.useMyAvatar) myAvatarUrl else ""
+    val showAvatar = if (sample.outgoing) showMyAvatar else true
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
+        horizontalArrangement = if (sample.outgoing) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Bottom
     ) {
-        if (!outgoing) {
-            PreviewAvatar(label = avatarLabel, color = avatarColor, resId = avatarRes, url = avatarUrl)
+        if (!sample.outgoing) {
+            PreviewAvatar(
+                label = sample.avatarLabel,
+                color = avatarColor,
+                resId = sample.avatarRes,
+                url = avatarUrl
+            )
             Spacer(Modifier.width(8.dp))
         }
-        Column(horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {
-            if (showName) {
+        Column(
+            horizontalAlignment = if (sample.outgoing) Alignment.End else Alignment.Start
+        ) {
+            if (sample.showName) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = senderName,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        text = sample.senderName,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                         color = colors.primary,
                         maxLines = 1
                     )
                     if (showTags) {
-                        tags.forEach { (label, hex) ->
+                        sample.tags.forEach { (label, hex) ->
                             Spacer(Modifier.width(4.dp))
-                            PreviewTagChip(text = label, colorHex = hex, fallback = colors.onSurfaceVariant)
+                            PreviewTagChip(
+                                text = label,
+                                colorHex = hex,
+                                fallback = colors.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -2199,21 +2209,25 @@ private fun PreviewBubble(
                 modifier = Modifier
                     .widthIn(max = 230.dp)
                     .clip(shape)
-                    .background(bubbleColor)
+                    .background(palette.background)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                    color = textColor
+                    text = sample.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontSize = 13.sp,
+                    color = palette.content
                 )
             }
         }
-        if (outgoing) {
-            if (showAvatar) {
-                Spacer(Modifier.width(8.dp))
-                PreviewAvatar(label = avatarLabel, color = avatarColor, resId = avatarRes, url = avatarUrl)
-            }
+        if (sample.outgoing && showAvatar) {
+            Spacer(Modifier.width(8.dp))
+            PreviewAvatar(
+                label = sample.avatarLabel,
+                color = avatarColor,
+                resId = sample.avatarRes,
+                url = avatarUrl
+            )
         }
     }
 }
@@ -2276,9 +2290,11 @@ private fun PreviewTagChip(
     colorHex: String,
     fallback: Color
 ) {
-    val color = runCatching {
-        Color(android.graphics.Color.parseColor(colorHex))
-    }.getOrDefault(fallback)
+    val color = remember(colorHex, fallback) {
+        runCatching {
+            Color(android.graphics.Color.parseColor(colorHex))
+        }.getOrDefault(fallback)
+    }
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))

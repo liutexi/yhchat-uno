@@ -193,12 +193,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** 气泡圆角 */
-private const val BUBBLE_CORNER_DP = 18f
-
-/** 同一发送者相邻消息之间被压扁的圆角 */
-private const val BUBBLE_INNER_CORNER_DP = 4.5f
-
 private val AvatarSize = 36.dp
 private val BubbleMaxWidth = 272.dp
 /** HTML 富卡片气泡：比普通文本宽，容纳图片+文字的横向卡片布局 */
@@ -1524,24 +1518,14 @@ private fun MessageBubble(
     // Uno 原创：单侧收角的卡片式气泡（左下/右下 4dp），每条独立、带三角尾巴与柔和阴影——
     // 造型来自 DeepSeek 建议，颜色改用 Uno 主题语义色以自适应深浅色。
     // RoundedCornerShape 参数顺序：(topStart, topEnd, bottomEnd, bottomStart)
-    // 圆角来自设置（0..24dp，默认 18），小圆角取 1/4，对齐 Murexide 的气泡形状规则
-    val fullRadius = settings.cornerRadius.coerceIn(0f, 24f).dp
-    val smallRadius = (settings.cornerRadius.coerceIn(0f, 24f) / 4f).dp
-    val bubbleShape = if (isUno) {
-        if (outgoing) RoundedCornerShape(fullRadius, fullRadius, smallRadius, fullRadius)
-        else RoundedCornerShape(fullRadius, fullRadius, fullRadius, smallRadius)
-    } else {
-        // Telegram 风格：四角均匀圆角（约 12dp），组内粘连时首尾圆角收窄；
-        // 组底朝向头像侧收直角，与 Telegram 尾巴连成一体。
-        val tgRadius = 12.dp
-        val tgSmall = 5.dp
-        RoundedCornerShape(
-            topStart = if (outgoing) tgRadius else if (isGroupTop) tgRadius else tgSmall,
-            topEnd = if (!outgoing) tgRadius else if (isGroupTop) tgRadius else tgSmall,
-            bottomStart = if (outgoing) tgRadius else if (isGroupBottom && !isImage) 0.dp else tgSmall,
-            bottomEnd = if (!outgoing) tgRadius else if (isGroupBottom && !isImage) 0.dp else tgSmall
-        )
-    }
+    val bubbleShape = resolveBubbleShape(
+        isUno = isUno,
+        outgoing = outgoing,
+        isGroupTop = isGroupTop,
+        isGroupBottom = isGroupBottom,
+        isImage = isImage,
+        cornerRadius = settings.cornerRadius
+    )
     // Uno 每条非图片消息都带三角尾巴；Telegram 风格只有组底才有尾巴
     val hasTail = !isImage && (isUno || isGroupBottom)
     val isDayTheme = baseColors.background.luminance() > 0.5f
@@ -1558,21 +1542,15 @@ private fun MessageBubble(
         isDay = isDayTheme
     ) {
     val colors = MaterialTheme.colorScheme
-    // Telegram 经典配色：自己发的浅绿/深蓝，对方白/深灰；深浅主题自适应。
-    val tgOutgoing = if (isDayTheme) Color(0xFFE3FFC6) else Color(0xFF2B5278)
-    val tgIncoming = if (isDayTheme) Color(0xFFFFFFFF) else Color(0xFF1F2C3A)
-    val tgOutgoingText = if (isDayTheme) Color(0xFF1C1C1C) else Color(0xFFFFFFFF)
-    val bubbleColor = when {
-        outgoing && isUno -> colors.primary.copy(alpha = settings.opacity)
-        outgoing -> tgOutgoing.copy(alpha = settings.opacity)
-        !isUno -> tgIncoming.copy(alpha = settings.opacity)
-        else -> colors.surfaceContainerHigh.copy(alpha = settings.opacity)
-    }
-    val textColor = when {
-        outgoing && isUno -> colors.onPrimary
-        outgoing -> tgOutgoingText
-        else -> colors.onSurface
-    }
+    val palette = resolveBubblePalette(
+        colors = colors,
+        isDay = isDayTheme,
+        isUno = isUno,
+        outgoing = outgoing,
+        opacity = settings.opacity
+    )
+    val bubbleColor = palette.background
+    val textColor = palette.content
     // Uno 柔和阴影：对方淡黑、自己主色调，对应 0dp/1.5dp 的轻投影
     val shadowColor = if (outgoing) colors.primary.copy(alpha = 0.28f)
     else Color.Black.copy(alpha = 0.08f)
