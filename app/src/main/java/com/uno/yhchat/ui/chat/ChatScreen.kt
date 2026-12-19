@@ -24,6 +24,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,6 +90,8 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -101,12 +104,16 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.theme.LocalHazeState
+import com.uno.yhchat.ui.theme.LocalLiquidGlassBlur
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBackdrop
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.materialSource
+import com.uno.yhchat.ui.theme.materialBlur
+import com.uno.yhchat.ui.theme.materialOutline
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
@@ -351,12 +358,6 @@ fun ChatScreen(
     var editHistory by remember { mutableStateOf<List<EditHistoryEntry>>(emptyList()) }
     var editHistoryLoading by remember { mutableStateOf(false) }
 
-    // 长按/单击消息弹出的操作菜单（引用 / 编辑 / 撤回 / 复制）。
-    // menuTarget 保留最后一次目标，让退场动画期间菜单还能继续渲染。
-    var menuTarget by remember { mutableStateOf<ChatMessage?>(null) }
-    var menuVisible by remember { mutableStateOf(false) }
-    // 气泡中心在窗口中的坐标，用于把浮动菜单锚定到气泡旁
-    var menuAnchor by remember { mutableStateOf(IntOffset.Zero) }
     // 输入框上方的引用预览条
     var quoteTarget by remember { mutableStateOf<QuoteTarget?>(null) }
     // 正在编辑的消息：非空时输入框进入编辑态，发送键改为「保存」
@@ -373,6 +374,21 @@ fun ChatScreen(
             imageUrl = msg.content.imageUrl
         )
     }
+
+    // 消息菜单操作（参考 Murexide：菜单在各气泡内用 Material3 DropdownMenu 弹出）
+    val messageMenuHandlers = MessageMenuHandlers(
+        onQuote = { msg -> quoteMessage(msg) },
+        onCopy = { msg ->
+            clipboardManager.setText(AnnotatedString(msg.content.text))
+            Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+        },
+        onEdit = { msg ->
+            input = msg.content.text
+            editingMsg = msg
+            quoteTarget = null
+        },
+        onRecall = { msg -> viewModel.recallMessage(msg.msgId) }
+    )
 
     // 消息按钮点击：按 actionType 分发——打开链接 / 复制文本 / 点击上报
     val handleButtonClick: (MessageButton, ChatMessage) -> Unit = { button, message ->
@@ -544,11 +560,9 @@ fun ChatScreen(
                                     editHistoryLoading = false
                                 }
                             },
-                            onMenuRequest = { msg, pos ->
-                                menuTarget = msg
-                                menuAnchor = pos
-                                menuVisible = true
-                            },
+                            menuStyle = menuStyle,
+                            canModerate = canModerate,
+                            messageMenuHandlers = messageMenuHandlers,
                             onQuoteClick = { viewModel.jumpToMessage(it) },
                             onButtonClick = handleButtonClick,
                             jumpToMsgId = state.jumpToMsgId,
@@ -631,34 +645,6 @@ fun ChatScreen(
             )
         }
 
-        // 窗口内消息操作菜单：可采样同一窗口的 backdrop，支持液态玻璃与连贯的进出场动画
-        MessageMenuOverlay(
-            visible = menuVisible,
-            message = menuTarget,
-            anchor = menuAnchor,
-            style = menuStyle,
-            canModerate = canModerate,
-            onDismiss = { menuVisible = false },
-            onQuote = { msg ->
-                quoteMessage(msg)
-                menuVisible = false
-            },
-            onCopy = { msg ->
-                clipboardManager.setText(AnnotatedString(msg.content.text))
-                Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
-                menuVisible = false
-            },
-            onEdit = { msg ->
-                input = msg.content.text
-                editingMsg = msg
-                quoteTarget = null
-                menuVisible = false
-            },
-            onRecall = { msg ->
-                viewModel.recallMessage(msg.msgId)
-                menuVisible = false
-            }
-        )
     }
     }
 
@@ -681,8 +667,6 @@ fun ChatScreen(
             }
         )
     }
-
-    // 消息操作菜单已改为窗口内覆盖层，见根 Box 末尾的 MessageMenuOverlay
 
     // 全屏看图：放在 Column 之外，铺满整个窗口
     viewerUrl?.let { url ->
@@ -959,7 +943,9 @@ private fun MessageList(
     onStickerClick: (ChatMessage) -> Unit,
     settings: BubbleSettings,
     onEditClick: (ChatMessage) -> Unit,
-    onMenuRequest: (ChatMessage, IntOffset) -> Unit,
+    menuStyle: String,
+    canModerate: Boolean,
+    messageMenuHandlers: MessageMenuHandlers,
     onQuoteClick: (String) -> Unit,
     onButtonClick: (MessageButton, ChatMessage) -> Unit,
     jumpToMsgId: String?,
@@ -1065,7 +1051,9 @@ private fun MessageList(
                     menuTrigger = menuTrigger,
                     swipeQuoteEnabled = swipeQuoteEnabled,
                     onSwipeQuote = { onSwipeQuote(message) },
-                    onMenuRequest = { pos -> onMenuRequest(message, pos) },
+                    menuStyle = menuStyle,
+                    canModerate = canModerate,
+                    messageMenuHandlers = messageMenuHandlers,
                     onQuoteClick = onQuoteClick,
                     onButtonClick = onButtonClick
                 )
@@ -1203,7 +1191,9 @@ private fun MessageRow(
     onStickerClick: (ChatMessage) -> Unit,
     settings: BubbleSettings,
     onEditClick: () -> Unit,
-    onMenuRequest: (IntOffset) -> Unit,
+    menuStyle: String,
+    canModerate: Boolean,
+    messageMenuHandlers: MessageMenuHandlers,
     onQuoteClick: (String) -> Unit,
     onButtonClick: (MessageButton, ChatMessage) -> Unit
 ) {
@@ -1382,8 +1372,10 @@ private fun MessageRow(
                 onStickerClick = onStickerClick,
                 settings = settings,
                 onEditClick = onEditClick,
+                menuStyle = menuStyle,
+                canModerate = canModerate,
+                messageMenuHandlers = messageMenuHandlers,
                 onQuoteClick = onQuoteClick,
-                onMenuRequest = onMenuRequest,
                 onButtonClick = onButtonClick
             )
         }
@@ -1454,16 +1446,18 @@ private fun MessageBubble(
     onStickerClick: (ChatMessage) -> Unit,
     settings: BubbleSettings,
     onEditClick: () -> Unit,
+    menuStyle: String,
+    canModerate: Boolean,
+    messageMenuHandlers: MessageMenuHandlers,
     onQuoteClick: (String) -> Unit,
-    onMenuRequest: (IntOffset) -> Unit,
     onButtonClick: (MessageButton, ChatMessage) -> Unit
 ) {
     val baseColors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
     // 解析按钮（按行），在正文下方渲染；非法结构已被解析层过滤
     val buttonRows = remember(message.content.buttons) { parseMessageButtons(message.content.buttons) }
-    // 长按只作用于气泡本体：记录气泡在窗口中的偏移，长按手势在此换算为窗口坐标给浮动菜单定位
-    var bubbleWindowOffset by remember { mutableStateOf(IntOffset.Zero) }
+    // 菜单展开状态由气泡自身持有：DropdownMenu 以当前气泡为锚点，自带缩放/淡入淡出动画
+    var showMenu by remember(message.msgId) { mutableStateOf(false) }
     // 两种风格的核心差异：经典用淡紫容器色，Uno 原创用实心主色气泡
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
 
@@ -1540,25 +1534,22 @@ private fun MessageBubble(
                 // HTML 富卡片（如频道邀请）需要更宽才能放下「图片 + 文字」横向布局，
                 // 普通气泡仍用 272dp，避免窄屏下大片留白。
                 .widthIn(max = if (isHtml) HtmlBubbleMaxWidth else BubbleMaxWidth)
-                .onGloballyPositioned { coords ->
-                    val p = coords.positionInWindow()
-                    val size = coords.size
-                    bubbleWindowOffset = IntOffset(
-                        p.x.roundToInt() + size.width / 2,
-                        p.y.roundToInt() + size.height / 2
-                    )
-                }
                 .combinedClickable(
-                    // 触发方式可配置：单击或长按气泡本体弹出操作菜单（对齐 Murexide 的单击菜单）
-                    onClick = {
-                        if (menuTrigger == "single_click") onMenuRequest(bubbleWindowOffset)
-                    },
-                    onLongClick = {
-                        if (menuTrigger != "single_click") onMenuRequest(bubbleWindowOffset)
-                    }
+                    // 触发方式可配置：单击或长按气泡本体弹出操作菜单（对齐 Murexide）
+                    onClick = { if (menuTrigger == "single_click") showMenu = true },
+                    onLongClick = { if (menuTrigger != "single_click") showMenu = true }
                 )
         ) {
             Column {
+                // Material3 DropdownMenu 挂在气泡内作为锚点，动画/定位/点外关闭都由 MD3 处理
+                MessageMenuDropdown(
+                    message = message,
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    menuStyle = menuStyle,
+                    canModerate = canModerate,
+                    handlers = messageMenuHandlers
+                )
                 // 发送者名称 + 用户标签（仅群聊组首显示）；TextBubble 内部不再重复绘制名称
                 if (showSenderName) {
                     SenderHeader(
@@ -2687,234 +2678,100 @@ private fun messageActions(
     return actions
 }
 
+/** 消息菜单动作：由会话页提供具体行为（引用/复制/编辑/撤回） */
+private data class MessageMenuHandlers(
+    val onQuote: (ChatMessage) -> Unit,
+    val onCopy: (ChatMessage) -> Unit,
+    val onEdit: (ChatMessage) -> Unit,
+    val onRecall: (ChatMessage) -> Unit
+)
+
 /**
- * 窗口内消息操作菜单。
- * 放在会话根 Box 内而不是独立 Popup 窗口：这样可以用 AnimatedVisibility 做连贯的进出场，
- * 也能直接采样会话的 backdrop 实现真实液态玻璃，同时支持点空白关闭 / 返回键关闭。
+ * 消息操作菜单：参考 Murexide 的做法，直接使用 Material3 DropdownMenu。
+ * - 菜单挂在气泡内，由 MD3 负责锚定、边界处理、缩放淡入淡出与点外/返回键关闭；
+ * - 点击菜单项后先执行动作再收起，收起动画由 DropdownMenu 自己完成；
+ * - 开启液态玻璃时用 Haze 采样会话消息区（支持跨窗口），叠加半透明底色与描边；
+ *   关闭时退回普通 surfaceContainerHigh 卡片。
  */
 @Composable
-private fun BoxScope.MessageMenuOverlay(
-    visible: Boolean,
-    message: ChatMessage?,
-    anchor: IntOffset,
-    style: String,
+private fun MessageMenuDropdown(
+    message: ChatMessage,
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    menuStyle: String,
     canModerate: Boolean,
-    onDismiss: () -> Unit,
-    onQuote: (ChatMessage) -> Unit,
-    onCopy: (ChatMessage) -> Unit,
-    onEdit: (ChatMessage) -> Unit,
-    onRecall: (ChatMessage) -> Unit
+    handlers: MessageMenuHandlers
 ) {
-    val target = message ?: return
-    BackHandler(enabled = visible) { onDismiss() }
-
-    val motionConfig = LocalMotionConfig.current
-    val density = LocalDensity.current
-    var areaOrigin by remember { mutableStateOf(IntOffset.Zero) }
-    var areaSize by remember { mutableStateOf(IntSize.Zero) }
-    var menuSize by remember { mutableStateOf(IntSize.Zero) }
-    val margin = with(density) { 12.dp.roundToPx() }
-
-    Box(
-        modifier = Modifier
-            .matchParentSize()
-            .onGloballyPositioned { coords ->
-                val position = coords.positionInWindow()
-                areaOrigin = IntOffset(position.x.roundToInt(), position.y.roundToInt())
-                areaSize = coords.size
-            }
-    ) {
-        // 透明遮罩：可见时拦截底层点击，点空白处关闭菜单
-        if (visible) {
-            val scrimInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clickable(
-                        interactionSource = scrimInteraction,
-                        indication = null,
-                        onClick = onDismiss
-                    )
-            )
-        }
-
-        val targetOffset = remember(anchor, areaOrigin, areaSize, menuSize, margin) {
-            if (menuSize.width <= 0 || menuSize.height <= 0 ||
-                areaSize.width <= 0 || areaSize.height <= 0
-            ) {
-                IntOffset.Zero
-            } else {
-                val x = anchor.x - areaOrigin.x - menuSize.width / 2
-                val y = anchor.y - areaOrigin.y - menuSize.height / 2
-                val maxX = (areaSize.width - menuSize.width - margin).coerceAtLeast(margin)
-                val maxY = (areaSize.height - menuSize.height - margin).coerceAtLeast(margin)
-                IntOffset(x.coerceIn(margin, maxX), y.coerceIn(margin, maxY))
-            }
-        }
-
-        val enter = fadeIn(Motion.tweenSpec(170, motionConfig, Motion.EmphasizedDecelerate)) +
-                scaleIn(
-                    initialScale = 0.9f,
-                    animationSpec = Motion.tweenSpec(190, motionConfig, Motion.EmphasizedDecelerate)
-                ) +
-                slideInVertically(
-                    initialOffsetY = { it / 10 },
-                    animationSpec = Motion.tweenSpec(170, motionConfig, Motion.EmphasizedDecelerate)
-                )
-        val exit = fadeOut(Motion.tweenSpec(110, motionConfig, Motion.EmphasizedAccelerate)) +
-                scaleOut(
-                    targetScale = 0.94f,
-                    animationSpec = Motion.tweenSpec(110, motionConfig, Motion.EmphasizedAccelerate)
-                )
-
-        AnimatedVisibility(
-            visible = visible,
-            modifier = Modifier
-                .offset { targetOffset }
-                .onSizeChanged { menuSize = it },
-            enter = enter,
-            exit = exit
-        ) {
-            val callbacks = MessageMenuCallbacks(
-                onQuote = { onQuote(target) },
-                onCopy = { onCopy(target) },
-                onEdit = { onEdit(target) },
-                onRecall = { onRecall(target) }
-            )
-            if (style == "murexide") {
-                MurexideActionMenu(
-                    message = target,
-                    callbacks = callbacks,
-                    canModerate = canModerate
-                )
-            } else {
-                MessageActionMenu(
-                    message = target,
-                    callbacks = callbacks,
-                    canModerate = canModerate
-                )
-            }
-        }
-    }
-}
-
-/** 菜单容器共用材质：液态玻璃开启时使用 backdrop 折射玻璃，关闭时退化为半透明纯色表面 */
-@Composable
-private fun Modifier.menuGlassSurface(
-    shape: RoundedCornerShape,
-    surfaceAlpha: Float
-): Modifier {
+    val colors = MaterialTheme.colorScheme
     val glassEnabled = LocalLiquidGlassEnabled.current
-    val backdrop = LocalLiquidGlassBackdrop.current
-    val hazeState = LocalHazeState.current ?: rememberHazeState()
-    return this
-        .shadow(
-            elevation = if (glassEnabled) 10.dp else 6.dp,
-            shape = shape,
-            ambientColor = Color.Black.copy(alpha = 0.22f),
-            spotColor = Color.Black.copy(alpha = 0.28f)
-        )
-        .glassControl(
-            shape = shape,
-            liquidBackdrop = backdrop,
-            hazeState = hazeState,
-            useGlassBar = glassEnabled,
-            isInteractive = false,
-            surfaceAlpha = surfaceAlpha
-        )
-        .clip(shape)
-}
+    val murexide = menuStyle == "murexide"
+    val shape = RoundedCornerShape(if (murexide) 16.dp else 20.dp)
 
-/** canary 风格：浮动圆角卡片，图标 + 文字紧凑、条目间细分隔线。 */
-@Composable
-private fun MessageActionMenu(
-    message: ChatMessage,
-    callbacks: MessageMenuCallbacks,
-    canModerate: Boolean
-) {
-    val colors = MaterialTheme.colorScheme
+    val callbacks = MessageMenuCallbacks(
+        onQuote = { handlers.onQuote(message); onDismissRequest() },
+        onCopy = { handlers.onCopy(message); onDismissRequest() },
+        onEdit = { handlers.onEdit(message); onDismissRequest() },
+        onRecall = { handlers.onRecall(message); onDismissRequest() }
+    )
     val actions = messageActions(message, callbacks, canModerate)
-    val shape = RoundedCornerShape(22.dp)
-    Box(
-        modifier = Modifier
-            .width(180.dp)
-            .menuGlassSurface(shape, surfaceAlpha = 0.58f)
-    ) {
-        Column(modifier = Modifier.padding(vertical = 5.dp)) {
-            actions.forEachIndexed { index, action ->
-                if (index > 0) {
-                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
-                }
-                CanaryMenuItem(action)
-            }
-        }
-    }
-}
 
-@Composable
-private fun CanaryMenuItem(action: MenuAction) {
-    val colors = MaterialTheme.colorScheme
-    val tint = if (action.destructive) colors.error else colors.onSurface
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = action.onClick)
-            .padding(horizontal = 15.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+    var menuModifier = Modifier.widthIn(min = if (murexide) 192.dp else 176.dp)
+    if (glassEnabled) menuModifier = menuModifier.menuGlassBackground(shape)
+
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = menuModifier,
+        shape = shape,
+        containerColor = if (glassEnabled) Color.Transparent else colors.surfaceContainerHigh,
+        tonalElevation = if (glassEnabled) 0.dp else 2.dp,
+        shadowElevation = 8.dp,
+        border = if (glassEnabled) null else BorderStroke(
+            0.5.dp,
+            colors.outlineVariant.copy(alpha = 0.45f)
+        )
     ) {
-        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = null,
-                tint = if (action.destructive) colors.error else colors.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+        actions.forEachIndexed { index, action ->
+            if (!murexide && index > 0) {
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
+            }
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = action.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (action.destructive) colors.error else colors.onSurface
+                    )
+                },
+                onClick = action.onClick,
+                leadingIcon = {
+                    Icon(
+                        imageVector = action.icon,
+                        contentDescription = null,
+                        tint = if (action.destructive) colors.error else colors.onSurfaceVariant,
+                        modifier = Modifier.size(if (murexide) 18.dp else 20.dp)
+                    )
+                }
             )
         }
-        Spacer(Modifier.width(12.dp))
-        Text(text = action.label, fontSize = 15.sp, color = tint)
     }
 }
 
-/** murexide 风格：圆角更克制、菜单项带图标、行距舒展。 */
+/** 液态玻璃菜单背景：跨窗口 Haze 模糊消息区 + 半透明底色 + 描边，裁成菜单形状 */
 @Composable
-private fun MurexideActionMenu(
-    message: ChatMessage,
-    callbacks: MessageMenuCallbacks,
-    canModerate: Boolean
-) {
-    val actions = messageActions(message, callbacks, canModerate)
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        modifier = Modifier
-            .width(192.dp)
-            .menuGlassSurface(shape, surfaceAlpha = 0.62f)
-    ) {
-        Column(modifier = Modifier.padding(vertical = 6.dp)) {
-            actions.forEach { action -> MurexideMenuItem(action) }
-        }
-    }
-}
-
-@Composable
-private fun MurexideMenuItem(action: MenuAction) {
+private fun Modifier.menuGlassBackground(shape: RoundedCornerShape): Modifier {
+    val hazeState = LocalHazeState.current ?: return this
+    val blur = LocalLiquidGlassBlur.current
     val colors = MaterialTheme.colorScheme
-    val tint = if (action.destructive) colors.error else colors.onSurface
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = action.onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = action.icon,
-            contentDescription = null,
-            tint = if (action.destructive) colors.error else colors.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(text = action.label, style = MaterialTheme.typography.bodyMedium, color = tint)
+    val style = HazeMaterials.thin().then {
+        blurRadius(32.dp * blur)
+        noiseFactor(0f)
     }
+    return this
+        .clip(shape)
+        .materialBlur(state = hazeState, style = style)
+        .background(colors.surfaceContainer.copy(alpha = 0.58f))
+        .materialOutline(shape)
 }
 
 // ------------------------------------------------------------
