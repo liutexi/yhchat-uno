@@ -256,7 +256,15 @@ fun MainScreen(
                     fallbackName = profile.second,
                     fallbackAvatar = profile.third,
                     onBack = { userProfilePage = null },
-                    onSendMessage = { userProfilePage = null },
+                    onSendMessage = {
+                        openedChat = Conversation(
+                            chatId = profile.first,
+                            chatType = 1,
+                            name = profile.second,
+                            avatarUrl = profile.third
+                        )
+                        userProfilePage = null
+                    },
                     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 )
             }
@@ -279,7 +287,15 @@ fun MainScreen(
                     fallbackName = profile.second,
                     fallbackAvatar = profile.third,
                     onBack = { botProfilePage = null },
-                    onSendMessage = { botProfilePage = null },
+                    onSendMessage = {
+                        openedChat = Conversation(
+                            chatId = profile.first,
+                            chatType = 3,
+                            name = profile.second,
+                            avatarUrl = profile.third
+                        )
+                        botProfilePage = null
+                    },
                     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 )
             }
