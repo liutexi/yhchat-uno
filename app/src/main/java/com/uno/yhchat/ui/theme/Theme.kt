@@ -6,6 +6,8 @@
 package com.uno.yhchat.ui.theme
 
 import android.app.Activity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -17,8 +19,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -159,12 +166,83 @@ private fun unoTypography(fontFamily: FontFamily?, fontScale: Float): Typography
 }
 
 /**
+ * 主题切换柔和过渡：用单个进度动画在「起始配色」和「目标配色」间插值。
+ * Uno 的两套配色是稳定单例，故用引用相等判断是否发生变化。
+ */
+@Composable
+private fun animateColorScheme(target: ColorScheme, durationMs: Int): ColorScheme {
+    var from by remember { mutableStateOf(target) }
+    var to by remember { mutableStateOf(target) }
+    val progress = remember { Animatable(1f) }
+
+    LaunchedEffect(target) {
+        if (target !== to) {
+            // 若上一次动画未结束，from 取当前插值结果，避免跳变
+            if (progress.value < 1f) from = lerpColorScheme(from, to, progress.value)
+            to = target
+            progress.snapTo(0f)
+            if (durationMs <= 0) {
+                progress.snapTo(1f)
+                from = target
+            } else {
+                progress.animateTo(1f, animationSpec = tween(durationMs))
+                from = target
+            }
+        }
+    }
+
+    val fraction = progress.value
+    return if (fraction >= 1f) to else lerpColorScheme(from, to, fraction)
+}
+
+/** 逐字段线性插值两套配色（Color 分量 lerp）。 */
+private fun lerpColorScheme(a: ColorScheme, b: ColorScheme, f: Float): ColorScheme = a.copy(
+    primary = lerp(a.primary, b.primary, f),
+    onPrimary = lerp(a.onPrimary, b.onPrimary, f),
+    primaryContainer = lerp(a.primaryContainer, b.primaryContainer, f),
+    onPrimaryContainer = lerp(a.onPrimaryContainer, b.onPrimaryContainer, f),
+    inversePrimary = lerp(a.inversePrimary, b.inversePrimary, f),
+    secondary = lerp(a.secondary, b.secondary, f),
+    onSecondary = lerp(a.onSecondary, b.onSecondary, f),
+    secondaryContainer = lerp(a.secondaryContainer, b.secondaryContainer, f),
+    onSecondaryContainer = lerp(a.onSecondaryContainer, b.onSecondaryContainer, f),
+    tertiary = lerp(a.tertiary, b.tertiary, f),
+    onTertiary = lerp(a.onTertiary, b.onTertiary, f),
+    tertiaryContainer = lerp(a.tertiaryContainer, b.tertiaryContainer, f),
+    onTertiaryContainer = lerp(a.onTertiaryContainer, b.onTertiaryContainer, f),
+    background = lerp(a.background, b.background, f),
+    onBackground = lerp(a.onBackground, b.onBackground, f),
+    surface = lerp(a.surface, b.surface, f),
+    onSurface = lerp(a.onSurface, b.onSurface, f),
+    surfaceVariant = lerp(a.surfaceVariant, b.surfaceVariant, f),
+    onSurfaceVariant = lerp(a.onSurfaceVariant, b.onSurfaceVariant, f),
+    surfaceTint = lerp(a.surfaceTint, b.surfaceTint, f),
+    inverseSurface = lerp(a.inverseSurface, b.inverseSurface, f),
+    inverseOnSurface = lerp(a.inverseOnSurface, b.inverseOnSurface, f),
+    error = lerp(a.error, b.error, f),
+    onError = lerp(a.onError, b.onError, f),
+    errorContainer = lerp(a.errorContainer, b.errorContainer, f),
+    onErrorContainer = lerp(a.onErrorContainer, b.onErrorContainer, f),
+    outline = lerp(a.outline, b.outline, f),
+    outlineVariant = lerp(a.outlineVariant, b.outlineVariant, f),
+    scrim = lerp(a.scrim, b.scrim, f),
+    surfaceDim = lerp(a.surfaceDim, b.surfaceDim, f),
+    surfaceBright = lerp(a.surfaceBright, b.surfaceBright, f),
+    surfaceContainerLowest = lerp(a.surfaceContainerLowest, b.surfaceContainerLowest, f),
+    surfaceContainerLow = lerp(a.surfaceContainerLow, b.surfaceContainerLow, f),
+    surfaceContainer = lerp(a.surfaceContainer, b.surfaceContainer, f),
+    surfaceContainerHigh = lerp(a.surfaceContainerHigh, b.surfaceContainerHigh, f),
+    surfaceContainerHighest = lerp(a.surfaceContainerHighest, b.surfaceContainerHighest, f)
+)
+
+/**
  * Uno 应用主题。
  *
  * @param themeMode "dark"（默认）/ "light" / "system"，来自设置页，持久化在 DataStore。
  * @param glassBlur 液态玻璃模糊强度倍率，来自设置页；0=不模糊，1=标准，2=强。
  * @param fontFamily 自定义字体；null = 系统字体。
  * @param fontScale 字体大小倍率；1f = 标准。
+ * @param themeTransitionMs 深/浅色切换过渡时长（毫秒）；0 = 立即切换。
  */
 @Composable
 fun UnoTheme(
@@ -172,6 +250,7 @@ fun UnoTheme(
     glassBlur: Float = 1f,
     fontFamily: FontFamily? = null,
     fontScale: Float = 1f,
+    themeTransitionMs: Int = 420,
     content: @Composable () -> Unit
 ) {
     val dark = when (themeMode) {
@@ -179,7 +258,9 @@ fun UnoTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         else -> true
     }
-    val colorScheme = if (dark) UnoColorScheme else UnoLightColorScheme
+    val targetScheme = if (dark) UnoColorScheme else UnoLightColorScheme
+    // 深/浅色切换时对整套配色做插值，柔和过渡而非瞬间跳变
+    val colorScheme = animateColorScheme(targetScheme, themeTransitionMs)
     // 普通材质毛玻璃（haze）在 API<31 的降级截图缓存，按主题生命周期保持
     val legacyBlurRegistry = remember { LegacyBlurRegistry() }
 

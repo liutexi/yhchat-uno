@@ -85,6 +85,7 @@ import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
 import com.uno.yhchat.ui.chat.StickerManagerScreen
 import com.uno.yhchat.ui.chatlist.ChatListScreen
+import com.uno.yhchat.ui.chatlist.AddConversationScreen
 import com.uno.yhchat.ui.profile.UserProfileScreen
 import com.uno.yhchat.ui.profile.BotProfileScreen
 import com.uno.yhchat.ui.profile.GroupInfoScreen
@@ -120,6 +121,8 @@ fun MainScreen(
     var groupInfoPage by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     // 编辑资料页：Pair(name, avatarUrl)，null=未打开
     var editProfileTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // 添加会话页是否在前台（从会话列表「+」进入）
+    var showAddConversation by remember { mutableStateOf(false) }
     // 资料保存成功后递增，通知「我的」页刷新
     var profileRefreshToken by remember { mutableIntStateOf(0) }
     // 背景设置完成后递增，通知会话页重新加载背景
@@ -138,8 +141,9 @@ fun MainScreen(
     val layers = rememberSaveableStateHolder()
 
     // 返回键：先退背景页，再退聊天页/设置页，最后才退出 App
-    BackHandler(enabled = bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || openedChat != null || showSettings) {
+    BackHandler(enabled = bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || showAddConversation || openedChat != null || showSettings) {
         when {
+            showAddConversation -> showAddConversation = false
             bgPage != null -> bgPage = null
             userProfilePage != null -> userProfilePage = null
             botProfilePage != null -> botProfilePage = null
@@ -204,6 +208,7 @@ fun MainScreen(
                         MainTabs(
                             onSessionExpired = onSessionExpired,
                             onOpenChat = { openedChat = it },
+                            onAddConversation = { showAddConversation = true },
                             onOpenSettings = { showSettings = true },
                             onEditProfile = { name, avatar -> editProfileTarget = name to avatar },
                             profileRefreshToken = profileRefreshToken,
@@ -353,6 +358,26 @@ fun MainScreen(
                 )
             }
         }
+
+        // 添加会话页：整屏平推覆盖，从会话列表「+」进入
+        androidx.compose.animation.AnimatedContent(
+            targetState = showAddConversation,
+            transitionSpec = {
+                val forward = targetState
+                Motion.tabPushIn(forward, screenSlidePx, motionConfig) togetherWith
+                    Motion.tabPushOut(forward, screenSlidePx, motionConfig)
+            },
+            label = "add-conversation-layer",
+            modifier = Modifier.fillMaxSize().clipToBounds()
+        ) { show ->
+            if (show) {
+                AddConversationScreen(
+                    onBack = { showAddConversation = false },
+                    onSessionExpired = onSessionExpired,
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                )
+            }
+        }
     }
 }
 
@@ -360,6 +385,7 @@ fun MainScreen(
 private fun MainTabs(
     onSessionExpired: () -> Unit,
     onOpenChat: (Conversation) -> Unit,
+    onAddConversation: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onEditProfile: (String, String) -> Unit,
     profileRefreshToken: Int,
@@ -466,7 +492,8 @@ private fun MainTabs(
                             when (tab) {
                                 0 -> ChatListScreen(
                                     onSessionExpired = onSessionExpired,
-                                    onOpenChat = onOpenChat
+                                    onOpenChat = onOpenChat,
+                                    onAddConversation = onAddConversation
                                 )
 
                                 1 -> ContactsScreen(

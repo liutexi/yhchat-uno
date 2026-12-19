@@ -64,7 +64,15 @@ class MainActivity : ComponentActivity() {
                 LocalMotionConfig provides MotionConfig(motionIntensity),
                 LocalHazeState provides hazeState
             ) {
-            UnoTheme(themeMode = themeMode, glassBlur = glassBlur, fontFamily = appFontFamily, fontScale = fontScale) {
+            // 主题深/浅切换过渡时长随全局动效强度联动；0 = 关闭动效时立即切换
+            val themeTransitionMs = (420f * motionIntensity).toInt().coerceAtLeast(0)
+            UnoTheme(
+                themeMode = themeMode,
+                glassBlur = glassBlur,
+                fontFamily = appFontFamily,
+                fontScale = fontScale,
+                themeTransitionMs = themeTransitionMs
+            ) {
                 // null = 还在读本地 Token，先不渲染导航，避免登录页闪一下
                 var startDestination by remember { mutableStateOf<String?>(null) }
 
