@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -65,7 +64,6 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -110,6 +108,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1221,79 +1220,36 @@ private fun MessageRow(
         label = "message-highlight"
     )
 
-    // 左滑引用：跟手位移 + 松手回弹；超过阈值触发引用
-    val swipeX = remember(message.msgId) { Animatable(0f) }
+    // 左滑引用（对齐 Canary）：只做纯视觉位移，不改变测量、无通栏底色；
+    // 静止时外观与原始完全一致，左滑时气泡跟手移动，露出空白即触发引用。
+    val swipeOffsetX = remember(message.msgId) { Animatable(0f) }
     val swipeScope = rememberCoroutineScope()
+    val currentSwipeQuote by rememberUpdatedState(onSwipeQuote)
     val density = LocalDensity.current
-    val swipeMaxPx = with(density) { 96.dp.toPx() }
-    val swipeThresholdPx = with(density) { 56.dp.toPx() }
+    val swipeRevealPx = with(density) { 72.dp.toPx() }
+    val swipeTriggerPx = swipeRevealPx * 0.6f
+    LaunchedEffect(message.msgId) {
+        if (swipeOffsetX.value != 0f) swipeOffsetX.snapTo(0f)
+    }
 
-    Box(modifier = Modifier.fillMaxWidth()) {
-        // 底层：左滑露出的引用图标（贴在右侧）
-        if (swipeQuoteEnabled) {
-            Row(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.primaryContainer.copy(alpha = 0.55f))
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Reply, "引用",
-                    tint = colors.onPrimaryContainer,
-                    modifier = Modifier.size(24.dp)
-                )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = if (isGroupTop) 8.dp else 2.dp)
+            .graphicsLayer {
+                translationX = swipeOffsetX.value
+                alpha = entry
+                translationY = (1f - entry) * 24f
+                val scale = 0.88f + 0.12f * entry
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0.5f, 1f)   // 从底部气泡尖端弹出
             }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = if (isGroupTop) 8.dp else 2.dp)
-                .then(
-                    if (swipeQuoteEnabled) {
-                        Modifier.pointerInput(message.msgId) {
-                            detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    swipeScope.launch {
-                                        if (swipeX.value <= -swipeThresholdPx) {
-                                            onSwipeQuote()
-                                        }
-                                        swipeX.animateTo(0f)
-                                    }
-                                },
-                                onDragCancel = {
-                                    swipeScope.launch { swipeX.animateTo(0f) }
-                                },
-                                onHorizontalDrag = { change, dragAmount ->
-                                    // 只响应向左滑（负方向），向右滑不拦截（避免影响返回手势）
-                                    if (dragAmount < 0f) {
-                                        change.consume()
-                                        swipeScope.launch {
-                                            swipeX.snapTo((swipeX.value + dragAmount).coerceIn(-swipeMaxPx, 0f))
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                    } else Modifier
-                )
-                .offset { IntOffset(swipeX.value.roundToInt(), 0) }
-                .clip(RoundedCornerShape(12.dp))
-                .background(colors.primary.copy(alpha = 0.16f * highlightAlpha))
-                .graphicsLayer {
-                    alpha = entry
-                    translationY = (1f - entry) * 24f
-                    val scale = 0.88f + 0.12f * entry
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TransformOrigin(0.5f, 1f)   // 从底部气泡尖端弹出
-                },
-            horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
-            verticalAlignment = rowAlignment
-        ) {
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.primary.copy(alpha = 0.16f * highlightAlpha)),
+        horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
+        verticalAlignment = rowAlignment
+    ) {
         if (!outgoing) {
             // Uno 风格：每条消息旁都带头像；经典风格只在组首显示，其余留等宽占位
             if (isUno || isGroupTop) {
@@ -1338,18 +1294,46 @@ private fun MessageRow(
             }
         }
 
-        MessageBubble(
-            message = message,
-            isGroupTop = isGroupTop,
-            isGroupBottom = isGroupBottom,
-            showSenderName = showSenderName,
-            menuTrigger = menuTrigger,
-            onImageClick = onImageClick,
-            onEditClick = onEditClick,
-            onQuoteClick = onQuoteClick,
-            onMenuRequest = onMenuRequest,
-            onButtonClick = onButtonClick
-        )
+        Box(
+            modifier = Modifier
+                .then(
+                    if (swipeQuoteEnabled) {
+                        Modifier.pointerInput(message.msgId) {
+                            detectHorizontalDragGestures(
+                                onHorizontalDrag = { change, dragAmount ->
+                                    val candidate =
+                                        (swipeOffsetX.value + dragAmount).coerceIn(-swipeRevealPx, 0f)
+                                    if (candidate != swipeOffsetX.value) change.consume()
+                                    swipeScope.launch { swipeOffsetX.snapTo(candidate) }
+                                },
+                                onDragEnd = {
+                                    swipeScope.launch {
+                                        val triggered = swipeOffsetX.value <= -swipeTriggerPx
+                                        swipeOffsetX.animateTo(0f, tween(180))
+                                        if (triggered) currentSwipeQuote()
+                                    }
+                                },
+                                onDragCancel = {
+                                    swipeScope.launch { swipeOffsetX.animateTo(0f, tween(180)) }
+                                }
+                            )
+                        }
+                    } else Modifier
+                )
+        ) {
+            MessageBubble(
+                message = message,
+                isGroupTop = isGroupTop,
+                isGroupBottom = isGroupBottom,
+                showSenderName = showSenderName,
+                menuTrigger = menuTrigger,
+                onImageClick = onImageClick,
+                onEditClick = onEditClick,
+                onQuoteClick = onQuoteClick,
+                onMenuRequest = onMenuRequest,
+                onButtonClick = onButtonClick
+            )
+        }
 
         if (outgoing) {
             // Uno 风格：自己的头像每条都带；经典风格只在组首显示
@@ -1363,7 +1347,6 @@ private fun MessageRow(
             } else {
                 Spacer(Modifier.width(AvatarSize + 8.dp))
             }
-        }
         }
     }
 }

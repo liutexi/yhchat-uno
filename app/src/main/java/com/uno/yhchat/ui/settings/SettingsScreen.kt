@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
@@ -1360,8 +1361,14 @@ private fun MessageContent(
     MxSettingsGroup(count = 4) { index, isTop, isBottom ->
         when (index) {
             0 -> MxSettingsItem(
-                title = "左滑引用",
-                subtitle = if (swipeQuoteEnabled) "向左滑动消息即可引用" else "关闭（左滑不触发引用）",
+                title = "左滑引用消息",
+                subtitle = if (swipeQuoteEnabled) {
+                    "在消息内容区向左滑动即可引用该消息（头像不触发）"
+                } else {
+                    "已关闭左滑引用消息"
+                },
+                icon = Icons.Default.FormatQuote,
+                iconTint = colors.primary,
                 isTop = isTop, isBottom = isBottom,
                 trailing = { MxSwitch(checked = swipeQuoteEnabled) },
                 onClick = { onSwipeQuoteToggle(!swipeQuoteEnabled) }
