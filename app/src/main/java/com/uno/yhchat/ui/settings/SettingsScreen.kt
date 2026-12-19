@@ -16,6 +16,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -110,6 +111,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.imageLoader
@@ -1181,8 +1183,10 @@ private fun SettingsSubPage(
     val hazeState = LocalHazeState.current ?: rememberHazeState()
     val liquidBackdrop = if (liquidEnabled) rememberLayerBackdrop() else null
 
-    // 内容列表（供普通 / 悬浮两种形态复用）
-    val contentBody: @Composable () -> Unit = {
+    // 内容列表（供普通 / 悬浮两种形态复用）。
+    // topSpacing：悬浮玻璃顶栏模式下给内容留出顶栏高度，避免首组设置项被玻璃顶栏遮住；
+    // 滚动后内容仍会从玻璃下方穿过，玻璃采样效果不受影响。
+    val contentBody: @Composable (Dp) -> Unit = { topSpacing ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1190,6 +1194,9 @@ private fun SettingsSubPage(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                if (topSpacing > 0.dp) {
+                    Spacer(Modifier.height(topSpacing))
+                }
                 content()
                 Spacer(Modifier.height(28.dp))
             }
@@ -1197,7 +1204,12 @@ private fun SettingsSubPage(
     }
 
     if (floating && liquidBackdrop != null) {
-        // 悬浮玻璃顶栏：内容作为 backdrop 源，玻璃按钮盖在其上
+        // 悬浮玻璃顶栏：内容作为 backdrop 源，玻璃按钮盖在其上。
+        // 顶栏（状态栏 + 64dp）是覆盖层，内容首屏需要留出同样高度，否则第一组设置会被遮住。
+        val density = LocalDensity.current
+        val floatingTopSpacing = with(density) {
+            WindowInsets.statusBars.getTop(this).toDp()
+        } + 64.dp + 8.dp
         Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
             Box(
                 modifier = Modifier
@@ -1208,7 +1220,7 @@ private fun SettingsSubPage(
                     .layerBackdrop(liquidBackdrop)
                     .materialSource(hazeState)
             ) {
-                contentBody()
+                contentBody(floatingTopSpacing)
             }
             LiquidSettingsTopBar(
                 title = title,
@@ -1228,7 +1240,7 @@ private fun SettingsSubPage(
                 )
         ) {
             MxSettingsTopBar(title = title, onBack = onBack, onSearch = {}, isSearching = true)
-            Box(modifier = Modifier.weight(1f)) { contentBody() }
+            Box(modifier = Modifier.weight(1f)) { contentBody(0.dp) }
         }
     }
 }
