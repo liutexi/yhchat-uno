@@ -1,9 +1,8 @@
 // ============================================================
 // Uno — UserProfileScreen.kt
-// 他人主页：点击聊天里的头像进入。
-// 数据来自 POST /v1/user/get-user（按 userId 查任意用户）。
-// 视觉：紧凑横向「个人名片」卡片（头像+在线点 / 昵称+身份标签 /
-// ID+地区 / 等级胶囊 / 勋章 / 发消息），深浅色自适应。
+// 他人主页：点击聊天里的头像进入，数据来自 POST /v1/user/get-user。
+// 视觉遵循项目 MD3e 语汇：语义色 + 分段圆角卡 + 纯色图标 + 克制留白，
+// 不使用硬编码彩色 / 装饰胶囊。
 // ============================================================
 package com.uno.yhchat.ui.profile
 
@@ -23,16 +22,21 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,9 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uno.yhchat.UnoApplication
@@ -60,6 +63,7 @@ import com.uno.yhchat.data.network.UserExtras
 import com.uno.yhchat.proto.GetUserRequest
 import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.common.settingsSquircleShape
 import com.uno.yhchat.ui.common.squircleShape
 import kotlinx.coroutines.flow.firstOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -110,7 +114,6 @@ fun UserProfileScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 顶栏
             Row(
                 modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -123,7 +126,7 @@ fun UserProfileScreen(
                         modifier = Modifier.size(22.dp))
                 }
                 Text(
-                    "个人名片", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    "个人名片", fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     color = colors.onSurface, modifier = Modifier.padding(start = 6.dp)
                 )
             }
@@ -141,7 +144,6 @@ fun UserProfileScreen(
                     0 -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                         MorphLoadingIndicator(color = colors.primary, modifier = Modifier.size(32.dp))
                     }
-
                     2 -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(error ?: "加载失败", color = colors.error, fontSize = 14.sp)
@@ -149,7 +151,6 @@ fun UserProfileScreen(
                             FilledTonalButton(onClick = onBack) { Text("返回") }
                         }
                     }
-
                     else -> ProfileContent(
                         userId = userId,
                         name = name,
@@ -172,171 +173,149 @@ private fun ProfileContent(
     onSendMessage: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(
+    val region = listOfNotNull(
+        detail?.ipGeo?.takeIf { it.isNotBlank() },
+        detail?.city?.takeIf { it.isNotBlank() }
+    ).distinct().joinToString(" · ")
+    val medals = detail?.medals.orEmpty().filter { it.isNotBlank() }
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        contentAlignment = Alignment.TopCenter
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // —— 名片主卡：头像 + 昵称 + ID ——
         Surface(
             shape = squircleShape(28.dp),
             color = colors.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-            shadowElevation = 2.dp
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), squircleShape(28.dp))
         ) {
             Row(
                 modifier = Modifier.padding(20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 左：头像（白色描边光环 + 右下在线绿点）
                 Box(
                     modifier = Modifier
-                        .size(96.dp)
-                        .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.12f))
+                        .size(72.dp)
                         .clip(CircleShape)
-                        .background(colors.surface)
-                        .border(3.dp, colors.surface, CircleShape)
-                        .padding(3.dp),
+                        .background(colors.surfaceContainerHighest),
                     contentAlignment = Alignment.Center
                 ) {
                     RemoteAvatar(
                         url = avatar,
-                        size = 84.dp,
+                        size = 72.dp,
                         contentDescription = name.ifBlank { "用户" }
                     )
-                    // 在线绿点
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF4CAF50))
-                            .border(2.5.dp, colors.surfaceContainerLow, CircleShape)
+                }
+                Spacer(Modifier.width(18.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = name.ifBlank { "云湖用户" },
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "ID: $userId",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-
-                Spacer(Modifier.width(14.dp))
-
-                // 右：昵称 / ID·地区 / 等级徽章 / 勋章 / 发消息
-                Column(modifier = Modifier.weight(1f)) {
-                    // 昵称 + 身份标签
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = name.ifBlank { "云湖用户" },
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onSurface,
-                            maxLines = 1
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        IdentityTag(detail)
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-
-                    // ID + 地区
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("ID: $userId", fontSize = 13.sp, color = colors.onSurfaceVariant)
-                        val region = listOfNotNull(
-                            detail?.ipGeo?.takeIf { it.isNotBlank() },
-                            detail?.city?.takeIf { it.isNotBlank() }
-                        ).distinct().joinToString(" ")
-                        if (region.isNotBlank()) {
-                            Spacer(Modifier.width(18.dp))
-                            Text("地区: $region", fontSize = 13.sp, color = colors.onSurfaceVariant)
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-
-                    // 等级胶囊 + 勋章框（同行）
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        LevelBadge(onlineDay = detail?.onlineDay ?: 0)
-                        Spacer(Modifier.width(8.dp))
-                        MedalBadge(medals = detail?.medals.orEmpty(), modifier = Modifier.weight(1f))
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // 发消息按钮
-                    Button(
-                        onClick = onSendMessage,
-                        modifier = Modifier
-                            .align(Alignment.End)
-                            .height(44.dp),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF3F7BFF),
-                            contentColor = Color.White
-                        )
+                if (detail?.isVip == true || (detail?.vipStatus ?: 0) > 0) {
+                    Surface(
+                        color = colors.primaryContainer,
+                        shape = squircleShape(10.dp)
                     ) {
-                        Text("发消息", fontSize = 15.sp, modifier = Modifier.padding(horizontal = 14.dp))
+                        Text(
+                            "VIP",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }
         }
-    }
-}
 
-/** 昵称旁的身份标签：VIP 金色，普通用户橙色「用户」 */
-@Composable
-private fun IdentityTag(detail: UserExtras?) {
-    val isVip = detail?.isVip == true || (detail?.vipStatus ?: 0) > 0
-    val (bg, fg, text) = if (isVip) {
-        Triple(Color(0xFFFFF2B8), Color(0xFF7A5A00), "VIP")
-    } else {
-        Triple(Color(0xFFFFE0A6), Color(0xFF7A5A00), "用户")
-    }
-    Surface(color = bg, shape = squircleShape(10.dp)) {
-        Text(
-            text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = fg,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-        )
-    }
-}
-
-/** 蓝色描边等级胶囊：用在线天数近似「等级」 */
-@Composable
-private fun LevelBadge(onlineDay: Int) {
-    val blue = Color(0xFF3F7BFF)
-    Surface(
-        color = Color(0xFFEAF2FF),
-        shape = squircleShape(12.dp),
-        modifier = Modifier.border(1.dp, blue.copy(alpha = 0.35f), squircleShape(12.dp))
-    ) {
-        Text(
-            "$onlineDay 天用户", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = blue,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            maxLines = 1
-        )
-    }
-}
-
-/** 勋章行：三个彩色圆点 + 勋章名 */
-@Composable
-private fun MedalBadge(medals: List<String>, modifier: Modifier = Modifier) {
-    val outline = MaterialTheme.colorScheme.outlineVariant
-    val label = medals.firstOrNull()?.takeIf { it.isNotBlank() } ?: "其他用户"
-    Surface(
-        color = Color.Transparent,
-        shape = squircleShape(12.dp),
-        modifier = modifier.border(1.dp, outline, squircleShape(12.dp))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("勋章:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1)
-            Spacer(Modifier.width(8.dp))
-            listOf(Color(0xFFFFA726), Color(0xFF42A5F5), Color(0xFF66BB6A)).forEach { c ->
-                Box(
-                    Modifier.size(11.dp).clip(CircleShape).background(c)
-                )
-                Spacer(Modifier.width(5.dp))
-            }
-            Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1)
+        // —— 资料分段卡：与设置页同一套分段圆角语义 ——
+        val rows = buildList {
+            if (region.isNotBlank()) add(Triple(Icons.Default.LocationOn, "地区", region))
+            add(Triple(Icons.Default.Today, "在线天数", "${detail?.onlineDay ?: 0} 天"))
+            add(Triple(Icons.Default.EmojiEvents, "勋章", medals.joinToString("、").ifBlank { "暂无" }))
         }
+        Column {
+            rows.forEachIndexed { index, (icon, label, value) ->
+                ProfileInfoRow(
+                    icon = icon,
+                    label = label,
+                    value = value,
+                    isTop = index == 0,
+                    isBottom = index == rows.lastIndex
+                )
+            }
+        }
+
+        // —— 发消息：语义色胶囊按钮 ——
+        FilledTonalButton(
+            onClick = onSendMessage,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = squircleShape(16.dp)
+        ) {
+            Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("发消息")
+        }
+    }
+}
+
+@Composable
+private fun ProfileInfoRow(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    isTop: Boolean,
+    isBottom: Boolean
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = settingsSquircleShape(isTop = isTop, isBottom = isBottom)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(shape)
+            .background(colors.surfaceContainerHigh)
+            .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), shape)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(18.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.width(72.dp)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.onSurface,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
