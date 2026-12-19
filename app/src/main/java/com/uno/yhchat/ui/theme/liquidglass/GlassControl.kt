@@ -2,11 +2,13 @@
 // Uno — GlassControl.kt
 // 玻璃控件统一入口（双库）：
 //   - 开液态玻璃 → backdrop 折射玻璃（vibrancy + blur + lens + 交互高光）
-//   - 关液态玻璃 → haze 毛玻璃（HazeMaterials.thin + 32dp 模糊）
-// 无论开关如何，控件始终是玻璃材质，不再退化为纯色。
+//   - 关液态玻璃 → 纯色半透明表面（不再使用 Haze）
+// 关闭液态玻璃时故意不挂 Haze 消费端：Haze 的源节点不会随子内容自动失效，
+// 会话消息这类异步加载的内容会被缓存在首次绘制的空源层里，表现为「消息加载不出来」。
 // ============================================================
 package com.uno.yhchat.ui.theme.liquidglass
 
+import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -23,10 +25,8 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBlur
-import com.uno.yhchat.ui.theme.materialBlur
 import com.uno.yhchat.ui.theme.materialOutline
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -37,9 +37,9 @@ import kotlin.math.tanh
  * 给玻璃控件（按钮、顶栏等）应用统一玻璃材质。
  *
  * @param shape 控件形状
- * @param liquidBackdrop 液态玻璃采样源；为 null 时走 haze 毛玻璃
- * @param hazeState 毛玻璃采样状态，与页面的 materialSource 配对
- * @param useGlassBar 是否启用液态玻璃（关闭时走 haze 毛玻璃）
+ * @param liquidBackdrop 液态玻璃采样源；为 null 时退化为纯色半透明表面
+ * @param hazeState 保留给旧调用方，关闭液态玻璃后不再使用
+ * @param useGlassBar 是否启用液态玻璃（关闭时退化为纯色半透明表面）
  * @param isInteractive 是否带按下/拖拽交互高光
  */
 @Composable
@@ -101,15 +101,10 @@ fun Modifier.glassControl(
                 }
             )
     } else {
-        // 液态玻璃关闭：用 haze 做真正的毛玻璃（32dp 模糊），而不是纯色
-        val style = HazeMaterials.thin().then {
-            blurRadius(32.dp)
-            noiseFactor(0f)
-        }
+        // 液态玻璃关闭：直接画半透明表面。
+        // 不能在这里挂 Haze 模糊：消息区等异步内容被标成 Haze 源后，源层不会随
+        // 内容变化自动重录，首屏空列表会被缓存下来，导致消息一直显示不出来。
         materialOutline(shape)
             .clip(shape)
-            .materialBlur(
-                state = hazeState,
-                style = style
-            )
+            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = surfaceAlpha))
     }
