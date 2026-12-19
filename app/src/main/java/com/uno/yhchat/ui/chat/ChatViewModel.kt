@@ -786,7 +786,7 @@ class ChatViewModel(
                     buttons = parseMessageButtons(buttonsRaw),
                     timeMs = item.msgTime
                 )
-            }
+            }.sortedBy { it.timeMs }   // 按编辑时间升序：最早的版本排在最前（版本 1 = 最早）
         } catch (e: Exception) {
             emptyList()
         }
