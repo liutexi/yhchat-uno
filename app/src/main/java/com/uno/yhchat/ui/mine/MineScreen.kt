@@ -87,6 +87,8 @@ import dev.chrisbanes.haze.rememberHazeState
 fun MineScreen(
     onLoggedOut: () -> Unit,
     onOpenSettings: () -> Unit,
+    onEditProfile: (String, String) -> Unit = { _, _ -> },
+    profileRefreshToken: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val factory = remember {
@@ -103,6 +105,11 @@ fun MineScreen(
 
     LaunchedEffect(state.sessionExpired) {
         if (state.sessionExpired) onLoggedOut()
+    }
+
+    // 编辑资料保存成功后刷新个人信息
+    LaunchedEffect(profileRefreshToken) {
+        if (profileRefreshToken > 0) viewModel.load()
     }
 
     val glassEnabled = LocalLiquidGlassEnabled.current
@@ -146,7 +153,12 @@ fun MineScreen(
                 .materialSource(hazeState)
         ) {
         when {
-            state.profile != null -> MineContent(profile = state.profile!!)
+            state.profile != null -> MineContent(
+                profile = state.profile!!,
+                onEditProfile = {
+                    onEditProfile(state.profile!!.name, state.profile!!.avatarUrl)
+                }
+            )
 
             state.isLoading -> Box(
                 modifier = Modifier
@@ -232,8 +244,8 @@ private fun MineHeader(
 // 内容区：信息卡 → 数据看板 → 列表 → 金币（退出登录已移到设置）
 // ------------------------------------------------------------
 @Composable
-private fun MineContent(profile: UserInfo) {
-    ProfileCard(profile = profile)
+private fun MineContent(profile: UserInfo, onEditProfile: () -> Unit) {
+    ProfileCard(profile = profile, onEdit = onEditProfile)
     Spacer(Modifier.height(16.dp))
     StatsRow(profile = profile)
     Spacer(Modifier.height(16.dp))
@@ -247,7 +259,7 @@ private fun MineContent(profile: UserInfo) {
 // 2.2 用户信息卡：32dp 圆角 / 24dp 内边距，头像 + 编辑笔 + 名称/ID/标签/邮箱
 // ------------------------------------------------------------
 @Composable
-private fun ProfileCard(profile: UserInfo) {
+private fun ProfileCard(profile: UserInfo, onEdit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         color = colors.surfaceContainerLow,
@@ -258,8 +270,8 @@ private fun ProfileCard(profile: UserInfo) {
             modifier = Modifier.padding(24.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // 头像 + 右下角编辑笔
-            Box(modifier = Modifier.size(80.dp)) {
+            // 头像 + 右下角编辑笔（点击进编辑资料）
+            Box(modifier = Modifier.size(80.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onEdit)) {
                 Surface(
                     color = colors.surfaceContainerHighest,
                     shape = CircleShape,

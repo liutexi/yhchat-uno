@@ -110,6 +110,50 @@ data class StickyData(
     val sticky: List<StickyItem> = emptyList()
 )
 
+// ---------------- 编辑个人资料 ----------------
+
+/** 修改头像：POST /v1/user/edit-avatar，url 为完整图片 URL */
+@Serializable
+data class EditAvatarRequest(
+    val url: String
+)
+
+/** 修改昵称：POST /v1/user/edit-nickname */
+@Serializable
+data class EditNicknameRequest(
+    val name: String
+)
+
+/** 修改个人资料：POST /v1/user/save-user-data */
+@Serializable
+data class SaveUserDataRequest(
+    val introduction: String = "",
+    val gender: Int = 3,          // 1=男 2=女 3=其他
+    val birthday: Long = 0L,
+    val province: String = "",
+    val city: String = "",
+    val district: String = "",
+    @SerialName("locationCode") val locationCode: String = ""
+)
+
+/** 个人资料内容：get-user-data 的 data.data */
+@Serializable
+data class UserProfileData(
+    val introduction: String = "",
+    val gender: Int = 3,
+    val birthday: Long = 0L,
+    val province: String = "",
+    val city: String = "",
+    val district: String = "",
+    @SerialName("locationCode") val locationCode: String = ""
+)
+
+/** get-user-data 响应 data：{ data: UserProfileData } */
+@Serializable
+data class UserDataWrapper(
+    val data: UserProfileData = UserProfileData()
+)
+
 /** 通用 JSON 响应包装：兼容 code/msg/data 三段式 */
 @Serializable
 data class ApiResponse<T>(

@@ -88,6 +88,7 @@ import com.uno.yhchat.ui.chatlist.ChatListScreen
 import com.uno.yhchat.ui.profile.UserProfileScreen
 import com.uno.yhchat.ui.profile.BotProfileScreen
 import com.uno.yhchat.ui.profile.GroupInfoScreen
+import com.uno.yhchat.ui.profile.EditProfileScreen
 import com.uno.yhchat.ui.contacts.ContactsScreen
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
@@ -117,6 +118,10 @@ fun MainScreen(
     var botProfilePage by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     // 群聊详情页：Triple(groupId, name, avatarUrl)
     var groupInfoPage by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    // 编辑资料页：Pair(name, avatarUrl)，null=未打开
+    var editProfileTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // 资料保存成功后递增，通知「我的」页刷新
+    var profileRefreshToken by remember { mutableIntStateOf(0) }
     // 背景设置完成后递增，通知会话页重新加载背景
     var bgRefreshToken by remember { mutableIntStateOf(0) }
 
@@ -133,12 +138,13 @@ fun MainScreen(
     val layers = rememberSaveableStateHolder()
 
     // 返回键：先退背景页，再退聊天页/设置页，最后才退出 App
-    BackHandler(enabled = bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || showStickerManager || openedChat != null || showSettings) {
+    BackHandler(enabled = bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || openedChat != null || showSettings) {
         when {
             bgPage != null -> bgPage = null
             userProfilePage != null -> userProfilePage = null
             botProfilePage != null -> botProfilePage = null
             groupInfoPage != null -> groupInfoPage = null
+            editProfileTarget != null -> editProfileTarget = null
             showStickerManager -> showStickerManager = false
             openedChat != null -> openedChat = null
             showSettings -> showSettings = false
@@ -199,6 +205,8 @@ fun MainScreen(
                             onSessionExpired = onSessionExpired,
                             onOpenChat = { openedChat = it },
                             onOpenSettings = { showSettings = true },
+                            onEditProfile = { name, avatar -> editProfileTarget = name to avatar },
+                            profileRefreshToken = profileRefreshToken,
                             isLargeScreen = isLargeScreen
                         )
                         }
@@ -323,6 +331,28 @@ fun MainScreen(
                 )
             }
         }
+
+        // 编辑资料页：整屏平推覆盖，从「我的」头像进入
+        androidx.compose.animation.AnimatedContent(
+            targetState = editProfileTarget,
+            transitionSpec = {
+                val forward = targetState != null
+                Motion.tabPushIn(forward, screenSlidePx, motionConfig) togetherWith
+                    Motion.tabPushOut(forward, screenSlidePx, motionConfig)
+            },
+            label = "edit-profile-layer",
+            modifier = Modifier.fillMaxSize().clipToBounds()
+        ) { target ->
+            if (target != null) {
+                EditProfileScreen(
+                    currentName = target.first,
+                    currentAvatar = target.second,
+                    onBack = { editProfileTarget = null },
+                    onSaved = { profileRefreshToken++ },
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                )
+            }
+        }
     }
 }
 
@@ -331,6 +361,8 @@ private fun MainTabs(
     onSessionExpired: () -> Unit,
     onOpenChat: (Conversation) -> Unit,
     onOpenSettings: () -> Unit,
+    onEditProfile: (String, String) -> Unit,
+    profileRefreshToken: Int,
     isLargeScreen: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
@@ -446,7 +478,9 @@ private fun MainTabs(
 
                                 else -> MineScreen(
                                     onLoggedOut = onSessionExpired,
-                                    onOpenSettings = onOpenSettings
+                                    onOpenSettings = onOpenSettings,
+                                    onEditProfile = onEditProfile,
+                                    profileRefreshToken = profileRefreshToken
                                 )
                             }
                         }

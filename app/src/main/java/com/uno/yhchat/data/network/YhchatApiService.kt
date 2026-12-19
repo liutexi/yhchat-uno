@@ -9,6 +9,8 @@ import com.uno.yhchat.data.model.ApiResponse
 import com.uno.yhchat.data.model.ChatBackgroundListData
 import com.uno.yhchat.data.model.EditRecordData
 import com.uno.yhchat.data.model.EditRecordRequest
+import com.uno.yhchat.data.model.EditAvatarRequest
+import com.uno.yhchat.data.model.EditNicknameRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
 import com.uno.yhchat.data.model.ExpressionListData
 import com.uno.yhchat.data.model.ExpressionUrlRequest
@@ -22,6 +24,8 @@ import com.uno.yhchat.data.model.StickerNameRequest
 import com.uno.yhchat.data.model.StickerPackListData
 import com.uno.yhchat.data.model.StickerRenameRequest
 import com.uno.yhchat.data.model.StickyData
+import com.uno.yhchat.data.model.SaveUserDataRequest
+import com.uno.yhchat.data.model.UserDataWrapper
 import com.uno.yhchat.data.model.VerificationLoginRequest
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
@@ -58,6 +62,33 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: RequestBody
     ): Response<ResponseBody>
+
+    /** 修改头像（JSON 接口） */
+    @POST("v1/user/edit-avatar")
+    suspend fun editAvatar(
+        @Header("token") token: String,
+        @Body request: EditAvatarRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 修改昵称（JSON 接口） */
+    @POST("v1/user/edit-nickname")
+    suspend fun editNickname(
+        @Header("token") token: String,
+        @Body request: EditNicknameRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 保存个人资料：简介/性别/生日/地区（JSON 接口） */
+    @POST("v1/user/save-user-data")
+    suspend fun saveUserData(
+        @Header("token") token: String,
+        @Body request: SaveUserDataRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 获取个人资料（JSON 接口） */
+    @POST("v1/user/get-user-data")
+    suspend fun getUserData(
+        @Header("token") token: String
+    ): Response<ApiResponse<UserDataWrapper>>
 
     /** 获取消息的历史编辑内容（JSON 接口） */
     @POST("v1/msg/list-message-edit-record")
