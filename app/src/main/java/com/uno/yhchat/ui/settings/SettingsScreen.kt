@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -103,12 +104,15 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.network.WebSocketManager
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.chrisbanes.haze.rememberHazeState
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.theme.BubbleStyle
+import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.ThemeMode
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
+import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -1597,11 +1601,12 @@ private fun GlassPreviewContent(
     onBlurChange: (Float) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    // 背景层录制为 backdrop；玻璃底栏在其外部采样同一个实例（避免自引用）
-    val glassBackdrop = rememberLayerBackdrop {
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
+    // 背景层录制为 backdrop；三处玻璃（顶栏/输入栏/底栏）都在其外部采样，避免自引用递归
+    val glassBackdrop = if (enabled) rememberLayerBackdrop {
         drawRect(colors.surface)
         drawContent()
-    }
+    } else null
     var previewTab by remember { mutableIntStateOf(0) }
     val previewIcons = listOf(
         Icons.Default.Email, Icons.Default.Star,
@@ -1609,82 +1614,150 @@ private fun GlassPreviewContent(
     )
     val previewLabels = listOf("会话", "发现", "社区", "工具", "关于")
 
-    MxGroupHeader("开关")
+    MxGroupHeader("全局开关")
     MxSettingsGroup(count = 1) { _, isTop, isBottom ->
         MxSettingsItem(
             title = "启用液态玻璃",
-            subtitle = "开启后导航栏与输入栏显示玻璃折射质感",
+            subtitle = "开启后全 App 的顶栏、输入栏、底栏统一使用玻璃折射质感",
             isTop = isTop, isBottom = isBottom,
             trailing = { MxSwitch(checked = enabled) },
             onClick = { onToggle(!enabled) }
         )
     }
 
-    MxGroupHeader("折射模糊")
+    MxGroupHeader("全局模糊度")
     MxSettingsGroup(count = 1) { _, isTop, isBottom ->
         MxSliderRow(
-            title = "玻璃模糊",
+            title = "全局玻璃模糊",
             value = blur,
             valueRange = 0f..2f,
             steps = 4,
             valueLabel = glassBlurLabel(blur),
-            description = if (enabled) "拖动实时调节下方玻璃的模糊强度" else "开启液态玻璃后生效",
+            description = if (enabled) "调节全 App 所有玻璃元素的模糊强度，下方三处实时预览" else "开启液态玻璃后生效",
             enabled = enabled,
             isTop = isTop, isBottom = isBottom,
             onValueChange = onBlurChange
         )
     }
 
-    MxGroupHeader("实时预览")
+    MxGroupHeader("全局预览 · 顶栏 / 输入栏 / 底栏")
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(colors.surfaceContainerHigh)
-            .padding(horizontal = 14.dp, vertical = 14.dp)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
     ) {
-        Column(
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 模拟聊天画面：彩色块作为采样源，三处玻璃叠在其上
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp)
+                    .height(280.dp)
                     .clip(RoundedCornerShape(20.dp))
             ) {
-                // 背景层：彩色块作为可采样的背景（录制源）
+                // 采样源层（壁纸模拟）
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (enabled) Modifier.layerBackdrop(glassBackdrop) else Modifier)
+                        .then(if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier)
                         .background(colors.surfaceContainerLow)
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(140.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF6750A4))
-                            .align(Alignment.TopStart)
+                        Modifier.size(150.dp).clip(CircleShape)
+                            .background(Color(0xFF6750A4)).align(Alignment.TopStart)
                     )
                     Box(
-                        modifier = Modifier
-                            .size(110.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF00BFA5))
-                            .align(Alignment.CenterEnd)
+                        Modifier.size(130.dp).clip(CircleShape)
+                            .background(Color(0xFF00BFA5)).align(Alignment.CenterEnd)
                     )
                     Box(
-                        modifier = Modifier
-                            .size(96.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFFF7043))
-                            .align(Alignment.BottomCenter)
+                        Modifier.size(120.dp).clip(CircleShape)
+                            .background(Color(0xFFFF7043)).align(Alignment.BottomCenter)
+                    )
+                    Box(
+                        Modifier.size(90.dp).clip(CircleShape)
+                            .background(Color(0xFF3F7BFF)).align(Alignment.TopEnd)
                     )
                 }
 
-                if (enabled) {
-                    // 真实液态玻璃底栏：在背景层外部采样 backdrop
+                // 顶栏玻璃胶囊：模拟返回 / 标题 / 更多
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(40.dp).then(
+                            if (glassBackdrop != null) Modifier.glassControl(
+                                shape = CircleShape,
+                                liquidBackdrop = glassBackdrop,
+                                hazeState = hazeState,
+                                useGlassBar = true
+                            ) else Modifier.clip(CircleShape).background(colors.surfaceContainerHigh)
+                        ), Alignment.Center
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null,
+                            tint = colors.onSurface, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier.height(40.dp).weight(1f).then(
+                            if (glassBackdrop != null) Modifier.glassControl(
+                                shape = RoundedCornerShape(20.dp),
+                                liquidBackdrop = glassBackdrop,
+                                hazeState = hazeState,
+                                useGlassBar = true
+                            ) else Modifier.clip(RoundedCornerShape(20.dp)).background(colors.surfaceContainerHigh)
+                        ).padding(horizontal = 14.dp),
+                        Alignment.CenterStart
+                    ) {
+                        Text("会话标题", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier.size(40.dp).then(
+                            if (glassBackdrop != null) Modifier.glassControl(
+                                shape = CircleShape,
+                                liquidBackdrop = glassBackdrop,
+                                hazeState = hazeState,
+                                useGlassBar = true
+                            ) else Modifier.clip(CircleShape).background(colors.surfaceContainerHigh)
+                        ), Alignment.Center
+                    ) {
+                        Icon(Icons.Default.MoreVert, null,
+                            tint = colors.onSurface, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                // 输入栏玻璃胶囊
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp)
+                        .padding(bottom = 74.dp)
+                        .height(44.dp)
+                        .then(
+                            if (glassBackdrop != null) Modifier.glassControl(
+                                shape = CircleShape,
+                                liquidBackdrop = glassBackdrop,
+                                hazeState = hazeState,
+                                useGlassBar = true
+                            ) else Modifier.clip(CircleShape).background(colors.surfaceContainerHigh)
+                        )
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text("输入消息…", style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant)
+                }
+
+                // 底栏玻璃导航
+                if (glassBackdrop != null) {
                     LiquidBottomTabs(
                         selectedTabIndex = previewTab,
                         onTabSelected = { previewTab = it },
@@ -1698,30 +1771,22 @@ private fun GlassPreviewContent(
                     ) { index, selected, _ ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = previewIcons[index],
-                                contentDescription = previewLabels[index],
+                                previewIcons[index], previewLabels[index],
                                 tint = if (selected) colors.primary else colors.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = previewLabels[index],
+                                previewLabels[index],
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) colors.primary else colors.onSurfaceVariant
                             )
                         }
                     }
-                } else {
-                    Text(
-                        text = "已关闭：底栏改为纯色胶囊 + 滑动指示器",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
                 }
             }
             Text(
-                text = "可左右拖动底部玻璃条切换标签，松手自动吸附。关闭开关可对比效果差异。",
+                text = "三处玻璃统一受「全局玻璃模糊」控制。拖动上方滑块实时生效；关闭开关可对比普通材质。",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant
             )

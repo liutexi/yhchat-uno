@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -385,27 +386,31 @@ fun ChatScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
+            // 左右与底部保留安全区；顶部不 padding，让壁纸/消息区延伸到状态栏下方，
+            // 避免悬浮顶栏上方露出一条 background 色的横条。顶部安全区由顶栏/列表自己处理。
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(
-                    WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
                 )
             )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             val floatingTopBarActive = floatingTopBar && liquidGlassEnabled && liquidBackdrop != null
 
-            // 非悬浮：顶栏照常占 Column 顶部一行
+            // 非悬浮：顶栏照常占 Column 顶部一行（顶部安全区由这里补，内容已 edge-to-edge）
             if (!floatingTopBarActive) {
-                ChatTopBar(
-                    name = conversation.name,
-                    avatarUrl = conversation.avatarUrl,
-                    isGroup = isGroup,
-                    floating = false,
-                    liquidBackdrop = liquidBackdrop,
-                    hazeState = hazeState,
-                    onBack = onBack,
-                    onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
-                )
+                Box(modifier = Modifier.statusBarsPadding()) {
+                    ChatTopBar(
+                        name = conversation.name,
+                        avatarUrl = conversation.avatarUrl,
+                        isGroup = isGroup,
+                        floating = false,
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        onBack = onBack,
+                        onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
+                    )
+                }
             }
 
             // 消息区容器：悬浮顶栏会作为覆盖层盖在它上面
@@ -455,7 +460,7 @@ fun ChatScreen(
                             jumpToMsgId = state.jumpToMsgId,
                             highlightMsgId = state.highlightMsgId,
                             onJumpConsumed = { viewModel.consumeJump() },
-                            topSpacing = if (floatingTopBarActive) 64.dp else 6.dp,
+                            topSpacing = if (floatingTopBarActive) 96.dp else 6.dp,
                             bottomSpacing = 78.dp
                         )
 
@@ -480,6 +485,7 @@ fun ChatScreen(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
+                            .statusBarsPadding()
                             .zIndex(2f)
                     ) {
                         ChatTopBar(
