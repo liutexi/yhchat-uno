@@ -176,7 +176,11 @@ fun MainScreen(
                         layers.SaveableStateProvider("settings") {
                             SettingsScreen(
                                 onBack = { showSettings = false },
-                                onOpenBackground = { id, name -> bgPage = id to name }
+                                onOpenBackground = { id, name -> bgPage = id to name },
+                                onLogout = {
+                                    showSettings = false
+                                    onSessionExpired()
+                                }
                             )
                         }
                     } else {

@@ -47,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -58,11 +59,16 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.HorizontalDivider
 import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import androidx.compose.material3.Icon
@@ -77,6 +83,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -131,6 +138,7 @@ private const val PAGE_BUBBLE_PREVIEW = 6
 private const val PAGE_CHAT_LIST = 7
 private const val PAGE_MENU_PREVIEW = 8
 private const val PAGE_FONT = 9
+private const val PAGE_SECRET = 10
 
 /** 页面层级：主页 0 / 一级子页 1 / 二级预览页 2 —— 用于判断平推方向 */
 private fun pageDepth(page: Int): Int = when (page) {
@@ -191,6 +199,7 @@ private suspend fun runWsTest(
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenBackground: (String, String) -> Unit = { _, _ -> },
+    onLogout: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -242,6 +251,9 @@ fun SettingsScreen(
     var showMenuTriggerDialog by remember { mutableStateOf(false) }
     var showMenuStyleDialog by remember { mutableStateOf(false) }
 
+    // 退出登录确认弹窗
+    var showLogoutDialog by remember { mutableStateOf(false) }
+
     // 返回键：子页先回主页，主页才退出设置
     androidx.activity.compose.BackHandler(enabled = page != PAGE_HOME) {
         page = PAGE_HOME
@@ -278,7 +290,8 @@ fun SettingsScreen(
                 PAGE_HOME -> SettingsHomePage(
                     onBack = onBack,
                     onOpenPage = { page = it },
-                    onOpenBackground = onOpenBackground
+                    onOpenBackground = onOpenBackground,
+                    onLogoutClick = { showLogoutDialog = true }
                 )
 
                 PAGE_APPEARANCE -> SettingsSubPage(
@@ -372,6 +385,13 @@ fun SettingsScreen(
                     onBack = { page = PAGE_MESSAGE }
                 ) {
                     MessageMenuPreviewContent(menuStyle = menuStyle)
+                }
+
+                PAGE_SECRET -> SettingsSubPage(
+                    title = "神必设置",
+                    onBack = { page = PAGE_HOME }
+                ) {
+                    SecretContent()
                 }
 
                 PAGE_FONT -> SettingsSubPage(
@@ -638,6 +658,80 @@ fun SettingsScreen(
             shape = squircleShape(28.dp)
         )
     }
+
+    // 退出登录确认弹窗：MD3e 定制卡片，危险操作用 error 色强调
+    if (showLogoutDialog) {
+        Dialog(
+            onDismissRequest = { showLogoutDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = squircleShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.errorContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Logout, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        "退出登录",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "将清除本机登录凭证，下次打开需要重新登录。你的聊天记录不会被删除。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { showLogoutDialog = false },
+                            modifier = Modifier.weight(1f).height(48.dp),
+                            shape = squircleShape(14.dp)
+                        ) { Text("取消") }
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                showLogoutDialog = false
+                                scope.launch {
+                                    UnoApplication.instance.tokenDataStore.clear()
+                                    onLogout()
+                                }
+                            },
+                            modifier = Modifier.weight(1f).height(48.dp),
+                            shape = squircleShape(14.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            )
+                        ) { Text("退出") }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ------------------------------------------------------------
@@ -647,7 +741,8 @@ fun SettingsScreen(
 private fun SettingsHomePage(
     onBack: () -> Unit,
     onOpenPage: (Int) -> Unit,
-    onOpenBackground: (String, String) -> Unit
+    onOpenBackground: (String, String) -> Unit,
+    onLogoutClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val motionConfig = LocalMotionConfig.current
@@ -737,6 +832,26 @@ private fun SettingsHomePage(
                     title = "关于",
                     subtitle = "版本信息、项目主页",
                     onClick = { onOpenPage(PAGE_ABOUT) }
+                )
+            )
+        if (matches("神必设置", "查看与提取登录凭证"))
+            add(
+                HomeEntry(
+                    icon = Icons.Default.Settings,
+                    tint = colors.tertiary,
+                    title = "神必设置",
+                    subtitle = "查看与提取登录凭证",
+                    onClick = { onOpenPage(PAGE_SECRET) }
+                )
+            )
+        if (matches("退出登录", "清除本机登录凭证"))
+            add(
+                HomeEntry(
+                    icon = Icons.AutoMirrored.Filled.Logout,
+                    tint = colors.error,
+                    title = "退出登录",
+                    subtitle = "清除本机登录凭证",
+                    onClick = onLogoutClick
                 )
             )
     }
@@ -2079,5 +2194,121 @@ private fun FontContent(
         Icon(Icons.Default.Create, null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text("上传字体文件（.ttf / .otf）")
+    }
+}
+
+// ------------------------------------------------------------
+// 神必设置：查看 / 复制 / 提取登录凭证（token、用户 ID、设备 ID）
+// ------------------------------------------------------------
+@Composable
+private fun SecretContent() {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val colors = MaterialTheme.colorScheme
+    val tokenStore = remember { UnoApplication.instance.tokenDataStore }
+
+    var token by remember { mutableStateOf("") }
+    var userId by remember { mutableStateOf("") }
+    var deviceId by remember { mutableStateOf("") }
+    var reveal by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        token = tokenStore.tokenFlow.firstOrNull().orEmpty()
+        userId = tokenStore.userIdFlow.firstOrNull().orEmpty()
+        deviceId = tokenStore.deviceIdFlow.firstOrNull().orEmpty()
+    }
+
+    fun copy(label: String, value: String) {
+        if (value.isBlank()) return
+        clipboard.setText(AnnotatedString(value))
+        Toast.makeText(context, "$label 已复制", Toast.LENGTH_SHORT).show()
+    }
+
+    fun share(text: String) {
+        if (text.isBlank()) return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(intent, "提取 token"))
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Surface(
+            shape = squircleShape(18.dp),
+            color = colors.errorContainer.copy(alpha = 0.5f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "登录凭证属于敏感信息，请勿泄露给他人。提取后请妥善保管。",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onErrorContainer,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+
+        // Token 卡片
+        MxGroupHeader("登录 Token")
+        Surface(
+            shape = squircleShape(20.dp),
+            color = colors.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = if (token.isBlank()) "（未登录）"
+                    else if (reveal) token
+                    else token.take(6) + "••••••" + token.takeLast(6),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                    ),
+                    color = colors.onSurface,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { reveal = !reveal },
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = squircleShape(14.dp)
+                    ) { Text(if (reveal) "隐藏" else "显示") }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { copy("Token", token) },
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = squircleShape(14.dp)
+                    ) { Text("复制") }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { share(token) },
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = squircleShape(14.dp)
+                    ) { Text("分享") }
+                }
+            }
+        }
+
+        // 用户 ID / 设备 ID
+        MxGroupHeader("标识")
+        MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+            if (index == 0) {
+                MxSettingsItem(
+                    title = "用户 ID",
+                    subtitle = userId.ifBlank { "（无）" },
+                    isTop = isTop, isBottom = isBottom,
+                    onClick = { copy("用户 ID", userId) }
+                )
+            } else {
+                MxSettingsItem(
+                    title = "设备 ID",
+                    subtitle = deviceId.ifBlank { "（无）" },
+                    isTop = isTop, isBottom = isBottom,
+                    onClick = { copy("设备 ID", deviceId) }
+                )
+            }
+        }
     }
 }

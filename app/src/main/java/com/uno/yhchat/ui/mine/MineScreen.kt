@@ -100,28 +100,9 @@ fun MineScreen(
     val viewModel: MineViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
-    var showLogoutDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.sessionExpired) {
         if (state.sessionExpired) onLoggedOut()
-    }
-
-    if (showLogoutDialog) {
-        AlertDialog(
-            onDismissRequest = { showLogoutDialog = false },
-            title = { Text("退出登录") },
-            text = { Text("将清除本机登录凭证，下次打开需要重新登录。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showLogoutDialog = false
-                    viewModel.logout()
-                }) { Text("退出", color = colors.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) { Text("取消") }
-            },
-            containerColor = colors.surfaceContainerHigh
-        )
     }
 
     val glassEnabled = LocalLiquidGlassEnabled.current
@@ -165,10 +146,7 @@ fun MineScreen(
                 .materialSource(hazeState)
         ) {
         when {
-            state.profile != null -> MineContent(
-                profile = state.profile!!,
-                onLogout = { showLogoutDialog = true }
-            )
+            state.profile != null -> MineContent(profile = state.profile!!)
 
             state.isLoading -> Box(
                 modifier = Modifier
@@ -251,10 +229,10 @@ private fun MineHeader(
 }
 
 // ------------------------------------------------------------
-// 内容区：信息卡 → 数据看板 → 列表 → 金币 → 退出
+// 内容区：信息卡 → 数据看板 → 列表 → 金币（退出登录已移到设置）
 // ------------------------------------------------------------
 @Composable
-private fun MineContent(profile: UserInfo, onLogout: () -> Unit) {
+private fun MineContent(profile: UserInfo) {
     ProfileCard(profile = profile)
     Spacer(Modifier.height(16.dp))
     StatsRow(profile = profile)
@@ -263,18 +241,6 @@ private fun MineContent(profile: UserInfo, onLogout: () -> Unit) {
     Spacer(Modifier.height(16.dp))
     CoinCard(coin = profile.coin)
     Spacer(Modifier.height(10.dp))
-    TextButton(
-        onClick = onLogout,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(40.dp)
-    ) {
-        Text(
-            text = "退出登录",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
-        )
-    }
 }
 
 // ------------------------------------------------------------
