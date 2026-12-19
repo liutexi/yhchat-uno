@@ -695,7 +695,7 @@ class ChatViewModel(
         }
     }
 
-    /** 发送图片消息：Content.image_name = 七牛 key，content_type = 2 */
+    /** 发送图片消息：Content 字段 9（接收协议里的 sticker_url / 发送协议里的 image）= 七牛 key，content_type = 2 */
     private fun dispatchImage(msgId: String, imageKey: String) {
         viewModelScope.launch {
             try {
@@ -707,7 +707,7 @@ class ChatViewModel(
                     .setChatId(chatId)
                     .setChatTypeValue(chatType)
                     .setContentTypeValue(CONTENT_TYPE_IMAGE)
-                    .setContent(Content.newBuilder().setImageName(imageKey).build())
+                    .setContent(Content.newBuilder().setStickerUrl(imageKey).build())
                     .build()
 
                 val response = ApiClient.apiService.sendMessage(
