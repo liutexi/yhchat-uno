@@ -188,6 +188,8 @@ private const val BUBBLE_INNER_CORNER_DP = 4.5f
 
 private val AvatarSize = 36.dp
 private val BubbleMaxWidth = 272.dp
+/** HTML 富卡片气泡：比普通文本宽，容纳图片+文字的横向卡片布局 */
+private val HtmlBubbleMaxWidth = 340.dp
 
 /** 当前气泡风格，由设置页驱动；默认 Uno 原创，与 DataStore 默认值一致 */
 private val LocalBubbleStyle = compositionLocalOf { BubbleStyle.UNO }
@@ -1370,7 +1372,9 @@ private fun MessageBubble(
                         spotColor = shadowColor
                     ) else Modifier
                 )
-                .widthIn(max = BubbleMaxWidth)
+                // HTML 富卡片（如频道邀请）需要更宽才能放下「图片 + 文字」横向布局，
+                // 普通气泡仍用 272dp，避免窄屏下大片留白。
+                .widthIn(max = if (isHtml) HtmlBubbleMaxWidth else BubbleMaxWidth)
                 .onGloballyPositioned { coords ->
                     val p = coords.positionInWindow()
                     val size = coords.size

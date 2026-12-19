@@ -103,6 +103,27 @@ object CssParser {
     /**
      * 解析 style 属性字符串
      */
+    /**
+     * 归一化 display：把老式 WebKit flex 写法折叠成标准 flex。
+     * 云湖官方卡片（如频道邀请）常用 `display:-webkit-box`/`-webkit-flex`，
+     * 不归一化就会退化成纵向块布局，图片和文字排不成一行。
+     */
+    private fun normalizeDisplay(raw: String?): String? {
+        val value = raw?.trim()?.lowercase() ?: return null
+        return when (value) {
+            "-webkit-box", "-webkit-flex", "inline-flex", "-webkit-inline-box", "-webkit-inline-flex" -> "flex"
+            else -> value
+        }
+    }
+
+    private fun normalizeFlexDirection(raw: String?): String? {
+        val value = raw?.trim()?.lowercase() ?: return null
+        return when (value) {
+            "-webkit-box" -> "row"
+            else -> value
+        }
+    }
+
     fun parseStyle(styleString: String): CssStyle {
         val properties = mutableMapOf<String, String>()
         
@@ -121,6 +142,9 @@ object CssParser {
         val paddingBox = parseBoxValues(properties["padding"])
         val parsedLineHeight = properties["line-height"]?.let { parseLineHeight(it) }
         val flexParts = properties["flex"]?.let { parseFlexShorthand(it) }
+        // -webkit-box-flex / -webkit-flex 是老式 flex 的字符串数字，等价 flex-grow
+        val webkitBoxFlex = (properties["-webkit-box-flex"] ?: properties["-webkit-flex"])
+            ?.toFloatOrNull()?.takeIf { it > 0f }
         val listStyleType = properties["list-style-type"]
             ?: properties["list-style"]?.let { parseListStyleType(it) }
         val backgroundShorthand = properties["background"]
@@ -174,12 +198,24 @@ object CssParser {
             fontFamily = properties["font-family"],
             backgroundGradient = properties["background"]?.let { parseGradient(it) } 
                 ?: properties["background-image"]?.let { parseGradient(it) },
-            display = properties["display"],
-            flexDirection = properties["flex-direction"],
+            // display 归一化：老式 WebKit flex（官方云湖卡片常用）也当作 flex 走横向布局
+            display = normalizeDisplay(properties["display"]),
+            // flex 方向：标准 flex-direction 优先，其次 -webkit-box-orient / -webkit-flex-direction
+            flexDirection = normalizeFlexDirection(
+                properties["flex-direction"]
+                    ?: properties["-webkit-flex-direction"]
+                    ?: properties["-webkit-box-orient"]?.let {
+                        when (it.trim().lowercase()) {
+                            "horizontal" -> "row"
+                            "vertical" -> "column"
+                            else -> it
+                        }
+                    }
+            ),
             alignItems = properties["align-items"],
             gap = properties["gap"]?.let { parseDimension(it) },
             flex = properties["flex"]?.toFloatOrNull() ?: flexParts?.first,
-            flexGrow = properties["flex-grow"]?.toFloatOrNull() ?: flexParts?.first,
+            flexGrow = properties["flex-grow"]?.toFloatOrNull() ?: flexParts?.first ?: webkitBoxFlex,
             flexShrink = properties["flex-shrink"]?.toFloatOrNull() ?: flexParts?.second,
             flexWrap = properties["flex-wrap"],
             justifyContent = properties["justify-content"],
