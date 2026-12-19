@@ -739,7 +739,10 @@ private fun HtmlDetailsNode(
             )
             Box(modifier = Modifier.weight(1f)) {
                 if (summary != null) {
-                    RenderHtmlNode(summary, inheritedText, onImageClick, onLinkClick)
+                    // 不能用 RenderHtmlNode/RenderInlineFlow：内部是 ClickableText，
+                    // 它会把点击事件消费掉（只找 URL 注解，找不到就无动作），
+                    // 外层 Row 的展开/收起 clickable 永远收不到点击。
+                    HtmlSummaryContent(summary, inheritedText)
                 } else {
                     Text("详情", style = inheritedText.toComposeTextStyle())
                 }
@@ -755,6 +758,29 @@ private fun HtmlDetailsNode(
                 content.forEach { RenderHtmlNode(it, inheritedText, onImageClick, onLinkClick) }
             }
         }
+    }
+}
+
+/**
+ * `<summary>` 内容：用普通 Text 绘制，不消费点击事件。
+ * 这样点击 summary 文字时事件会冒泡到外层 Row 的 clickable，触发展开/收起；
+ * 链接在 summary 内不再单独打开（整行语义是折叠开关）。
+ */
+@Composable
+private fun HtmlSummaryContent(
+    summary: HtmlNode.Element,
+    inheritedText: CssStyle
+) {
+    val merged = summary.style.mergeText(inheritedText)
+    val (annotated, style) = buildInlineAnnotated(summary.children, merged)
+    if (annotated.text.hasRenderableHtmlText()) {
+        Text(
+            text = annotated,
+            style = style,
+            modifier = Modifier.fillMaxWidth()
+        )
+    } else {
+        Text("详情", style = merged.toComposeTextStyle())
     }
 }
 

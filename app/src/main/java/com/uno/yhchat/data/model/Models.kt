@@ -110,6 +110,19 @@ data class StickyData(
     val sticky: List<StickyItem> = emptyList()
 )
 
+/** 添加 / 取消置顶会话请求：POST /v1/sticky/add、/v1/sticky/delete */
+@Serializable
+data class StickyOperationRequest(
+    val chatId: String,
+    val chatType: Int
+)
+
+/** 把置顶会话移到最前面请求：POST /v1/sticky/topping */
+@Serializable
+data class StickyTopRequest(
+    val id: Long
+)
+
 // ---------------- 编辑个人资料 ----------------
 
 /** 修改头像：POST /v1/user/edit-avatar，url 为完整图片 URL */

@@ -5,10 +5,12 @@
 // ============================================================
 package com.uno.yhchat.ui.chatlist
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +47,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -55,6 +58,8 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -383,7 +388,9 @@ fun ChatListScreen(
                                                 isPinned = true
                                             )
                                         )
-                                    }
+                                    },
+                                    onTop = viewModel::topSticky,
+                                    onUnpin = viewModel::unpinSticky
                                 )
                             }
                         }
@@ -597,55 +604,74 @@ private fun StickySection(
     display: String,
     alignment: String,
     showCollapse: Boolean,
-    onOpen: (StickyItem) -> Unit
+    onOpen: (StickyItem) -> Unit,
+    onTop: (StickyItem) -> Unit,
+    onUnpin: (StickyItem) -> Unit
 ) {
     when (layout) {
         "list" -> StickyListLayout(
             items = items,
             display = display,
             showCollapse = showCollapse,
-            onOpen = onOpen
+            onOpen = onOpen,
+            onTop = onTop,
+            onUnpin = onUnpin
         )
         "grid" -> StickyGridLayout(
             items = items,
             display = display,
             alignment = alignment,
-            onOpen = onOpen
+            onOpen = onOpen,
+            onTop = onTop,
+            onUnpin = onUnpin
         )
         else -> StickySingleLineLayout(
             items = items,
             display = display,
-            onOpen = onOpen
+            onOpen = onOpen,
+            onTop = onTop,
+            onUnpin = onUnpin
         )
     }
 }
 
-/** 单行横滑：头像排成一行，可左右滑动 */
+/** 单行横滑：头像排成一行，可左右滑动；长按头像弹出置顶操作 */
 @Composable
 private fun StickySingleLineLayout(
     items: List<StickyItem>,
     display: String,
-    onOpen: (StickyItem) -> Unit
+    onOpen: (StickyItem) -> Unit,
+    onTop: (StickyItem) -> Unit,
+    onUnpin: (StickyItem) -> Unit
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        items(items, key = { it.id }) { sticky ->
-            StickyAvatarCard(sticky = sticky, display = display, onOpen = onOpen)
+        itemsIndexed(items, key = { _, sticky -> sticky.id }) { index, sticky ->
+            StickyAvatarCard(
+                sticky = sticky,
+                display = display,
+                isFirst = index == 0,
+                onOpen = onOpen,
+                onTop = onTop,
+                onUnpin = onUnpin
+            )
         }
     }
 }
 
-/** 平铺：FlowRow 自动换行，对齐方式由设置决定 */
+/** 平铺：FlowRow 自动换行，对齐方式由设置决定；长按头像弹出置顶操作 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StickyGridLayout(
     items: List<StickyItem>,
     display: String,
     alignment: String,
-    onOpen: (StickyItem) -> Unit
+    onOpen: (StickyItem) -> Unit,
+    onTop: (StickyItem) -> Unit,
+    onUnpin: (StickyItem) -> Unit
 ) {
     val flowAlign = when (alignment) {
         "start" -> Alignment.Start
@@ -659,19 +685,29 @@ private fun StickyGridLayout(
         horizontalArrangement = Arrangement.spacedBy(10.dp, flowAlign),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        items.forEach { sticky ->
-            StickyAvatarCard(sticky = sticky, display = display, onOpen = onOpen)
+        items.forEachIndexed { index, sticky ->
+            StickyAvatarCard(
+                sticky = sticky,
+                display = display,
+                isFirst = index == 0,
+                onOpen = onOpen,
+                onTop = onTop,
+                onUnpin = onUnpin
+            )
         }
     }
 }
 
-/** 列表展示：和普通会话一样的整行，可折叠/展开 */
+/** 列表展示：和普通会话一样的整行，可折叠/展开；长按整行弹出置顶操作 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StickyListLayout(
     items: List<StickyItem>,
     display: String,
     showCollapse: Boolean,
-    onOpen: (StickyItem) -> Unit
+    onOpen: (StickyItem) -> Unit,
+    onTop: (StickyItem) -> Unit,
+    onUnpin: (StickyItem) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(true) }
@@ -711,42 +747,55 @@ private fun StickyListLayout(
         }
 
         if (!showCollapse || expanded) {
-            items.forEach { sticky ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpen(sticky) }
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.size(44.dp)) {
-                        RemoteAvatar(
-                            url = sticky.avatarUrl,
-                            size = 44.dp,
-                            contentDescription = sticky.chatName.takeIf { it.isNotBlank() }
-                        )
+            items.forEachIndexed { index, sticky ->
+                var menuOpen by remember(sticky.id) { mutableStateOf(false) }
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = { onOpen(sticky) },
+                                onLongClick = { menuOpen = true }
+                            )
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.size(44.dp)) {
+                            RemoteAvatar(
+                                url = sticky.avatarUrl,
+                                size = 44.dp,
+                                contentDescription = sticky.chatName.takeIf { it.isNotBlank() }
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = sticky.chatName.ifBlank { sticky.chatId },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = when (sticky.chatType) {
+                                    2 -> "群聊"
+                                    3 -> "机器人"
+                                    else -> "好友"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = sticky.chatName.ifBlank { sticky.chatId },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = when (sticky.chatType) {
-                                2 -> "群聊"
-                                3 -> "机器人"
-                                else -> "好友"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
+                    StickyActionMenu(
+                        expanded = menuOpen,
+                        isFirst = index == 0,
+                        onDismiss = { menuOpen = false },
+                        onTop = { menuOpen = false; onTop(sticky) },
+                        onUnpin = { menuOpen = false; onUnpin(sticky) }
+                    )
                 }
                 HorizontalDivider(
                     color = colors.outlineVariant.copy(alpha = 0.4f),
@@ -761,65 +810,116 @@ private fun StickyListLayout(
     }
 }
 
-/** 置顶卡片：单行/平铺复用。display 决定有无头像、有无名称 */
+/** 置顶卡片：单行/平铺复用。display 决定有无头像、有无名称；长按弹出操作菜单 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StickyAvatarCard(
     sticky: StickyItem,
     display: String,
-    onOpen: (StickyItem) -> Unit
+    isFirst: Boolean,
+    onOpen: (StickyItem) -> Unit,
+    onTop: (StickyItem) -> Unit,
+    onUnpin: (StickyItem) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    var menuOpen by remember(sticky.id) { mutableStateOf(false) }
     if (display == "no_avatar") {
         // 不显示头像：名称胶囊
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = colors.surfaceContainerHigh,
-            modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                .clickable { onOpen(sticky) }
-        ) {
-            Text(
-                text = sticky.chatName.ifBlank { sticky.chatId },
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Box {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainerHigh,
                 modifier = Modifier
-                    .widthIn(min = 56.dp, max = 120.dp)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    .combinedClickable(
+                        onClick = { onOpen(sticky) },
+                        onLongClick = { menuOpen = true }
+                    )
+            ) {
+                Text(
+                    text = sticky.chatName.ifBlank { sticky.chatId },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(min = 56.dp, max = 120.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+            StickyActionMenu(
+                expanded = menuOpen,
+                isFirst = isFirst,
+                onDismiss = { menuOpen = false },
+                onTop = { menuOpen = false; onTop(sticky) },
+                onUnpin = { menuOpen = false; onUnpin(sticky) }
             )
         }
         return
     }
 
     val withName = display == "with_name"
-    Column(
-        modifier = Modifier
-            .width(if (withName) 60.dp else 48.dp)
-            .clickable { onOpen(sticky) }
-            .padding(2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(modifier = Modifier.size(if (withName) 48.dp else 44.dp)) {
-            RemoteAvatar(
-                url = sticky.avatarUrl,
-                size = if (withName) 48.dp else 44.dp,
-                contentDescription = sticky.chatName.takeIf { it.isNotBlank() }
-            )
+    Box {
+        Column(
+            modifier = Modifier
+                .width(if (withName) 60.dp else 48.dp)
+                .combinedClickable(
+                    onClick = { onOpen(sticky) },
+                    onLongClick = { menuOpen = true }
+                )
+                .padding(2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(modifier = Modifier.size(if (withName) 48.dp else 44.dp)) {
+                RemoteAvatar(
+                    url = sticky.avatarUrl,
+                    size = if (withName) 48.dp else 44.dp,
+                    contentDescription = sticky.chatName.takeIf { it.isNotBlank() }
+                )
+            }
+            if (withName) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = sticky.chatName.ifBlank { sticky.chatId },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = 11.sp,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
-        if (withName) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = sticky.chatName.ifBlank { sticky.chatId },
-                style = MaterialTheme.typography.labelMedium,
-                fontSize = 11.sp,
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+        StickyActionMenu(
+            expanded = menuOpen,
+            isFirst = isFirst,
+            onDismiss = { menuOpen = false },
+            onTop = { menuOpen = false; onTop(sticky) },
+            onUnpin = { menuOpen = false; onUnpin(sticky) }
+        )
+    }
+}
+
+/** 长按置顶头像后的操作菜单：移到最前面 / 取消置顶 */
+@Composable
+private fun StickyActionMenu(
+    expanded: Boolean,
+    isFirst: Boolean,
+    onDismiss: () -> Unit,
+    onTop: () -> Unit,
+    onUnpin: () -> Unit
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text("移到最前面") },
+            enabled = !isFirst,
+            onClick = onTop
+        )
+        DropdownMenuItem(
+            text = { Text("取消置顶") },
+            onClick = onUnpin
+        )
     }
 }

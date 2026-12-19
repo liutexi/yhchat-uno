@@ -24,6 +24,8 @@ import com.uno.yhchat.data.model.StickerNameRequest
 import com.uno.yhchat.data.model.StickerPackListData
 import com.uno.yhchat.data.model.StickerRenameRequest
 import com.uno.yhchat.data.model.StickyData
+import com.uno.yhchat.data.model.StickyOperationRequest
+import com.uno.yhchat.data.model.StickyTopRequest
 import com.uno.yhchat.data.model.SaveUserDataRequest
 import com.uno.yhchat.data.model.UserDataWrapper
 import com.uno.yhchat.data.model.VerificationLoginRequest
@@ -115,6 +117,27 @@ interface YhchatApiService {
     suspend fun getStickyList(
         @Header("token") token: String
     ): Response<ApiResponse<StickyData>>
+
+    /** 添加置顶会话（JSON 接口） */
+    @POST("v1/sticky/add")
+    suspend fun addSticky(
+        @Header("token") token: String,
+        @Body request: StickyOperationRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 取消置顶会话（JSON 接口） */
+    @POST("v1/sticky/delete")
+    suspend fun deleteSticky(
+        @Header("token") token: String,
+        @Body request: StickyOperationRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 把置顶会话移到最前面（JSON 接口） */
+    @POST("v1/sticky/topping")
+    suspend fun topSticky(
+        @Header("token") token: String,
+        @Body request: StickyTopRequest
+    ): Response<ApiResponse<Unit>>
 
     // ---------------- 云湖表情 / 表情包（JSON）----------------
 

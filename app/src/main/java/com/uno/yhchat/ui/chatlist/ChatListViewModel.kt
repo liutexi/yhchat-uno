@@ -11,6 +11,8 @@ import androidx.lifecycle.viewModelScope
 import com.uno.yhchat.data.local.TokenDataStore
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.model.StickyItem
+import com.uno.yhchat.data.model.StickyOperationRequest
+import com.uno.yhchat.data.model.StickyTopRequest
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.SessionExpiredException
@@ -91,6 +93,88 @@ class ChatListViewModel(
             }
         }.getOrNull()?.let { sticky ->
             _uiState.value = _uiState.value.copy(stickyItems = sticky)
+        }
+    }
+
+    /** 取消置顶：成功后在本地移除并重新拉取置顶列表校准顺序 */
+    fun unpinSticky(sticky: StickyItem) {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) {
+                    _uiState.value = UiState(sessionExpired = true)
+                    return@launch
+                }
+                val response = ApiClient.apiService.deleteSticky(
+                    token,
+                    StickyOperationRequest(chatId = sticky.chatId, chatType = sticky.chatType)
+                )
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                val body = response.body()
+                if (!response.isSuccessful || body?.isSuccess != true) {
+                    _uiState.value = _uiState.value.copy(
+                        error = body?.msg?.takeIf { it.isNotBlank() }
+                            ?: "取消置顶失败（HTTP ${response.code()}）"
+                    )
+                    return@launch
+                }
+                _uiState.value = _uiState.value.copy(
+                    stickyItems = _uiState.value.stickyItems.filterNot { it.id == sticky.id },
+                    error = null
+                )
+                fetchSticky(token)
+            } catch (e: SessionExpiredException) {
+                tokenDataStore.clear()
+                _uiState.value = UiState(sessionExpired = true)
+            } catch (e: IOException) {
+                _uiState.value = _uiState.value.copy(error = "取消置顶失败：网络连接失败")
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = "取消置顶失败：${e.message ?: "未知错误"}"
+                )
+            }
+        }
+    }
+
+    /** 把某条置顶会话移到最前面（调用 topping，本地先调整顺序再校准） */
+    fun topSticky(sticky: StickyItem) {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) {
+                    _uiState.value = UiState(sessionExpired = true)
+                    return@launch
+                }
+                val response = ApiClient.apiService.topSticky(
+                    token,
+                    StickyTopRequest(id = sticky.id)
+                )
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                val body = response.body()
+                if (!response.isSuccessful || body?.isSuccess != true) {
+                    _uiState.value = _uiState.value.copy(
+                        error = body?.msg?.takeIf { it.isNotBlank() }
+                            ?: "置顶到最前失败（HTTP ${response.code()}）"
+                    )
+                    return@launch
+                }
+                val current = _uiState.value
+                val target = current.stickyItems.firstOrNull { it.id == sticky.id } ?: sticky
+                _uiState.value = current.copy(
+                    stickyItems = listOf(target) + current.stickyItems.filterNot { it.id == sticky.id },
+                    error = null
+                )
+                fetchSticky(token)
+            } catch (e: SessionExpiredException) {
+                tokenDataStore.clear()
+                _uiState.value = UiState(sessionExpired = true)
+            } catch (e: IOException) {
+                _uiState.value = _uiState.value.copy(error = "置顶到最前失败：网络连接失败")
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    error = "置顶到最前失败：${e.message ?: "未知错误"}"
+                )
+            }
         }
     }
 
