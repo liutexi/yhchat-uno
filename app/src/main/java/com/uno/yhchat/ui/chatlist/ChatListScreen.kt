@@ -139,6 +139,7 @@ fun ChatListScreen(
     // ---------- 会话搜索 ----------
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
     val searchReveal = remember { Animatable(if (isSearchActive) 1f else 0f) }
     val searchFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -217,11 +218,11 @@ fun ChatListScreen(
                         tint = colors.onSurfaceVariant
                     )
                 }
-                // TODO: 新建会话 / 扫一扫（功能待接入，先占位）
-                IconButton(onClick = { /* 新建 */ }) {
+                // 添加会话：按用户/群聊/机器人 ID 查资料后直接打开聊天
+                IconButton(onClick = { showAddDialog = true }) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "新建",
+                        contentDescription = "添加会话",
                         tint = colors.onSurfaceVariant
                     )
                 }
@@ -407,6 +408,15 @@ fun ChatListScreen(
                     }
                 }
             }
+        }
+
+        // 添加会话弹窗：添加好友/加群/添加机器人，成功后刷新列表
+        if (showAddDialog) {
+            AddConversationDialog(
+                onDismiss = { showAddDialog = false },
+                onApplied = { viewModel.refresh() },
+                onSessionExpired = onSessionExpired
+            )
         }
     }
 }

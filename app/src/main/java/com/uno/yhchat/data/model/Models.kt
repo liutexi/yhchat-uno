@@ -45,6 +45,14 @@ data class EditRecordRequest(
     val page: Int = 1
 )
 
+/** 添加用户/群聊/机器人申请：POST /v1/friend/apply */
+@Serializable
+data class FriendApplyRequest(
+    @SerialName("chatId") val chatId: String,
+    @SerialName("chatType") val chatType: Int,   // 1=用户 2=群聊 3=机器人
+    @SerialName("remark") val remark: String = ""
+)
+
 /** 一条编辑历史记录：contentOld 是被覆盖前的消息内容（转义 JSON 字符串） */
 @Serializable
 data class EditRecordItem(
