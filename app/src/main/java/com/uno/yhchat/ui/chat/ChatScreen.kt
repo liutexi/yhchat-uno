@@ -2719,7 +2719,8 @@ private fun BoxScope.MessageMenuOverlay(
         modifier = Modifier
             .matchParentSize()
             .onGloballyPositioned { coords ->
-                areaOrigin = coords.positionInWindow()
+                val position = coords.positionInWindow()
+                areaOrigin = IntOffset(position.x.roundToInt(), position.y.roundToInt())
                 areaSize = coords.size
             }
     ) {
