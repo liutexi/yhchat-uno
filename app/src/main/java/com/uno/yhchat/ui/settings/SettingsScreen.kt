@@ -14,6 +14,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -84,6 +88,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -118,6 +124,7 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.LocalHazeState
+import com.uno.yhchat.ui.theme.materialSource
 import com.uno.yhchat.ui.theme.ThemeMode
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
@@ -140,6 +147,10 @@ private const val PAGE_CHAT_LIST = 7
 private const val PAGE_MENU_PREVIEW = 8
 private const val PAGE_FONT = 9
 private const val PAGE_SECRET = 10
+
+/** 设置页顶栏是否用液态悬浮玻璃按钮（子页内部读取，避免逐层传参） */
+private val LocalSettingsFloatingTopBar = compositionLocalOf { false }
+private val LocalSettingsLiquidGlass = compositionLocalOf { false }
 
 /** 页面层级：主页 0 / 一级子页 1 / 二级预览页 2 —— 用于判断平推方向 */
 private fun pageDepth(page: Int): Int = when (page) {
@@ -272,6 +283,10 @@ fun SettingsScreen(
         // 设置子页切换：与会话进出 / 底部 Tab 同一套 mx 式方向感知平推。
         // 进入更深层（主页→子页→预览）从右侧推进；返回更浅层从左回退；同层淡入淡出。
         val slidePx = with(density) { 420.dp.toPx() }.toInt()
+        CompositionLocalProvider(
+            LocalSettingsFloatingTopBar provides (floatingTopBar && liquidGlassEnabled),
+            LocalSettingsLiquidGlass provides liquidGlassEnabled
+        ) {
         AnimatedContent(
             targetState = page,
             transitionSpec = {
@@ -478,6 +493,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -1160,19 +1176,16 @@ private fun SettingsSubPage(
     content: @Composable () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-            )
-    ) {
-        MxSettingsTopBar(title = title, onBack = onBack, onSearch = {}, isSearching = true)
+    val floating = LocalSettingsFloatingTopBar.current
+    val liquidEnabled = LocalSettingsLiquidGlass.current
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
+    val liquidBackdrop = if (liquidEnabled) rememberLayerBackdrop() else null
+
+    // 内容列表（供普通 / 悬浮两种形态复用）
+    val contentBody: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -1180,6 +1193,104 @@ private fun SettingsSubPage(
                 content()
                 Spacer(Modifier.height(28.dp))
             }
+        }
+    }
+
+    if (floating && liquidBackdrop != null) {
+        // 悬浮玻璃顶栏：内容作为 backdrop 源，玻璃按钮盖在其上
+        Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                    )
+                    .layerBackdrop(liquidBackdrop)
+                    .materialSource(hazeState)
+            ) {
+                contentBody()
+            }
+            LiquidSettingsTopBar(
+                title = title,
+                onBack = onBack,
+                liquidBackdrop = liquidBackdrop,
+                hazeState = hazeState,
+                surfaceColor = colors.surface
+            )
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                )
+        ) {
+            MxSettingsTopBar(title = title, onBack = onBack, onSearch = {}, isSearching = true)
+            Box(modifier = Modifier.weight(1f)) { contentBody() }
+        }
+    }
+}
+
+/** mx StyledScaffold 风格：顶部渐变遮罩 + 圆角玻璃返回/搜索胶囊，标题浮在中间 */
+@Composable
+private fun LiquidSettingsTopBar(
+    title: String,
+    onBack: () -> Unit,
+    liquidBackdrop: com.kyant.backdrop.Backdrop,
+    hazeState: dev.chrisbanes.haze.HazeState,
+    surfaceColor: Color
+) {
+    val colors = MaterialTheme.colorScheme
+    val controlSize = 48.dp
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        surfaceColor.copy(alpha = 0.85f),
+                        surfaceColor.copy(alpha = 0.6f),
+                        Color.Transparent
+                    )
+                )
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 8.dp)
+                .zIndex(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(controlSize)
+                    .glassControl(
+                        shape = CircleShape,
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        useGlassBar = true,
+                        surfaceAlpha = 0.28f
+                    )
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack, "返回",
+                    tint = colors.onSurface, modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.onSurface,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
