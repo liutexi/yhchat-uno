@@ -201,6 +201,8 @@ private val LocalBubbleStyle = compositionLocalOf { BubbleStyle.UNO }
 
 /** 点击头像打开他人主页：(userId, name, avatarUrl) */
 private val LocalOpenUserProfile = compositionLocalOf<(String, String, String) -> Unit> { { _, _, _ -> } }
+/** 打开机器人资料页：userId, name, avatar */
+private val LocalOpenBotProfile = compositionLocalOf<(String, String, String) -> Unit> { { _, _, _ -> } }
 
 /** 匹配 http/https 与 www. 开头的网址 */
 private val URL_PATTERN = Regex(
@@ -238,6 +240,8 @@ fun ChatScreen(
     onOpenBackground: (String, String) -> Unit = { _, _ -> },
     onOpenStickerManager: () -> Unit = {},
     onOpenUserProfile: (String, String, String) -> Unit = { _, _, _ -> },
+    onOpenBotProfile: (String, String, String) -> Unit = { _, _, _ -> },
+    onOpenGroupInfo: (String, String, String) -> Unit = { _, _, _ -> },
     backgroundRefreshToken: Int = 0,
     isLargeScreen: Boolean = false,
     modifier: Modifier = Modifier
@@ -396,7 +400,8 @@ fun ChatScreen(
     CompositionLocalProvider(
         LocalBubbleStyle provides bubbleStyle,
         LocalLiquidGlassBackdrop provides liquidBackdrop,
-        LocalOpenUserProfile provides onOpenUserProfile
+        LocalOpenUserProfile provides onOpenUserProfile,
+        LocalOpenBotProfile provides onOpenBotProfile
     ) {
     Box(
         modifier = modifier
@@ -413,6 +418,16 @@ fun ChatScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             val floatingTopBarActive = floatingTopBar && liquidGlassEnabled && liquidBackdrop != null
 
+            // 顶栏「更多」：群聊进群详情，机器人进机器人资料，私聊进对方资料
+            val onMoreClick: () -> Unit = {
+                when {
+                    isGroup -> onOpenGroupInfo(conversation.chatId, conversation.name, conversation.avatarUrl)
+                    conversation.chatType == 3 ->
+                        onOpenBotProfile(conversation.chatId, conversation.name, conversation.avatarUrl)
+                    else -> onOpenUserProfile(conversation.chatId, conversation.name, conversation.avatarUrl)
+                }
+            }
+
             // 非悬浮：顶栏照常占 Column 顶部一行（顶部安全区由这里补，内容已 edge-to-edge）
             if (!floatingTopBarActive) {
                 Box(modifier = Modifier.statusBarsPadding()) {
@@ -424,7 +439,7 @@ fun ChatScreen(
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
                         onBack = onBack,
-                        onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
+                        onMoreClick = onMoreClick
                     )
                 }
             }
@@ -514,7 +529,7 @@ fun ChatScreen(
                             liquidBackdrop = liquidBackdrop,
                             hazeState = hazeState,
                             onBack = onBack,
-                            onMoreClick = { Toast.makeText(context, "功能开发中", Toast.LENGTH_SHORT).show() }
+                            onMoreClick = onMoreClick
                         )
                     }
                 }
@@ -1170,6 +1185,7 @@ private fun MessageRow(
     val outgoing = message.isOutgoing
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
     val openProfile = LocalOpenUserProfile.current
+    val openBotProfile = LocalOpenBotProfile.current
     // Uno 原创气泡带三角尾巴，头像贴底与尾巴对齐才连成一体；
     // 经典风格没有尾巴，头像沿用垂直居中
     val rowAlignment = if (isUno) Alignment.Bottom else Alignment.CenterVertically
@@ -1258,11 +1274,19 @@ private fun MessageRow(
                     label = message.sender.name,
                     modifier = Modifier.padding(end = if (isUno) 6.dp else 8.dp),
                     onClick = {
-                        openProfile(
-                            message.sender.id,
-                            message.sender.name,
-                            message.sender.avatarUrl
-                        )
+                        if (message.sender.type == 3) {
+                            openBotProfile(
+                                message.sender.id,
+                                message.sender.name,
+                                message.sender.avatarUrl
+                            )
+                        } else {
+                            openProfile(
+                                message.sender.id,
+                                message.sender.name,
+                                message.sender.avatarUrl
+                            )
+                        }
                     }
                 )
             } else {

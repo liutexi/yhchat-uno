@@ -237,4 +237,18 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: RequestBody
     ): Response<ResponseBody>
+
+    /** 机器人资料：body 为 BotInfoRequest 序列化字节 */
+    @POST("v1/bot/bot-info")
+    suspend fun getBotInfo(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
+
+    /** 群聊详情：body 为 GroupInfoRequest 序列化字节 */
+    @POST("v1/group/info")
+    suspend fun getGroupInfo(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
 }
