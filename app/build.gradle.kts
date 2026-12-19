@@ -46,8 +46,8 @@ android {
         applicationId = if (hasReleaseSigning) "com.uno.yhchat" else "com.uno.debug"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.0.1"   // 安装包版本名；CI 直接用此值
+        versionCode = 2
+        versionName = "0.0.2"   // 基础版本号；CI 构建时拼成 0.0.2-<提交哈希>
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

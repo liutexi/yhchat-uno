@@ -79,8 +79,8 @@ jobs:
         run: |
           BASE_VERSION=$(grep -E '^\s*versionName\s*=\s*"' app/build.gradle.kts | head -1 | sed 's/.*"\([^"]*\)".*/\1/')
           COMMIT_HASH=$(git rev-parse --short HEAD)
-          # 安装包版本名直接用基础版本号（如 0.0.1），提交哈希仅用于通知展示
-          FINAL_VERSION="${BASE_VERSION}"
+          # 安装包版本名：基础版本号 + 提交哈希（如 0.0.2-a1b2c3d），便于区分每次构建
+          FINAL_VERSION="${BASE_VERSION}-${COMMIT_HASH}"
           echo "base_version=$BASE_VERSION"   >> "$GITHUB_OUTPUT"
           echo "commit_hash=$COMMIT_HASH"     >> "$GITHUB_OUTPUT"
           echo "final_version=$FINAL_VERSION" >> "$GITHUB_OUTPUT"
