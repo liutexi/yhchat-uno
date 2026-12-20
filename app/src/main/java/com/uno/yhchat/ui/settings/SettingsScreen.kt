@@ -12,6 +12,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
@@ -98,6 +102,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -848,6 +854,12 @@ private fun SettingsHomePage(
     val motionConfig = LocalMotionConfig.current
     var searchActive by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    val searchFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     // 滚动约 90dp 内完成"大搜索框 → 顶栏小搜索框"的收缩过渡
@@ -878,16 +890,6 @@ private fun SettingsHomePage(
                     title = "外观与界面",
                     subtitle = "主题、布局、字体与个性化",
                     onClick = { onOpenPage(PAGE_APPEARANCE) }
-                )
-            )
-        if (matches("聊天背景", "全局或单个会话的背景图"))
-            add(
-                HomeEntry(
-                    icon = Icons.Default.Image,
-                    tint = colors.tertiary,
-                    title = "聊天背景",
-                    subtitle = "全局或单个会话的背景图",
-                    onClick = { onOpenBackground("all", "全局背景") }
                 )
             )
     }
@@ -991,53 +993,72 @@ private fun SettingsHomePage(
                 )
             }
 
-            if (searchActive) {
-                SettingsSearchTextField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    // 折叠态小搜索框：透明度跟随 collapse，滚动到位后才可点
-                    Row(
+            AnimatedContent(
+                targetState = searchActive,
+                transitionSpec = {
+                    // 展开：淡入 + 轻微放大；收起：淡出 + 轻微缩小
+                    (fadeIn(animationSpec = Motion.tweenSpec(180, motionConfig, Motion.EmphasizedDecelerate)) +
+                            scaleIn(
+                                initialScale = 0.94f,
+                                animationSpec = Motion.tweenSpec(180, motionConfig, Motion.EmphasizedDecelerate)
+                            )) togetherWith
+                            (fadeOut(animationSpec = Motion.tweenSpec(120, motionConfig, Motion.EmphasizedAccelerate)) +
+                                    scaleOut(
+                                        targetScale = 0.96f,
+                                        animationSpec = Motion.tweenSpec(120, motionConfig, Motion.EmphasizedAccelerate)
+                                    ))
+                },
+                label = "search-toggle"
+            ) { active ->
+                if (active) {
+                    SettingsSearchTextField(
+                        query = query,
+                        onQueryChange = { query = it },
                         modifier = Modifier
+                            .weight(1f)
                             .padding(end = 12.dp)
-                            .widthIn(max = 220.dp)
-                            .fillMaxWidth()
-                            .height(40.dp)
-                            .graphicsLayer { alpha = collapse }
-                            .clip(squircleShape(20.dp))
-                            .background(colors.surfaceContainerHigh)
-                            .border(
-                                width = 0.5.dp,
-                                color = colors.outlineVariant.copy(alpha = 0.6f),
-                                shape = squircleShape(20.dp)
-                            )
-                            .clickable(enabled = collapse > 0.5f) { searchActive = true }
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .focusRequester(searchFocusRequester)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.CenterEnd
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.size(8.dp))
-                        Text(
-                            text = "搜索设置",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1
-                        )
+                        // 折叠态小搜索框：透明度跟随 collapse，滚动到位后才可点
+                        Row(
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .widthIn(max = 220.dp)
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .graphicsLayer { alpha = collapse }
+                                .clip(squircleShape(20.dp))
+                                .background(colors.surfaceContainerHigh)
+                                .border(
+                                    width = 0.5.dp,
+                                    color = colors.outlineVariant.copy(alpha = 0.6f),
+                                    shape = squircleShape(20.dp)
+                                )
+                                .clickable(enabled = collapse > 0.5f) { searchActive = true }
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            Text(
+                                text = "搜索设置",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
