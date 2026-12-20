@@ -511,9 +511,10 @@ private fun MainTabs(
                         targetState = selectedTab,
                         transitionSpec = {
                             // 目标 tab 索引变大 → 向左推进；变小 → 向右回退。
+                            // 用 Tab 专用快速补间：短位移、无淡入混合，重型列表不长时间重叠绘制。
                             val forward = targetState > initialState
-                            Motion.tabPushIn(forward, tabSlidePx, motionConfig) togetherWith
-                                Motion.tabPushOut(forward, tabSlidePx, motionConfig)
+                            Motion.tabSwitchIn(forward, tabSlidePx, motionConfig) togetherWith
+                                Motion.tabSwitchOut(forward, tabSlidePx, motionConfig)
                         },
                         label = "tab-switch"
                     ) { tab ->

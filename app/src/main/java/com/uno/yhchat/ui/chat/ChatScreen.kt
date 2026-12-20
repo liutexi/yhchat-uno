@@ -461,7 +461,9 @@ fun ChatScreen(
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
     // haze 毛玻璃采样状态：液态玻璃关闭时，输入栏用它做真正的毛玻璃。
     val hazeState = LocalHazeState.current ?: rememberHazeState()
-    val liquidBackdrop = if (liquidGlassEnabled) {
+    // 首帧不建 backdrop：解锁/进入聊天瞬间，列表还在加载，此时创建录制层会与
+    // 首帧组合、消息加载挤在一起造成卡顿。等消息出来后再启用玻璃采样。
+    val liquidBackdrop = if (liquidGlassEnabled && state.messages.isNotEmpty()) {
         rememberLayerBackdrop {
             drawRect(colors.background)
             drawContent()
@@ -1002,18 +1004,19 @@ private fun MessageList(
         }
     }
 
-    // 自己发送消息后：平滑滚动到最新消息（reverseLayout 下 index 0 = 视觉底部），
-    // 把新消息"顶"上来。仅在 lastSentMsgId 变化时触发，不影响加载更多的锚点恢复。
+    // 自己发送消息后：即时滚动到最新消息（reverseLayout 下 index 0 = 视觉底部）。
+    // 用 scrollToItem 而非 animate：新消息插入会重排列表 + 入场动画，滚动动画与之竞争会
+    // 出现"新消息不顶上来/卡顿"。即时定位更稳，消息自身的入场动画负责视觉过渡。
     LaunchedEffect(lastSentMsgId) {
         if (!lastSentMsgId.isNullOrBlank()) {
-            listState.animateScrollToItem(index = 0)
+            listState.scrollToItem(index = 0)
         }
     }
 
-    // 对方发来新消息：仅当用户已在底部附近（未在翻历史）时，把消息顶上去
+    // 对方发来新消息：仅当用户已在底部附近（未在翻历史）时，即时把消息顶上去
     LaunchedEffect(lastIncomingMsgId) {
         if (!lastIncomingMsgId.isNullOrBlank() && !showJumpToBottom) {
-            listState.animateScrollToItem(index = 0)
+            listState.scrollToItem(index = 0)
         }
     }
 

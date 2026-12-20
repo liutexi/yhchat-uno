@@ -58,6 +58,7 @@ object Motion {
     private const val EXIT_MS = 180
     private const val FADE_IN_MS = 180
     private const val FADE_OUT_MS = 120
+    private const val TAB_SWITCH_MS = 160   // 底部 Tab 切换：比页面平推更短，减少重型列表重叠绘制
 
     // Material 3 emphasized：进场减速、退场加速，干净利落不拖尾。
     val EmphasizedDecelerate: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -194,6 +195,37 @@ object Motion {
         ) + fadeIn(
             initialAlpha = 0.5f,
             animationSpec = tweenSpec(FADE_IN_MS, config, EmphasizedDecelerate)
+        )
+    }
+
+    /**
+     * 底部 Tab 专用快速进场：固定补间、位移更短、不叠淡入。
+     * Tab 页都是重型列表，避免弹簧整屏位移造成两页长时间重叠绘制。
+     */
+    fun tabSwitchIn(
+        forward: Boolean,
+        distance: Int,
+        config: MotionConfig = MotionConfig.Default
+    ): EnterTransition {
+        if (!config.enabled) return EnterTransition.None
+        val from = (distance * 0.28f * config.intensity).roundToInt()
+        return slideInHorizontally(
+            animationSpec = tween((TAB_SWITCH_MS * config.intensity).roundToInt(), easing = EmphasizedDecelerate),
+            initialOffsetX = { if (forward) from else -from }
+        )
+    }
+
+    /** 底部 Tab 专用快速退场：_old 页在更短时间内让位，且不做淡出混合。 */
+    fun tabSwitchOut(
+        forward: Boolean,
+        distance: Int,
+        config: MotionConfig = MotionConfig.Default
+    ): ExitTransition {
+        if (!config.enabled) return ExitTransition.None
+        val to = (distance * 0.12f * config.intensity).roundToInt()
+        return slideOutHorizontally(
+            animationSpec = tween((TAB_SWITCH_MS * 0.8f * config.intensity).roundToInt(), easing = EmphasizedAccelerate),
+            targetOffsetX = { if (forward) -to else to }
         )
     }
 

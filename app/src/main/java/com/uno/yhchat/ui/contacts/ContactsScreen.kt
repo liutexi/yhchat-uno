@@ -5,9 +5,7 @@
 // ============================================================
 package com.uno.yhchat.ui.contacts
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +64,6 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Contact
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.common.LocalMotionConfig
-import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
 
@@ -228,7 +225,6 @@ private fun ContactGroupSection(
     onOpenChat: (Conversation) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val motionConfigLocal = LocalMotionConfig.current
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         label = "group-expand"
@@ -280,42 +276,35 @@ private fun ContactGroupSection(
             }
         }
 
-        // 分组内容：联系人列表
-        AnimatedContent(
-            targetState = expanded,
-            transitionSpec = {
-                Motion.fadeThroughIn(motionConfigLocal) togetherWith Motion.fadeThroughOut(motionConfigLocal)
-            },
-            label = "group-content"
-        ) { show ->
-            if (show) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = colors.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column {
-                        group.contacts.forEachIndexed { index, contact ->
-                            ContactRow(
-                                contact = contact,
-                                onClick = {
-                                    onOpenChat(
-                                        Conversation(
-                                            chatId = contact.chatId,
-                                            chatType = contact.chatType,
-                                            name = contact.name,
-                                            avatarUrl = contact.avatarUrl,
-                                            isDoNotDisturb = contact.isDoNotDisturb
-                                        )
+        // 分组内容：直接条件渲染。滑动时不做 fadeThrough 动画，避免每个可见分组
+        // 在滚动过程中反复组合/测量造成掉帧；展开收起仍由箭头旋转提供反馈。
+        if (expanded) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.surfaceContainerLow,
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column {
+                    group.contacts.forEachIndexed { index, contact ->
+                        ContactRow(
+                            contact = contact,
+                            onClick = {
+                                onOpenChat(
+                                    Conversation(
+                                        chatId = contact.chatId,
+                                        chatType = contact.chatType,
+                                        name = contact.name,
+                                        avatarUrl = contact.avatarUrl,
+                                        isDoNotDisturb = contact.isDoNotDisturb
                                     )
-                                }
-                            )
-                            if (index < group.contacts.lastIndex) {
-                                HorizontalDivider(
-                                    color = colors.outlineVariant.copy(alpha = 0.4f),
-                                    modifier = Modifier.padding(start = 76.dp)
                                 )
                             }
+                        )
+                        if (index < group.contacts.lastIndex) {
+                            HorizontalDivider(
+                                color = colors.outlineVariant.copy(alpha = 0.4f),
+                                modifier = Modifier.padding(start = 76.dp)
+                            )
                         }
                     }
                 }

@@ -232,8 +232,15 @@ class ChatViewModel(
                 // 仅对方发来的新消息才顶上去，自己的消息由 lastSentMsgId 处理
                 if (!message.isOutgoing) incomingId = message.msgId
             }
+            // 新消息 msgSeq 通常最大，直接追加即可保持有序；只有在乱序插入时才全量排序。
+            // 避免每条 WS 消息都触发 O(n log n) 排序，减少主线程开销与新消息顶起的卡顿。
+            val sorted = if (index >= 0 || (list.size >= 2 && list[list.size - 2].msgSeq > list[list.size - 1].msgSeq)) {
+                list.sortedBy { it.msgSeq }
+            } else {
+                list
+            }
             state.copy(
-                messages = list.sortedBy { it.msgSeq },
+                messages = sorted,
                 lastIncomingMsgId = incomingId ?: state.lastIncomingMsgId
             )
         }
