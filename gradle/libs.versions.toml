@@ -33,6 +33,8 @@ coil = "2.7.0"
 ksoupHtml = "0.6.0"
 # Markdown 渲染：0.46.0 由 Kotlin 2.4.21 编译，与本项目 Kotlin 版本一致
 markdownRenderer = "0.46.0"
+# 视频播放：media3 ExoPlayer（全屏播放视频消息）
+media3 = "1.5.1"
 # 液态玻璃双库：backdrop 负责折射玻璃，haze 负责毛玻璃降级。
 # 均要求 Kotlin 2.4.21；haze 2.2.0 另带 blur / blur-materials 模块。
 backdrop = "2.0.2"
@@ -94,6 +96,10 @@ ksoup-html = { group = "com.mohamedrejeb.ksoup", name = "ksoup-html", version.re
 
 # ---- Markdown 渲染（m3 模块已传递依赖 core，Gradle 按 module metadata 自动选 Android 变体）----
 markdown-renderer-m3 = { group = "com.mikepenz", name = "multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
+
+# ---- 视频播放（media3 ExoPlayer）----
+media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
 
 # ---- 液态玻璃双库 ----
 # Kyant0 Backdrop：折射玻璃（Modifier.drawBackdrop + blur/lens/vibrancy）

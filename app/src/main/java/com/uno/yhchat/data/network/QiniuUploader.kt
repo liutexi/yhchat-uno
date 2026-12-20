@@ -27,10 +27,17 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 object QiniuUploader {
+    // 图片：chat-68 桶，上传 z2，展示 chat-img
     private const val TOKEN_URL = "https://chat-go.jwzhd.com/v1/misc/qiniu-token"
     private const val DEFAULT_HOST = "upload-z2.qiniup.com"
     private const val BUCKET = "chat-68"
     private const val IMAGE_BASE_URL = "https://chat-img.jwznb.com"
+
+    // 视频：chat68-video 桶，上传华东 2，展示 chat-video1（对齐 Murexide 已验证配置）
+    private const val VIDEO_TOKEN_URL = "https://chat-go.jwzhd.com/v1/misc/qiniu-token-video"
+    private const val VIDEO_DEFAULT_HOST = "upload-cn-east-2.qiniup.com"
+    private const val VIDEO_BUCKET = "chat68-video"
+    private const val VIDEO_BASE_URL = "https://chat-video1.jwznb.com"
 
     private val json = Json { ignoreUnknownKeys = true }
     private val client = OkHttpClient.Builder()
@@ -119,8 +126,72 @@ object QiniuUploader {
         return "jpg"
     }
 
-    private fun getUploadToken(userToken: String): String {
-        val request = Request.Builder().url(TOKEN_URL).header("token", userToken).get().build()
+    /**
+     * 上传视频到七牛并拿到 key。
+     * 用视频专用 token 接口 / bucket / 上传域名，展示域名为 chat-video1。
+     */
+    suspend fun uploadVideo(
+        context: Context,
+        uri: Uri,
+        userToken: String,
+        onProgress: (Float) -> Unit = {}
+    ): UploadResult = withContext(Dispatchers.IO) {
+        if (userToken.isBlank()) throw IOException("登录凭证为空")
+
+        val bytes = readBytes(context, uri)
+        if (bytes.isEmpty()) throw IOException("视频内容为空")
+        val ext = inferVideoExtension(context, uri)
+        val key = md5Hex(bytes) + "." + ext
+
+        val uploadToken = getUploadToken(userToken, VIDEO_TOKEN_URL)
+        val host = queryUploadHost(uploadToken, VIDEO_DEFAULT_HOST, VIDEO_BUCKET)
+        onProgress(0.1f)
+
+        val mediaType = "video/$ext".toMediaTypeOrNull()
+            ?: "application/octet-stream".toMediaTypeOrNull()
+            ?: throw IOException("媒体类型无效")
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("token", uploadToken)
+            .addFormDataPart("key", key)
+            .addFormDataPart(
+                "file",
+                "video_${UUID.randomUUID().toString().take(8)}.$ext",
+                bytes.toRequestBody(mediaType)
+            )
+            .build()
+
+        val uploadResp = post("https://$host", body)
+        val finalResp = if (!uploadResp.first && uploadResp.second.contains("no such domain", true)) {
+            post("https://$VIDEO_DEFAULT_HOST", body)
+        } else uploadResp
+        if (!finalResp.first) throw IOException("上传失败: ${finalResp.second.take(200)}")
+        onProgress(1f)
+
+        val url = if (key.startsWith("http")) key else "$VIDEO_BASE_URL/$key"
+        UploadResult(key = key, url = url)
+    }
+
+    private fun inferVideoExtension(context: Context, uri: Uri): String {
+        var name: String? = null
+        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) name = c.getString(idx)
+            }
+        }
+        val fromName = name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
+        if (!fromName.isNullOrBlank() &&
+            fromName.matches(Regex("mp4|avi|mov|mkv|flv|wmv|3gp"))
+        ) return fromName
+        return "mp4"
+    }
+
+    private fun getUploadToken(
+        userToken: String,
+        tokenUrl: String = TOKEN_URL
+    ): String {
+        val request = Request.Builder().url(tokenUrl).header("token", userToken).get().build()
         client.newCall(request).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) throw IOException("获取上传凭证失败: HTTP ${resp.code}")
@@ -136,20 +207,24 @@ object QiniuUploader {
         }
     }
 
-    private fun queryUploadHost(uploadToken: String): String {
+    private fun queryUploadHost(
+        uploadToken: String,
+        defaultHost: String = DEFAULT_HOST,
+        bucket: String = BUCKET
+    ): String {
         val ak = uploadToken.substringBefore(":")
-        val url = "https://api.qiniu.com/v4/query?ak=$ak&bucket=$BUCKET"
+        val url = "https://api.qiniu.com/v4/query?ak=$ak&bucket=$bucket"
         return try {
             client.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
-                if (!resp.isSuccessful) return DEFAULT_HOST
+                if (!resp.isSuccessful) return defaultHost
                 val obj = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
                 val domains = obj["hosts"]?.jsonArray?.firstOrNull()
                     ?.jsonObject?.get("up")?.jsonObject?.get("domains")?.jsonArray
                 val host = domains?.firstOrNull()?.jsonPrimitive?.content
-                if (host.isNullOrBlank()) DEFAULT_HOST else host
+                if (host.isNullOrBlank()) defaultHost else host
             }
         } catch (_: Exception) {
-            DEFAULT_HOST
+            defaultHost
         }
     }
 

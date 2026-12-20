@@ -600,7 +600,10 @@ class ChatViewModel(
         _uiState.update { it.copy(highlightMsgId = null) }
     }
 
-    /** 选图后发送：先上传七牛拿到 key，再作为图片消息发出 */
+    /**
+     * 选媒体后发送：先上传七牛拿到 key，再按 mime 作为图片或视频消息发出。
+     * 图片走 chat-68 桶，视频走 chat68-video 桶。
+     */
     fun sendImage(context: Context, uri: Uri) {
         viewModelScope.launch {
             _uiState.update { it.copy(isUploadingImage = true, uploadProgress = 0f, toast = null) }
@@ -608,12 +611,17 @@ class ChatViewModel(
                 val token = tokenDataStore.tokenFlow.firstOrNull()
                 if (token.isNullOrBlank()) throw SessionExpiredException()
 
-                // 用 applicationContext，避免 ViewModel 持有 Activity
-                val result = QiniuUploader.uploadImage(
-                    context.applicationContext,
-                    uri,
-                    token
-                ) { p -> _uiState.update { it.copy(uploadProgress = p) } }
+                val isVideo = isVideoUri(context, uri)
+                val appCtx = context.applicationContext
+                val result = if (isVideo) {
+                    QiniuUploader.uploadVideo(appCtx, uri, token) { p ->
+                        _uiState.update { it.copy(uploadProgress = p) }
+                    }
+                } else {
+                    QiniuUploader.uploadImage(appCtx, uri, token) { p ->
+                        _uiState.update { it.copy(uploadProgress = p) }
+                    }
+                }
 
                 val msgId = UUID.randomUUID().toString().replace("-", "")
                 val pending = ChatMessage(
@@ -621,8 +629,12 @@ class ChatViewModel(
                     chatId = chatId,
                     sender = Sender(type = 1, avatarUrl = _uiState.value.myAvatarUrl),
                     direction = "right",
-                    contentType = CONTENT_TYPE_IMAGE,
-                    content = MessageContent(imageUrl = result.url),
+                    contentType = if (isVideo) CONTENT_TYPE_VIDEO else CONTENT_TYPE_IMAGE,
+                    content = if (isVideo) {
+                        MessageContent(videoUrl = result.url)
+                    } else {
+                        MessageContent(imageUrl = result.url)
+                    },
                     sendTimestampMs = System.currentTimeMillis(),
                     msgSeq = Long.MAX_VALUE,
                     isSending = true
@@ -635,7 +647,7 @@ class ChatViewModel(
                         lastSentMsgId = msgId
                     )
                 }
-                dispatchImage(msgId, result.key)
+                if (isVideo) dispatchVideo(msgId, result.key) else dispatchImage(msgId, result.key)
             } catch (e: SessionExpiredException) {
                 _uiState.update {
                     it.copy(isUploadingImage = false, uploadProgress = 0f, toast = "登录已过期")
@@ -646,11 +658,27 @@ class ChatViewModel(
                     it.copy(
                         isUploadingImage = false,
                         uploadProgress = 0f,
-                        toast = "图片发送失败：${e.message ?: "未知错误"}"
+                        toast = "发送失败：${e.message ?: "未知错误"}"
                     )
                 }
             }
         }
+    }
+
+    /** 判断 Uri 是否为视频：优先 mime，其次文件扩展名。 */
+    private fun isVideoUri(context: Context, uri: Uri): Boolean {
+        val mime = context.contentResolver.getType(uri).orEmpty()
+        if (mime.startsWith("video/", ignoreCase = true)) return true
+        return context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            if (!c.moveToFirst()) false
+            else {
+                val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                val display = if (idx >= 0) c.getString(idx).orEmpty() else ""
+                display.substringAfterLast('.', "").lowercase() in setOf(
+                    "mp4", "avi", "mov", "mkv", "flv", "wmv", "3gp"
+                )
+            }
+        } ?: false
     }
 
     /**
@@ -775,6 +803,40 @@ class ChatViewModel(
         }
     }
 
+    /** 发送视频消息：Content 字段 19（video_url）= 七牛 key，content_type = 10 */
+    private fun dispatchVideo(msgId: String, videoKey: String) {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+
+                val payload = MsgSendRequest.newBuilder()
+                    .setMsgId(msgId)
+                    .setChatId(chatId)
+                    .setChatTypeValue(chatType)
+                    .setContentTypeValue(CONTENT_TYPE_VIDEO)
+                    .setContent(Content.newBuilder().setVideoUrl(videoKey).build())
+                    .build()
+
+                val response = ApiClient.apiService.sendMessage(
+                    token,
+                    payload.toByteArray().toRequestBody(PROTO_MEDIA_TYPE)
+                )
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+
+                val bytes = response.body()?.bytes() ?: throw IOException("发送响应为空")
+                val seq = ProtoDecoder.decodeMsgSend(bytes).getOrThrow()
+                updateMessage(msgId) { it.copy(msgSeq = seq, isSending = false, isFailed = false) }
+            } catch (e: SessionExpiredException) {
+                updateMessage(msgId) { it.copy(isSending = false, isFailed = true) }
+                handleSessionExpired()
+            } catch (e: Exception) {
+                updateMessage(msgId) { it.copy(isSending = false, isFailed = true) }
+            }
+        }
+    }
+
     private fun updateMessage(msgId: String, block: (ChatMessage) -> ChatMessage) {
         _uiState.update { state ->
             state.copy(
@@ -844,6 +906,9 @@ class ChatViewModel(
 
         /** ContentType.CONTENT_TYPE_IMAGE */
         const val CONTENT_TYPE_IMAGE = 2
+
+        /** ContentType.CONTENT_TYPE_VIDEO */
+        const val CONTENT_TYPE_VIDEO = 10
 
         /** ContentType.CONTENT_TYPE_TIP —— 撤回后原地变成一条提示 */
         const val CONTENT_TYPE_TIP = 9

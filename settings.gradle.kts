@@ -24,9 +24,11 @@ dependencyResolutionManagement {
     // 强制所有依赖只在 settings 里声明的仓库中查找，子模块不得重复声明
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
-        maven("https://maven.aliyun.com/repository/public")
+        // 镜像优先：google() 偶发 TLS 握手失败时会中断解析而非干净回落，
+        // 把阿里镜像排前面，media3 等 google 构件也能稳定下载。
         maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven.aliyun.com/repository/public")
+        google()
         mavenCentral()
     }
 }

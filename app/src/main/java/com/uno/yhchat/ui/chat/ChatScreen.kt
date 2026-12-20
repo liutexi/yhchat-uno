@@ -79,7 +79,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -199,6 +202,7 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.CoilImageTransformer
 import com.uno.yhchat.ui.common.avatarImageUrl
+import com.uno.yhchat.ui.common.videoDisplayUrl
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.theme.BubbleStyle
@@ -244,6 +248,7 @@ private object MessageType {
     const val HTML = 8
     const val EXPRESSION = 7
     const val TIP = 9
+    const val VIDEO = 10
 
     /**
      * 能按纯文本渲染的类型。
@@ -345,13 +350,19 @@ fun ChatScreen(
     var showExpressionPicker by remember { mutableStateOf(false) }
     // 点开的图片地址（null = 没在看图）
     var viewerUrl by remember { mutableStateOf<String?>(null) }
+    // 全屏视频播放地址
+    var videoViewerUrl by remember { mutableStateOf<String?>(null) }
     // 对方表情消息：点击查看单个表情详情与表情包合集
     var stickerDetailMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // 选图发送：系统图库选择器
+    // 选图发送：系统图库选择器（图片 + 视频统一入口，按 mime 分流）
     val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> if (uri != null) viewModel.sendImage(context, uri) }
+    // 视频单独入口
+    val videoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri -> if (uri != null) viewModel.sendImage(context, uri) }
 
@@ -554,6 +565,7 @@ fun ChatScreen(
                             onLoadMore = viewModel::loadOlderMessages,
                             onResend = viewModel::resend,
                             onImageClick = { viewerUrl = it },
+                            onVideoClick = { videoViewerUrl = com.uno.yhchat.ui.common.videoDisplayUrl(it) },
                             onStickerClick = { msg -> stickerDetailMessage = msg },
                             settings = bubbleSettings,
                             onEditClick = { msg ->
@@ -640,6 +652,7 @@ fun ChatScreen(
                 onValueChange = { input = it },
                 onSend = doSend,
                 onPickImage = { imagePicker.launch("image/*") },
+                onPickVideo = { videoPicker.launch("video/*") },
                 onExpressionClick = { showExpressionPicker = !showExpressionPicker },
                 quote = quoteTarget,
                 onCancelQuote = { quoteTarget = null },
@@ -680,6 +693,14 @@ fun ChatScreen(
         ImageViewerDialog(
             rawUrl = url,
             onDismiss = { viewerUrl = null }
+        )
+    }
+
+    // 全屏视频播放
+    videoViewerUrl?.let { url ->
+        VideoPlayerDialog(
+            url = url,
+            onDismiss = { videoViewerUrl = null }
         )
     }
 
@@ -964,6 +985,7 @@ private fun MessageList(
     onLoadMore: () -> Unit,
     onResend: (ChatMessage) -> Unit,
     onImageClick: (String) -> Unit,
+    onVideoClick: (String) -> Unit,
     onStickerClick: (ChatMessage) -> Unit,
     settings: BubbleSettings,
     onEditClick: (ChatMessage) -> Unit,
@@ -1071,6 +1093,7 @@ private fun MessageList(
                     highlighted = message.msgId == highlightMsgId,
                     onResend = { onResend(message) },
                     onImageClick = onImageClick,
+                    onVideoClick = onVideoClick,
                     onStickerClick = onStickerClick,
                     settings = settings,
                     onEditClick = { onEditClick(message) },
@@ -1215,6 +1238,7 @@ private fun MessageRow(
     onSwipeQuote: () -> Unit,
     onResend: () -> Unit,
     onImageClick: (String) -> Unit,
+    onVideoClick: (String) -> Unit,
     onStickerClick: (ChatMessage) -> Unit,
     settings: BubbleSettings,
     onEditClick: () -> Unit,
@@ -1405,7 +1429,8 @@ private fun MessageRow(
                 messageMenuHandlers = messageMenuHandlers,
                 onQuoteClick = onQuoteClick,
                 onButtonClick = onButtonClick,
-                onOpenPost = onOpenPost
+                onOpenPost = onOpenPost,
+                onVideoClick = onVideoClick
             )
         }
 
@@ -1480,7 +1505,8 @@ private fun MessageBubble(
     messageMenuHandlers: MessageMenuHandlers,
     onQuoteClick: (String) -> Unit,
     onButtonClick: (MessageButton, ChatMessage) -> Unit,
-    onOpenPost: (Long) -> Unit = {}
+    onOpenPost: (Long) -> Unit = {},
+    onVideoClick: (String) -> Unit = {}
 ) {
     val baseColors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -1497,6 +1523,8 @@ private fun MessageBubble(
                     message.content.imageUrl.isNotBlank())
     val isMarkdown = message.contentType == MessageType.MARKDOWN
     val isHtml = message.contentType == MessageType.HTML
+    val isVideo = message.contentType == MessageType.VIDEO && message.content.videoUrl.isNotBlank()
+    val isMedia = isImage || isVideo
 
     // 经典风格：18dp 大圆角 + 组内粘连 + 仅组底收直角画四分之一圆尾巴。
     // Uno 原创：单侧收角的卡片式气泡（左下/右下 4dp），每条独立、带三角尾巴与柔和阴影——
@@ -1507,11 +1535,11 @@ private fun MessageBubble(
         outgoing = outgoing,
         isGroupTop = isGroupTop,
         isGroupBottom = isGroupBottom,
-        isImage = isImage,
+        isImage = isMedia,
         cornerRadius = settings.cornerRadius
     )
-    // Uno 每条非图片消息都带三角尾巴；Telegram 风格只有组底才有尾巴
-    val hasTail = !isImage && (isUno || isGroupBottom)
+    // Uno 每条非媒体消息都带三角尾巴；Telegram 风格只有组底才有尾巴
+    val hasTail = !isMedia && (isUno || isGroupBottom)
     val isDayTheme = baseColors.background.luminance() > 0.5f
     val avatarUrlForTheme = if (outgoing) {
         myAvatarUrl.takeIf { it.isNotBlank() } ?: message.sender.avatarUrl
@@ -1609,7 +1637,15 @@ private fun MessageBubble(
                     )
                 }
 
-                if (isImage) {
+                if (isVideo) {
+                    VideoBubble(
+                        message = message,
+                        shape = bubbleShape,
+                        bubbleColor = bubbleColor,
+                        contentColor = textColor,
+                        onVideoClick = onVideoClick
+                    )
+                } else if (isImage) {
                     val stickerLike = isStickerMessage(message)
                     ImageBubble(
                         message = message,
@@ -2110,6 +2146,81 @@ private fun ImageBubble(
 }
 
 /**
+ * 视频气泡：用 Coil 的 VideoFrameDecoder 显示视频首帧，中央叠加播放按钮，
+ * 点击回调由外层打开全屏播放器。
+ */
+@Composable
+private fun VideoBubble(
+    message: ChatMessage,
+    shape: RoundedCornerShape,
+    bubbleColor: Color,
+    contentColor: Color,
+    onVideoClick: (String) -> Unit
+) {
+    val raw = message.content.videoUrl
+    val thumbUrl = remember(raw) { videoDisplayUrl(raw) }
+    val timeText = remember(message.sendTimestampMs) { formatBubbleTime(message.sendTimestampMs) }
+    if (thumbUrl.isNotBlank()) {
+        Box {
+            AsyncImage(
+                model = thumbUrl,
+                contentDescription = "视频",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .widthIn(max = 220.dp)
+                    .clip(shape)
+                    .clickable { onVideoClick(raw) }
+            )
+            // 中央播放按钮
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable { onVideoClick(raw) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.PlayArrow,
+                    contentDescription = "播放视频",
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+            // 左下角「视频」标签 + 右下角时间
+            Text(
+                text = "视频",
+                style = TextStyle(fontSize = 10.sp, lineHeight = 16.sp),
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(4.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+            Text(
+                text = timeText,
+                style = TextStyle(fontSize = 10.sp, lineHeight = 16.sp),
+                color = contentColor.copy(alpha = 0.8f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+                    .background(bubbleColor.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        }
+    } else {
+        Text(
+            text = "[视频]",
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+        )
+    }
+}
+
+/**
  * Markdown 富文本气泡：用 mikepenz multiplatform-markdown-renderer 渲染常规内容，
  * 并把 HTML `<details>/<summary>` 折叠块抽出来用 Compose 原生可展开卡片渲染
  * （渲染器不识别 HTML 标签，否则只会当普通文本/降级提示显示）。
@@ -2485,6 +2596,7 @@ private fun ChatInputBar(
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
     onPickImage: () -> Unit,
+    onPickVideo: () -> Unit,
     onExpressionClick: () -> Unit,
     quote: QuoteTarget? = null,
     onCancelQuote: () -> Unit = {},
@@ -2502,6 +2614,8 @@ private fun ChatInputBar(
     val hasCompanion = quote != null || isEditing
     val glassBackdrop = LocalLiquidGlassBackdrop.current
     val glassEnabled = LocalLiquidGlassEnabled.current
+    // 无输入时点加号弹出媒体选择菜单（图片 / 视频）
+    var showMediaMenu by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         // 引用 / 编辑提示条：贴在输入胶囊正上方，与胶囊同宽、底边贴合，形成连通的圆角容器
@@ -2627,14 +2741,18 @@ private fun ChatInputBar(
 
         Spacer(Modifier.size(4.dp))
 
-        // 发送 / 图片按钮：未输入时弱化为图片入口，输入后高亮为发送
+        // 发送 / 加号按钮：未输入时为加号（弹出图片/视频选择），输入后高亮为发送
         Box(
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
                 .background(if (hasText) colors.primary else colors.surfaceContainerHigh)
                 .clickable(enabled = hasText || !isUploading) {
-                    if (hasText) onSend() else onPickImage()
+                    if (hasText) {
+                        onSend()
+                    } else {
+                        showMediaMenu = true
+                    }
                 },
             contentAlignment = Alignment.Center
         ) {
@@ -2653,9 +2771,37 @@ private fun ChatInputBar(
 
                 else -> Icon(
                     imageVector = Icons.Default.Add,
-                    contentDescription = "发送图片",
+                    contentDescription = "添加图片或视频",
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
+                )
+            }
+
+            DropdownMenu(
+                expanded = showMediaMenu,
+                onDismissRequest = { showMediaMenu = false },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.background(colors.surfaceContainerHigh)
+            ) {
+                DropdownMenuItem(
+                    text = { Text("图片") },
+                    leadingIcon = {
+                        Icon(Icons.Default.Image, null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                    },
+                    onClick = {
+                        showMediaMenu = false
+                        onPickImage()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("视频") },
+                    leadingIcon = {
+                        Icon(Icons.Default.VideoCall, null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                    },
+                    onClick = {
+                        showMediaMenu = false
+                        onPickVideo()
+                    }
                 )
             }
         }

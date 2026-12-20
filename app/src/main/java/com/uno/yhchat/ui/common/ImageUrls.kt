@@ -36,3 +36,16 @@ fun avatarImageUrl(raw: String, sizePx: Int = 144): String? {
  * Referer 防盗链由全局 ImageLoader 拦截器统一补，不受影响。
  */
 fun avatarOriginalUrl(raw: String): String? = withScheme(raw)
+
+/**
+ * 视频展示地址：服务端下发的是七牛 key，需拼视频 CDN 域名。
+ * 已经是完整 http(s) 地址时原样返回。
+ */
+fun videoDisplayUrl(raw: String): String {
+    val value = raw.trim().ifBlank { return "" }
+    return when {
+        value.startsWith("http://", true) || value.startsWith("https://", true) -> value
+        value.startsWith("//") -> "https:$value"
+        else -> "https://chat-video1.jwznb.com/${value.trimStart('/')}"
+    }
+}
