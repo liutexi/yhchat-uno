@@ -24,6 +24,8 @@ import com.uno.yhchat.data.network.WebSocketManager
 import com.uno.yhchat.proto.AddressBookListRequest
 import com.uno.yhchat.proto.ButtonReportRequest
 import com.uno.yhchat.proto.Content
+import com.uno.yhchat.proto.GroupInfoRequest
+import com.uno.yhchat.proto.GroupInfoResponse
 import com.uno.yhchat.proto.ListMsgBySeqRequest
 import com.uno.yhchat.proto.ListMsgRequest
 import com.uno.yhchat.proto.MsgSendRequest
@@ -77,7 +79,9 @@ class ChatViewModel(
         /** 跳转目标消息 id，用于高亮闪烁（一次性） */
         val highlightMsgId: String? = null,
         /** 我在当前群的权限等级：0 普通 / 2 管理员 / 100 群主；决定能否撤回他人消息 */
-        val myRole: Int = 0
+        val myRole: Int = 0,
+        /** 群成员数量（仅群聊加载，0 表示尚未获取到） */
+        val groupMemberCount: Long = 0L
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -89,7 +93,10 @@ class ChatViewModel(
     init {
         observeRealtime()
         loadMyAvatar()
-        if (chatType == 2) loadMyRole()
+        if (chatType == 2) {
+            loadMyRole()
+            loadGroupMemberCount()
+        }
     }
 
     /** 拉取自己的头像：自己发出的消息本地构造时没有 sender 头像，用它兜底。 */
@@ -144,6 +151,35 @@ class ChatViewModel(
                 _uiState.update { it.copy(myRole = role) }
             } catch (_: Exception) {
                 // 权限拉取失败：按普通成员处理，仅能撤回自己的消息
+            }
+        }
+    }
+
+    /**
+     * 拉取当前群的人数，仅用于会话顶栏展示「群聊 · 共XX人」。
+     * 失败静默忽略，不影响聊天主流程。
+     */
+    private fun loadGroupMemberCount() {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull() ?: return@launch
+                val payload = GroupInfoRequest.newBuilder()
+                    .setGroupId(chatId)
+                    .build()
+                    .toByteArray()
+                    .toRequestBody(PROTO_MEDIA_TYPE)
+                val response = ApiClient.apiService.getGroupInfo(token, payload)
+                if (!response.isSuccessful) return@launch
+                val bytes = response.body()?.bytes() ?: return@launch
+                val parsed = GroupInfoResponse.parseFrom(bytes)
+                val code = parsed.header.codeValue
+                if (code != 0 && code != 1) return@launch
+                val member = parsed.data.member
+                if (member > 0) {
+                    _uiState.update { it.copy(groupMemberCount = member) }
+                }
+            } catch (_: Exception) {
+                // 群人数加载失败：顶栏只显示「群聊」
             }
         }
     }

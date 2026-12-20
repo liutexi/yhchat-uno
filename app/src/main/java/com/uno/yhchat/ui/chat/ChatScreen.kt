@@ -506,6 +506,7 @@ fun ChatScreen(
                         name = conversation.name,
                         avatarUrl = conversation.avatarUrl,
                         isGroup = isGroup,
+                        memberCount = state.groupMemberCount,
                         floating = false,
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
@@ -600,6 +601,7 @@ fun ChatScreen(
                             name = conversation.name,
                             avatarUrl = conversation.avatarUrl,
                             isGroup = isGroup,
+                            memberCount = state.groupMemberCount,
                             floating = true,
                             liquidBackdrop = liquidBackdrop,
                             hazeState = hazeState,
@@ -693,11 +695,19 @@ fun ChatScreen(
 // 顶栏：普通版（Uno 自有语言） / Murexide 风格液态悬浮玻璃版，由开关切换
 // ------------------------------------------------------------
 
+/** 顶栏副标题：私聊显示「私聊」，群聊显示「群聊 · 共XX人」（人数未加载到前只显示「群聊」） */
+private fun chatSubtitle(isGroup: Boolean, memberCount: Long): String = when {
+    !isGroup -> "私聊"
+    memberCount > 0 -> "群聊 · 共${memberCount}人"
+    else -> "群聊"
+}
+
 @Composable
 private fun ChatTopBar(
     name: String,
     avatarUrl: String,
     isGroup: Boolean,
+    memberCount: Long,
     floating: Boolean,
     liquidBackdrop: Backdrop?,
     hazeState: HazeState,
@@ -709,6 +719,7 @@ private fun ChatTopBar(
             name = name,
             avatarUrl = avatarUrl,
             isGroup = isGroup,
+            memberCount = memberCount,
             liquidBackdrop = liquidBackdrop,
             hazeState = hazeState,
             onBack = onBack,
@@ -769,9 +780,11 @@ private fun ChatTopBar(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (isGroup) "群聊" else "私聊",
+                text = chatSubtitle(isGroup, memberCount),
                 style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -798,6 +811,7 @@ private fun FloatingChatTopBar(
     name: String,
     avatarUrl: String,
     isGroup: Boolean,
+    memberCount: Long,
     liquidBackdrop: Backdrop,
     hazeState: HazeState,
     onBack: () -> Unit,
@@ -869,9 +883,11 @@ private fun FloatingChatTopBar(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (isGroup) "群聊" else "私聊",
+                        text = chatSubtitle(isGroup, memberCount),
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
