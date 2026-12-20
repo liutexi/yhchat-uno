@@ -197,6 +197,7 @@ import com.uno.yhchat.data.model.SenderTag
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.common.CoilImageTransformer
 import com.uno.yhchat.ui.common.avatarImageUrl
 import com.uno.yhchat.ui.common.MorphLoadingIndicator
 import com.uno.yhchat.ui.common.squircleShape
@@ -2164,7 +2165,8 @@ private fun MarkdownBubble(
                 is MdPart.Text -> Markdown(
                     content = part.markdown,
                     colors = colors,
-                    typography = typography
+                    typography = typography,
+                    imageTransformer = CoilImageTransformer
                 )
 
                 is MdPart.Details -> MarkdownDetailsBlock(
@@ -2368,7 +2370,8 @@ private fun MarkdownDetailsBlock(
                         Markdown(
                             content = body,
                             colors = colors,
-                            typography = typography
+                            typography = typography,
+                            imageTransformer = CoilImageTransformer
                         )
                     }
                 }
