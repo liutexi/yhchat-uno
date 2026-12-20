@@ -49,6 +49,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             // 主题模式存 DataStore，改设置后整棵树重组，立刻生效
             val themeMode by settings.themeModeFlow.collectAsState(initial = "dark")
+            val themeColor by settings.themeColorFlow.collectAsState(initial = "default")
             // 自定义字体：空 = 系统字体；改字体后整棵树重组，全局立即生效
             val customFont by settings.customFontFlow.collectAsState(initial = "")
             val appFontFamily = remember(customFont) { fontRepo.fontFamily(customFont) }
@@ -73,7 +74,8 @@ class MainActivity : FragmentActivity() {
                 glassBlur = glassBlur,
                 fontFamily = appFontFamily,
                 fontScale = fontScale,
-                themeTransitionMs = themeTransitionMs
+                themeTransitionMs = themeTransitionMs,
+                themeColor = themeColor
             ) {
                 // null = 还在读本地 Token，先不渲染导航，避免登录页闪一下
                 var startDestination by remember { mutableStateOf<String?>(null) }

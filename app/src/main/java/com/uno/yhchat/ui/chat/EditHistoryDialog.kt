@@ -56,7 +56,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.uno.yhchat.ui.common.LocalMotionConfig
-import com.uno.yhchat.ui.common.MorphLoadingIndicator
+import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.avatarImageUrl
 import com.uno.yhchat.ui.common.squircleShape
@@ -168,7 +168,7 @@ fun EditHistoryDialog(
                                 .height(180.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            MorphLoadingIndicator(
+                            AppLoadingIndicator(
                                 color = colors.primary,
                                 modifier = Modifier.size(32.dp)
                             )

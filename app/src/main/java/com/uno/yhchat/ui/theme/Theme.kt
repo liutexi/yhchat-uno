@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -166,6 +167,48 @@ private fun unoTypography(fontFamily: FontFamily?, fontScale: Float): Typography
 }
 
 /**
+ * 主题色板：key → 种子色。default 保留 Uno 原生紫，其余用 buildCustomColorScheme 派生整套配色。
+ * 参照 Murexide 的色板组织，颜色取各色的代表性主色。
+ */
+private val ThemeColorSeeds: Map<String, Color> = mapOf(
+    "purple" to Color(0xFF6750A4),
+    "blue" to Color(0xFF3B6FD4),
+    "green" to Color(0xFF2E8B57),
+    "orange" to Color(0xFFE07B39),
+    "red" to Color(0xFFD3443C),
+    "teal" to Color(0xFF00897B),
+    "pink" to Color(0xFFD1588A),
+    "indigo" to Color(0xFF3F51B5),
+    "brown" to Color(0xFF795548),
+    "gray" to Color(0xFF607D8B)
+)
+
+/** 色板展示顺序（default 放首位） */
+val ThemeColorOptions: List<Pair<String, String>> = listOf(
+    "default" to "默认紫",
+    "purple" to "紫色",
+    "blue" to "蓝色",
+    "green" to "绿色",
+    "orange" to "橙色",
+    "red" to "红色",
+    "teal" to "青色",
+    "pink" to "粉色",
+    "indigo" to "靛蓝",
+    "brown" to "棕色",
+    "gray" to "灰色"
+)
+
+/** 主题色对应的主色（用于预览圆点/角标），default 用 Uno 原生紫 */
+fun themeColorSeed(key: String): Color = ThemeColorSeeds[key] ?: UnoLightPrimary
+
+/** 按主题色 + 深浅模式生成目标配色 */
+internal fun themeColorScheme(colorKey: String, dark: Boolean): ColorScheme {
+    val base = if (dark) UnoColorScheme else UnoLightColorScheme
+    val seed = ThemeColorSeeds[colorKey] ?: return base
+    return buildCustomColorScheme(base = base, customColor = seed, isDay = !dark)
+}
+
+/**
  * 主题切换柔和过渡：用单个进度动画在「起始配色」和「目标配色」间插值。
  * Uno 的两套配色是稳定单例，故用引用相等判断是否发生变化。
  */
@@ -251,6 +294,7 @@ fun UnoTheme(
     fontFamily: FontFamily? = null,
     fontScale: Float = 1f,
     themeTransitionMs: Int = 420,
+    themeColor: String = "default",
     content: @Composable () -> Unit
 ) {
     val dark = when (themeMode) {
@@ -258,7 +302,7 @@ fun UnoTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         else -> true
     }
-    val targetScheme = if (dark) UnoColorScheme else UnoLightColorScheme
+    val targetScheme = themeColorScheme(themeColor, dark)
     // 深/浅色切换时对整套配色做插值，柔和过渡而非瞬间跳变
     val colorScheme = animateColorScheme(targetScheme, themeTransitionMs)
     // 普通材质毛玻璃（haze）在 API<31 的降级截图缓存，按主题生命周期保持

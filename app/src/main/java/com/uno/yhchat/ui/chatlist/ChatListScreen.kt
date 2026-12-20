@@ -105,7 +105,7 @@ import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.model.StickyItem
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
-import com.uno.yhchat.ui.common.MorphLoadingIndicator
+import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.formatConversationTime
 
@@ -273,7 +273,7 @@ fun ChatListScreen(
                     shape = RoundedCornerShape(16.dp),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
-                    MorphLoadingIndicator(
+                    AppLoadingIndicator(
                         modifier = Modifier.size(28.dp),
                         color = MaterialTheme.colorScheme.primary
                     )

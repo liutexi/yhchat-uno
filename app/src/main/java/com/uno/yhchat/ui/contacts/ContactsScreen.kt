@@ -64,7 +64,7 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Contact
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.common.LocalMotionConfig
-import com.uno.yhchat.ui.common.MorphLoadingIndicator
+import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -147,7 +147,7 @@ fun ContactsScreen(
                     shape = RoundedCornerShape(16.dp),
                     containerColor = colors.surfaceContainerHigh
                 ) {
-                    MorphLoadingIndicator(
+                    AppLoadingIndicator(
                         modifier = Modifier.size(28.dp),
                         color = colors.primary
                     )
@@ -158,7 +158,7 @@ fun ContactsScreen(
                 // 首次加载：中央 morph 动画
                 state.isLoading && state.groups.isEmpty() -> {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        MorphLoadingIndicator(
+                        AppLoadingIndicator(
                             modifier = Modifier.size(44.dp),
                             color = colors.primary
                         )

@@ -199,7 +199,7 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.CoilImageTransformer
 import com.uno.yhchat.ui.common.avatarImageUrl
-import com.uno.yhchat.ui.common.MorphLoadingIndicator
+import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.AvatarBubbleTheme
@@ -1103,7 +1103,7 @@ private fun MessageList(
                                 .padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            MorphLoadingIndicator(
+                            AppLoadingIndicator(
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -1338,7 +1338,7 @@ private fun MessageRow(
         // 自己消息的处理中 / 失败标记，贴在气泡左侧
         if (outgoing) {
             when {
-                message.isSending -> MorphLoadingIndicator(
+                message.isSending -> AppLoadingIndicator(
                     color = colors.onSurfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier
                         .align(Alignment.CenterVertically)
@@ -2643,7 +2643,7 @@ private fun ChatInputBar(
                     modifier = Modifier.size(20.dp)
                 )
 
-                isUploading -> MorphLoadingIndicator(
+                isUploading -> AppLoadingIndicator(
                     color = colors.primary,
                     modifier = Modifier.size(24.dp)
                 )

@@ -63,6 +63,10 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_CUSTOM_FONT = stringPreferencesKey("custom_font")
         // 字体大小倍率：1.0 = 标准
         private val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
+        // 主题颜色：色板 key（default/purple/blue/green/orange/red/teal/pink/indigo/brown/gray）
+        private val KEY_THEME_COLOR = stringPreferencesKey("theme_color")
+        // 加载圈样式：morph（形变）/ circular（环形）/ dots（三抖点）
+        private val KEY_LOADING_STYLE = stringPreferencesKey("loading_style")
     }
 
     /** 新人引导是否已完成；默认 false（首次登录需展示） */
@@ -275,6 +279,24 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setThemeMode(mode: String) {
         context.settingsStore.edit { it[KEY_THEME_MODE] = mode }
+    }
+
+    /** 主题颜色；默认 default（Uno 原生紫） */
+    val themeColorFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_THEME_COLOR] ?: "default"
+    }
+
+    suspend fun setThemeColor(color: String) {
+        context.settingsStore.edit { it[KEY_THEME_COLOR] = color }
+    }
+
+    /** 加载圈样式；默认 morph（形变） */
+    val loadingStyleFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_LOADING_STYLE] ?: "morph"
+    }
+
+    suspend fun setLoadingStyle(style: String) {
+        context.settingsStore.edit { it[KEY_LOADING_STYLE] = style }
     }
 
     /** 实时消息开关；默认开启——Uno 的主要用途就是收消息 */

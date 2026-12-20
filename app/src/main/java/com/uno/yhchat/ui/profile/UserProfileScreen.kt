@@ -61,7 +61,7 @@ import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.data.network.UserExtras
 import com.uno.yhchat.proto.GetUserRequest
-import com.uno.yhchat.ui.common.MorphLoadingIndicator
+import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.settingsSquircleShape
 import com.uno.yhchat.ui.common.squircleShape
@@ -142,7 +142,7 @@ fun UserProfileScreen(
             ) { state ->
                 when (state) {
                     0 -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        MorphLoadingIndicator(color = colors.primary, modifier = Modifier.size(32.dp))
+                        AppLoadingIndicator(color = colors.primary, modifier = Modifier.size(32.dp))
                     }
                     2 -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {

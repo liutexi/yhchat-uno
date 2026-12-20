@@ -57,7 +57,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.PostItem
-import com.uno.yhchat.ui.common.MorphLoadingIndicator
+import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,14 +148,14 @@ fun CommunityScreen(
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                     containerColor = colors.surfaceContainerHigh
                 ) {
-                    MorphLoadingIndicator(modifier = Modifier.size(28.dp), color = colors.primary)
+                    AppLoadingIndicator(modifier = Modifier.size(28.dp), color = colors.primary)
                 }
             }
         ) {
             when {
                 state.isLoading && state.posts.isEmpty() -> {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        MorphLoadingIndicator(modifier = Modifier.size(44.dp), color = colors.primary)
+                        AppLoadingIndicator(modifier = Modifier.size(44.dp), color = colors.primary)
                     }
                 }
 
@@ -201,7 +201,7 @@ fun CommunityScreen(
                                     Modifier.fillMaxWidth().padding(16.dp),
                                     Alignment.Center
                                 ) {
-                                    MorphLoadingIndicator(modifier = Modifier.size(24.dp), color = colors.primary)
+                                    AppLoadingIndicator(modifier = Modifier.size(24.dp), color = colors.primary)
                                 }
                             } else if (!state.hasMore) {
                                 Text(

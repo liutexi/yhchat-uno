@@ -43,6 +43,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -74,12 +76,13 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.HorizontalDivider
-import com.uno.yhchat.ui.common.MorphLoadingIndicator
+import com.uno.yhchat.ui.common.AppLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -133,6 +136,8 @@ import dev.chrisbanes.haze.rememberHazeState
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.canUseBiometric
+import com.uno.yhchat.ui.common.LoadingStyleOptions
+import com.uno.yhchat.ui.common.LoadingStyle
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.theme.BubbleStyle
@@ -140,7 +145,10 @@ import com.uno.yhchat.ui.theme.buildCustomColorScheme
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.materialSource
 import com.uno.yhchat.ui.theme.ThemeMode
+import com.uno.yhchat.ui.theme.ThemeColorOptions
+import com.uno.yhchat.ui.theme.themeColorSeed
 import com.uno.yhchat.ui.theme.unoColorSchemeFor
+import com.uno.yhchat.ui.theme.themeColorScheme
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import com.uno.yhchat.ui.chat.resolveBubblePalette
@@ -165,6 +173,8 @@ private const val PAGE_MENU_PREVIEW = 8
 private const val PAGE_FONT = 9
 private const val PAGE_SECRET = 10
 private const val PAGE_THEME_PREVIEW = 11
+private const val PAGE_THEME_COLOR = 13
+private const val PAGE_LOADING_STYLE = 14
 
 /** 设置页顶栏是否用液态悬浮玻璃按钮（子页内部读取，避免逐层传参） */
 private val LocalSettingsFloatingTopBar = compositionLocalOf { false }
@@ -173,7 +183,7 @@ private val LocalSettingsLiquidGlass = compositionLocalOf { false }
 /** 页面层级：主页 0 / 一级子页 1 / 二级预览页 2 —— 用于判断平推方向 */
 private fun pageDepth(page: Int): Int = when (page) {
     PAGE_HOME -> 0
-    PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW, PAGE_THEME_PREVIEW -> 2
+    PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW, PAGE_THEME_PREVIEW, PAGE_THEME_COLOR, PAGE_LOADING_STYLE -> 2
     else -> 1
 }
 
@@ -239,6 +249,8 @@ fun SettingsScreen(
 
     // 共享设置值（子页面与对话框共用）
     val themeMode by settings.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
+    val themeColor by settings.themeColorFlow.collectAsState(initial = "default")
+    val loadingStyle by settings.loadingStyleFlow.collectAsState(initial = "morph")
     val fingerprintUnlock by settings.fingerprintUnlockFlow.collectAsState(initial = false)
     val biometricSupported = remember { canUseBiometric(context) }
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
@@ -356,6 +368,8 @@ fun SettingsScreen(
                 ) {
                     AppearanceContent(
                         themeMode = themeMode,
+                        themeColor = themeColor,
+                        loadingStyle = loadingStyle,
                         bubbleStyle = bubbleStyle,
                         iconColor = iconColor,
                         largeScreenMode = largeScreenMode,
@@ -364,6 +378,8 @@ fun SettingsScreen(
                         floatingTopBar = floatingTopBar,
                         motionIntensity = motionIntensity,
                         onTheme = { page = PAGE_THEME_PREVIEW },
+                        onThemeColor = { page = PAGE_THEME_COLOR },
+                        onLoadingStyle = { page = PAGE_LOADING_STYLE },
                         onBubble = { page = PAGE_BUBBLE_PREVIEW },
                         onIcon = { showIconDialog = true },
                         onFont = { page = PAGE_FONT },
@@ -408,6 +424,27 @@ fun SettingsScreen(
                     ThemePreviewContent(
                         currentMode = themeMode,
                         onSelect = { mode -> scope.launch { settings.setThemeMode(mode) } }
+                    )
+                }
+
+                PAGE_THEME_COLOR -> SettingsSubPage(
+                    title = "主题颜色",
+                    onBack = { page = PAGE_APPEARANCE }
+                ) {
+                    ThemeColorPickerContent(
+                        current = themeColor,
+                        dark = themeMode != ThemeMode.LIGHT,
+                        onSelect = { key -> scope.launch { settings.setThemeColor(key) } }
+                    )
+                }
+
+                PAGE_LOADING_STYLE -> SettingsSubPage(
+                    title = "加载圈样式",
+                    onBack = { page = PAGE_APPEARANCE }
+                ) {
+                    LoadingStylePickerContent(
+                        current = loadingStyle,
+                        onSelect = { key -> scope.launch { settings.setLoadingStyle(key) } }
                     )
                 }
 
@@ -1035,7 +1072,7 @@ private fun SettingsHomePage(
                             // MD3e 特色：标题旁的图形变换转圈动画，动效关闭时不显示
                             if (motionConfig.enabled) {
                                 Spacer(Modifier.width(14.dp))
-                                MorphLoadingIndicator(
+                                AppLoadingIndicator(
                                     modifier = Modifier.size(30.dp),
                                     color = colors.primary.copy(alpha = 0.9f)
                                 )
@@ -1364,6 +1401,8 @@ private fun LiquidSettingsTopBar(
 @Composable
 private fun AppearanceContent(
     themeMode: String,
+    themeColor: String,
+    loadingStyle: String,
     bubbleStyle: String,
     iconColor: String,
     largeScreenMode: String,
@@ -1372,6 +1411,8 @@ private fun AppearanceContent(
     floatingTopBar: Boolean,
     motionIntensity: Float,
     onTheme: () -> Unit,
+    onThemeColor: () -> Unit,
+    onLoadingStyle: () -> Unit,
     onBubble: () -> Unit,
     onIcon: () -> Unit,
     onFont: () -> Unit,
@@ -1384,18 +1425,32 @@ private fun AppearanceContent(
     onGlassPreview: () -> Unit
 ) {
     MxGroupHeader("显示")
-    MxSettingsGroup(count = 4) { index, isTop, isBottom ->
+    MxSettingsGroup(count = 6) { index, isTop, isBottom ->
         when (index) {
             0 -> MxSettingsItem(
                 title = "主题", subtitle = themeModeLabel(themeMode),
                 isTop = isTop, isBottom = isBottom, onClick = onTheme, showArrow = true
             )
             1 -> MxSettingsItem(
+                title = "主题颜色",
+                subtitle = ThemeColorOptions.firstOrNull { it.first == themeColor }?.second ?: "默认紫",
+                isTop = isTop, isBottom = isBottom, onClick = onThemeColor, showArrow = true,
+                trailing = {
+                    Box(
+                        Modifier.size(20.dp).clip(CircleShape).background(themeColorSeed(themeColor))
+                    )
+                }
+            )
+            2 -> MxSettingsItem(
+                title = "加载圈样式", subtitle = loadingStyleLabel(loadingStyle),
+                isTop = isTop, isBottom = isBottom, onClick = onLoadingStyle, showArrow = true
+            )
+            3 -> MxSettingsItem(
                 title = "气泡",
                 subtitle = "${bubbleStyleLabel(bubbleStyle)} · 圆角、透明度与头像配色",
                 isTop = isTop, isBottom = isBottom, onClick = onBubble, showArrow = true
             )
-            2 -> MxSettingsItem(
+            4 -> MxSettingsItem(
                 title = "图标配色", subtitle = iconColorLabel(iconColor),
                 isTop = isTop, isBottom = isBottom, onClick = onIcon, showArrow = true
             )
@@ -1541,7 +1596,7 @@ private fun MessageContent(
                     enabled = testState !is WsTestState.Testing,
                     onClick = onTest,
                     trailing = if (testState is WsTestState.Testing) {
-                        { MorphLoadingIndicator(modifier = Modifier.size(22.dp)) }
+                        { AppLoadingIndicator(modifier = Modifier.size(22.dp)) }
                     } else null,
                     showArrow = testState !is WsTestState.Testing
                 )
@@ -1888,6 +1943,118 @@ private fun ThemePreviewCard(
         }
     }
 }
+
+/** 主题颜色选择：横向色板 + 选中配色的迷你预览（参照 Murexide） */
+@Composable
+private fun ThemeColorPickerContent(
+    current: String,
+    dark: Boolean,
+    onSelect: (String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    MxGroupHeader("选择颜色")
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 4.dp)
+    ) {
+        items(ThemeColorOptions) { (key, label) ->
+            val selected = key == current
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .size(if (selected) 52.dp else 44.dp)
+                        .clip(CircleShape)
+                        .background(themeColorSeed(key))
+                        .border(
+                            width = if (selected) 3.dp else 1.dp,
+                            color = if (selected) colors.onSurface else colors.outlineVariant,
+                            shape = CircleShape
+                        )
+                        .clickable { onSelect(key) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) colors.onSurface else colors.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    MxGroupHeader("效果预览")
+    val previewScheme = themeColorScheme(current, dark)
+    MaterialTheme(colorScheme = previewScheme) {
+        val c = MaterialTheme.colorScheme
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(c.surfaceContainerLow)
+                .padding(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(20.dp).clip(CircleShape).background(c.primary))
+                    Spacer(Modifier.width(8.dp))
+                    Text("消息", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(c.primaryContainer)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text("这是主色容器的预览效果", style = MaterialTheme.typography.bodyMedium, color = c.onPrimaryContainer)
+                }
+                Button(onClick = {}) { Text("主色按钮") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppLoadingIndicator(modifier = Modifier.size(24.dp), color = c.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Text("加载动画也会跟随主题色", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** 加载圈样式选择：每项右侧实时播放对应动画 */
+@Composable
+private fun LoadingStylePickerContent(
+    current: String,
+    onSelect: (String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    MxGroupHeader("加载圈样式")
+    MxSettingsGroup(count = LoadingStyleOptions.size) { index, isTop, isBottom ->
+        val (key, label) = LoadingStyleOptions[index]
+        MxSettingsItem(
+            title = label,
+            subtitle = if (key == current) "当前使用中" else "点击切换",
+            isTop = isTop, isBottom = isBottom,
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppLoadingIndicator(modifier = Modifier.size(28.dp), color = colors.primary, style = key)
+                    if (key == current) {
+                        Spacer(Modifier.width(10.dp))
+                        Icon(Icons.Default.Check, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                    }
+                }
+            },
+            onClick = { onSelect(key) }
+        )
+    }
+}
+
+private fun loadingStyleLabel(style: String): String =
+    LoadingStyleOptions.firstOrNull { it.first == style }?.second ?: "形变（MD3 Expressive）"
 
 @Composable
 private fun ThemeOption(label: String, selected: Boolean, onSelect: () -> Unit) {
