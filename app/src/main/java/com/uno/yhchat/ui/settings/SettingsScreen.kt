@@ -56,6 +56,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
@@ -131,6 +132,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.rememberHazeState
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
+import com.uno.yhchat.ui.common.canUseBiometric
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.theme.BubbleStyle
@@ -163,6 +165,7 @@ private const val PAGE_MENU_PREVIEW = 8
 private const val PAGE_FONT = 9
 private const val PAGE_SECRET = 10
 private const val PAGE_THEME_PREVIEW = 11
+private const val PAGE_FINGERPRINT = 12
 
 /** 设置页顶栏是否用液态悬浮玻璃按钮（子页内部读取，避免逐层传参） */
 private val LocalSettingsFloatingTopBar = compositionLocalOf { false }
@@ -237,6 +240,8 @@ fun SettingsScreen(
 
     // 共享设置值（子页面与对话框共用）
     val themeMode by settings.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
+    val fingerprintUnlock by settings.fingerprintUnlockFlow.collectAsState(initial = false)
+    val biometricSupported = remember { canUseBiometric(context) }
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
     val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
@@ -517,6 +522,39 @@ fun SettingsScreen(
                             showArrow = true
                         )
                     }
+                }
+
+                PAGE_FINGERPRINT -> SettingsSubPage(
+                    title = "指纹解锁",
+                    onBack = { page = PAGE_HOME }
+                ) {
+                    MxGroupHeader("安全")
+                    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+                        MxSettingsItem(
+                            title = "启动时指纹解锁",
+                            subtitle = if (biometricSupported) {
+                                if (fingerprintUnlock) "已开启，启动 Uno 时需验证指纹" else "开启后，每次启动需验证指纹"
+                            } else {
+                                "此设备未录入指纹或不支持生物识别"
+                            },
+                            isTop = isTop, isBottom = isBottom,
+                            trailing = { MxSwitch(checked = fingerprintUnlock) },
+                            onClick = {
+                                if (!biometricSupported && !fingerprintUnlock) {
+                                    Toast.makeText(context, "此设备不支持指纹解锁", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    scope.launch { settings.setFingerprintUnlock(!fingerprintUnlock) }
+                                }
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "开启后，从后台重新进入 Uno 会要求验证指纹。若验证失败，可点「其他方式」进入。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp)
+                    )
                 }
 
                 PAGE_ABOUT -> SettingsSubPage(
@@ -860,6 +898,16 @@ private fun SettingsHomePage(
                     title = "控制",
                     subtitle = "消息操作与实时连接",
                     onClick = { onOpenPage(PAGE_MESSAGE) }
+                )
+            )
+        if (matches("指纹解锁", "启动时验证指纹"))
+            add(
+                HomeEntry(
+                    icon = Icons.Default.Fingerprint,
+                    tint = colors.secondary,
+                    title = "指纹解锁",
+                    subtitle = "启动时验证指纹",
+                    onClick = { onOpenPage(PAGE_FINGERPRINT) }
                 )
             )
         if (matches("存储", "清除图片缓存"))

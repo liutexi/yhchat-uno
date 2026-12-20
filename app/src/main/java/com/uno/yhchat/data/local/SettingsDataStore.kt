@@ -51,6 +51,8 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_MENU_STYLE = stringPreferencesKey("message_menu_style")
         // 左滑消息引用
         private val KEY_SWIPE_QUOTE = booleanPreferencesKey("swipe_quote")
+        // 指纹解锁：启动时需指纹验证（默认关闭）
+        private val KEY_FINGERPRINT_UNLOCK = booleanPreferencesKey("fingerprint_unlock")
         // 表情面板：最近使用的表情代码（用分隔符分隔，最多 24 个，最新在前）
         private val KEY_RECENT_EXPRESSIONS = stringPreferencesKey("recent_expressions")
         const val EXPRESSION_SEPARATOR = "\u0001"
@@ -153,6 +155,15 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setSwipeQuote(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_SWIPE_QUOTE] = enabled }
+    }
+
+    /** 指纹解锁：默认关闭 */
+    val fingerprintUnlockFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_FINGERPRINT_UNLOCK] ?: false
+    }
+
+    suspend fun setFingerprintUnlock(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_FINGERPRINT_UNLOCK] = enabled }
     }
 
     // ---- 置顶会话显示设置 ----

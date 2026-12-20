@@ -173,6 +173,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.biometric)   // 指纹/生物识别解锁
+    implementation(libs.androidx.fragment.ktx) // BiometricPrompt 需要 FragmentActivity
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     // ---- Jetpack Compose ----

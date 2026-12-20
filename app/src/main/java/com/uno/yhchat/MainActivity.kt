@@ -7,7 +7,7 @@
 package com.uno.yhchat
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -30,6 +30,8 @@ import com.uno.yhchat.ui.login.LoginScreen
 import com.uno.yhchat.ui.onboarding.OnboardingScreen
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.MotionConfig
+import com.uno.yhchat.ui.common.FingerprintUnlockScreen
+import com.uno.yhchat.ui.common.canUseBiometric
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.UnoTheme
@@ -37,7 +39,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = (application as UnoApplication).tokenDataStore
@@ -78,7 +80,15 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     val token = store.tokenFlow.firstOrNull()
-                    startDestination = if (token.isNullOrBlank()) "login" else "chats"
+                    startDestination = when {
+                        token.isNullOrBlank() -> "login"
+                        else -> {
+                            // 已登录且开启指纹解锁、设备支持 → 先进入锁定页验证
+                            val fp = settings.fingerprintUnlockFlow.firstOrNull() ?: false
+                            val supported = canUseBiometric(this@MainActivity)
+                            if (fp && supported) "unlock" else "chats"
+                        }
+                    }
                 }
 
                 val destination = startDestination
@@ -104,6 +114,19 @@ class MainActivity : ComponentActivity() {
                                         popUpTo("login") { inclusive = true }
                                     }
                                 }
+                            }
+                        )
+                    }
+                    composable("unlock") {
+                        FingerprintUnlockScreen(
+                            onUnlocked = {
+                                navController.navigate("chats") {
+                                    popUpTo("unlock") { inclusive = true }
+                                }
+                            },
+                            onFallback = {
+                                // 「其他方式」= 退出应用，不绕过指纹（真正的解锁保护）
+                                this@MainActivity.finish()
                             }
                         )
                     }
