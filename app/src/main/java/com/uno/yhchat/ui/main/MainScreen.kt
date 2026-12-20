@@ -91,6 +91,8 @@ import com.uno.yhchat.ui.profile.BotProfileScreen
 import com.uno.yhchat.ui.profile.GroupInfoScreen
 import com.uno.yhchat.ui.profile.EditProfileScreen
 import com.uno.yhchat.ui.contacts.ContactsScreen
+import com.uno.yhchat.ui.community.CommunityScreen
+import com.uno.yhchat.ui.community.PostDetailScreen
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
@@ -123,6 +125,8 @@ fun MainScreen(
     var editProfileTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     // 添加会话页是否在前台（从会话列表「+」进入）
     var showAddConversation by remember { mutableStateOf(false) }
+    // 文章详情页：文章 ID，null=未打开（社区列表 / 会话链接进入）
+    var openPostId by remember { mutableStateOf<Long?>(null) }
     // 资料保存成功后递增，通知「我的」页刷新
     var profileRefreshToken by remember { mutableIntStateOf(0) }
     // 背景设置完成后递增，通知会话页重新加载背景
@@ -141,8 +145,9 @@ fun MainScreen(
     val layers = rememberSaveableStateHolder()
 
     // 返回键：先退背景页，再退聊天页/设置页，最后才退出 App
-    BackHandler(enabled = bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || showAddConversation || openedChat != null || showSettings) {
+    BackHandler(enabled = openPostId != null || bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || showAddConversation || openedChat != null || showSettings) {
         when {
+            openPostId != null -> openPostId = null
             showAddConversation -> showAddConversation = false
             bgPage != null -> bgPage = null
             userProfilePage != null -> userProfilePage = null
@@ -178,6 +183,7 @@ fun MainScreen(
                     onOpenUserProfile = { id, name, avatar -> userProfilePage = Triple(id, name, avatar) },
                     onOpenBotProfile = { id, name, avatar -> botProfilePage = Triple(id, name, avatar) },
                     onOpenGroupInfo = { id, name, avatar -> groupInfoPage = Triple(id, name, avatar) },
+                    onOpenPost = { openPostId = it },
                     backgroundRefreshToken = bgRefreshToken,
                     isLargeScreen = isLargeScreen
                 )
@@ -209,6 +215,7 @@ fun MainScreen(
                             onSessionExpired = onSessionExpired,
                             onOpenChat = { openedChat = it },
                             onAddConversation = { showAddConversation = true },
+                            onOpenPost = { openPostId = it },
                             onOpenSettings = { showSettings = true },
                             onEditProfile = { name, avatar -> editProfileTarget = name to avatar },
                             profileRefreshToken = profileRefreshToken,
@@ -378,6 +385,27 @@ fun MainScreen(
                 )
             }
         }
+
+        // 文章详情页：整屏平推覆盖，从社区列表 / 会话链接进入
+        androidx.compose.animation.AnimatedContent(
+            targetState = openPostId,
+            transitionSpec = {
+                val forward = targetState != null
+                Motion.tabPushIn(forward, screenSlidePx, motionConfig) togetherWith
+                    Motion.tabPushOut(forward, screenSlidePx, motionConfig)
+            },
+            label = "post-detail-layer",
+            modifier = Modifier.fillMaxSize().clipToBounds()
+        ) { id ->
+            if (id != null) {
+                PostDetailScreen(
+                    postId = id,
+                    onBack = { openPostId = null },
+                    onSessionExpired = onSessionExpired,
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                )
+            }
+        }
     }
 }
 
@@ -386,6 +414,7 @@ private fun MainTabs(
     onSessionExpired: () -> Unit,
     onOpenChat: (Conversation) -> Unit,
     onAddConversation: () -> Unit = {},
+    onOpenPost: (Long) -> Unit = {},
     onOpenSettings: () -> Unit,
     onEditProfile: (String, String) -> Unit,
     profileRefreshToken: Int,
@@ -500,7 +529,10 @@ private fun MainTabs(
                                     onSessionExpired = onSessionExpired,
                                     onOpenChat = onOpenChat
                                 )
-                                2 -> ComingSoonScreen("社区")
+                                2 -> CommunityScreen(
+                                    onSessionExpired = onSessionExpired,
+                                    onOpenPost = onOpenPost
+                                )
                                 3 -> ComingSoonScreen("发现")
 
                                 else -> MineScreen(

@@ -282,6 +282,7 @@ fun ChatScreen(
     onOpenUserProfile: (String, String, String) -> Unit = { _, _, _ -> },
     onOpenBotProfile: (String, String, String) -> Unit = { _, _, _ -> },
     onOpenGroupInfo: (String, String, String) -> Unit = { _, _, _ -> },
+    onOpenPost: (Long) -> Unit = {},
     backgroundRefreshToken: Int = 0,
     isLargeScreen: Boolean = false,
     modifier: Modifier = Modifier
@@ -570,7 +571,8 @@ fun ChatScreen(
                             highlightMsgId = state.highlightMsgId,
                             onJumpConsumed = { viewModel.consumeJump() },
                             topSpacing = if (floatingTopBarActive) 96.dp else 6.dp,
-                            bottomSpacing = 78.dp
+                            bottomSpacing = 78.dp,
+                            onOpenPost = onOpenPost
                         )
 
                         state.error != null && !state.isLoading -> ChatHint(
@@ -968,7 +970,8 @@ private fun MessageList(
     highlightMsgId: String?,
     onJumpConsumed: () -> Unit,
     topSpacing: Dp = 6.dp,
-    bottomSpacing: Dp = 10.dp
+    bottomSpacing: Dp = 10.dp,
+    onOpenPost: (Long) -> Unit = {}
 ) {
     // 悬浮输入栏占据底部空间，列表内容需要让出这段距离，避免最后一条被遮挡
     // reverseLayout：index 0 贴在底部；最旧的消息在 ordered 的最后一个
@@ -1071,7 +1074,8 @@ private fun MessageList(
                     canModerate = canModerate,
                     messageMenuHandlers = messageMenuHandlers,
                     onQuoteClick = onQuoteClick,
-                    onButtonClick = onButtonClick
+                    onButtonClick = onButtonClick,
+                    onOpenPost = onOpenPost
                 )
             }
 
@@ -1211,7 +1215,8 @@ private fun MessageRow(
     canModerate: Boolean,
     messageMenuHandlers: MessageMenuHandlers,
     onQuoteClick: (String) -> Unit,
-    onButtonClick: (MessageButton, ChatMessage) -> Unit
+    onButtonClick: (MessageButton, ChatMessage) -> Unit,
+    onOpenPost: (Long) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -1392,7 +1397,8 @@ private fun MessageRow(
                 canModerate = canModerate,
                 messageMenuHandlers = messageMenuHandlers,
                 onQuoteClick = onQuoteClick,
-                onButtonClick = onButtonClick
+                onButtonClick = onButtonClick,
+                onOpenPost = onOpenPost
             )
         }
 
@@ -1466,7 +1472,8 @@ private fun MessageBubble(
     canModerate: Boolean,
     messageMenuHandlers: MessageMenuHandlers,
     onQuoteClick: (String) -> Unit,
-    onButtonClick: (MessageButton, ChatMessage) -> Unit
+    onButtonClick: (MessageButton, ChatMessage) -> Unit,
+    onOpenPost: (Long) -> Unit = {}
 ) {
     val baseColors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -1649,7 +1656,8 @@ private fun MessageBubble(
                         },
                         showSenderName = false,
                         fillWidth = message.quoteMsgText.isNotBlank() ||
-                                message.quoteImageUrl.isNotBlank()
+                                message.quoteImageUrl.isNotBlank(),
+                        onOpenPost = onOpenPost
                     )
                 }
 
@@ -1979,7 +1987,8 @@ private fun TextBubble(
     linkColor: Color,
     timeColor: Color,
     showSenderName: Boolean,
-    fillWidth: Boolean = false
+    fillWidth: Boolean = false,
+    onOpenPost: (Long) -> Unit = {}
 ) {
     val timeText = remember(message.sendTimestampMs) { formatBubbleTime(message.sendTimestampMs) }
     val measurer = rememberTextMeasurer()
@@ -1998,7 +2007,8 @@ private fun TextBubble(
         text = message.content.text,
         linkColor = linkColor,
         reserveId = reserveId,
-        reserveWidthSp = reserveSp
+        reserveWidthSp = reserveSp,
+        onPostClick = onOpenPost
     )
 
     // 带引用时气泡宽度已由引用卡片撑满，正文也铺满整宽，

@@ -16,6 +16,10 @@ import com.uno.yhchat.data.model.FriendApplyRequest
 import com.uno.yhchat.data.model.ExpressionListData
 import com.uno.yhchat.data.model.ExpressionUrlRequest
 import com.uno.yhchat.data.model.LoginData
+import com.uno.yhchat.data.model.PostDetailData
+import com.uno.yhchat.data.model.PostIdRequest
+import com.uno.yhchat.data.model.PostListData
+import com.uno.yhchat.data.model.PostListRequest
 import com.uno.yhchat.data.model.SetChatBackgroundRequest
 import com.uno.yhchat.data.model.StickerAddRequest
 import com.uno.yhchat.data.model.StickerCreateData
@@ -313,4 +317,34 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: RequestBody
     ): Response<ResponseBody>
+
+    // ---------------- 社区文章（JSON）----------------
+
+    /** 推荐文章列表 */
+    @POST("v1/community/posts/post-list-recommend")
+    suspend fun getRecommendPosts(
+        @Header("token") token: String,
+        @Body request: PostListRequest
+    ): Response<ApiResponse<PostListData>>
+
+    /** 最新文章列表（按分区，typ=1） */
+    @POST("v1/community/posts/post-list")
+    suspend fun getLatestPosts(
+        @Header("token") token: String,
+        @Body request: PostListRequest
+    ): Response<ApiResponse<PostListData>>
+
+    /** 文章详情 */
+    @POST("v1/community/posts/post-detail")
+    suspend fun getPostDetail(
+        @Header("token") token: String,
+        @Body request: PostIdRequest
+    ): Response<ApiResponse<PostDetailData>>
+
+    /** 点赞 / 取消点赞文章 */
+    @POST("v1/community/posts/post-like")
+    suspend fun likePost(
+        @Header("token") token: String,
+        @Body request: PostIdRequest
+    ): Response<ApiResponse<Unit>>
 }

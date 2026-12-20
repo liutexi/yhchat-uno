@@ -7,6 +7,35 @@ package com.uno.yhchat.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+
+/** 兼容服务端把布尔标志下发成数字 1 或字符串 "1" 的情况 */
+private object IntOrStringSerializer : KSerializer<Int> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("IntOrString", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): Int {
+        val jsonDecoder = decoder as? JsonDecoder ?: return decoder.decodeInt()
+        return when (val el = jsonDecoder.decodeJsonElement()) {
+            is JsonPrimitive -> el.content.toIntOrNull()
+                ?: el.intOrNull
+                ?: if (el.content.equals("true", true)) 1 else 0
+            else -> 0
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: Int) {
+        encoder.encodeString(value.toString())
+    }
+}
 
 // ------------------------------------------------------------
 // 一、JSON 接口模型（登录 / Token）
@@ -304,4 +333,55 @@ data class Contact(
 data class ContactGroup(
     val title: String = "",
     val contacts: List<Contact> = emptyList()
+)
+
+// ------------------------------------------------------------
+// 三、社区文章（POST /v1/community/posts/*，JSON）
+// ------------------------------------------------------------
+
+/** 文章列表项：推荐 / 最新列表共用 */
+@Serializable
+data class PostItem(
+    val id: Long = 0L,
+    @SerialName("baId") val baId: Long = 0L,
+    @SerialName("senderId") val senderId: String = "",
+    @SerialName("senderNickname") val senderNickname: String = "",
+    @SerialName("senderAvatar") val senderAvatar: String = "",
+    val title: String = "",
+    @SerialName("contentType") val contentType: Int = 1, // 1=文本 2=Markdown
+    val content: String = "",
+    @SerialName("createTime") val createTime: Long = 0L,
+    @SerialName("createTimeText") val createTimeText: String = "",
+    @SerialName("likeNum") val likeNum: Int = 0,
+    @SerialName("commentNum") val commentNum: Int = 0,
+    @SerialName("collectNum") val collectNum: Int = 0,
+    @SerialName("isLiked") @Serializable(with = IntOrStringSerializer::class) val isLiked: Int = 0,
+    @SerialName("isVip") val isVip: Int = 0
+)
+
+/** post-list / post-list-recommend 响应 data：{ posts:[...], total } */
+@Serializable
+data class PostListData(
+    val posts: List<PostItem> = emptyList(),
+    val total: Int = 0
+)
+
+/** post-detail 响应 data：{ post, ba } */
+@Serializable
+data class PostDetailData(
+    val post: PostItem = PostItem()
+)
+
+/** 文章列表 / 详情请求（不同接口字段不同，这里给出全部可选字段） */
+@Serializable
+data class PostListRequest(
+    val typ: Int = 1,
+    @SerialName("baId") val baId: Long = 41,
+    val size: Int = 20,
+    val page: Int = 1
+)
+
+@Serializable
+data class PostIdRequest(
+    val id: Long
 )

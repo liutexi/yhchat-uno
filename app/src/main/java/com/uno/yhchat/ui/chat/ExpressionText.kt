@@ -33,11 +33,21 @@ import coil.request.ImageRequest
 /** 表情代码：[.表情名]，例如 [.笑哭] */
 private val EXPRESSION_REGEX = Regex("\\[\\.[^\\]]+\\]")
 
-/** 网址：http/https 与 www.（与聊天页 URL_PATTERN 保持一致） */
+/** 网址：http/https、www. 与 yunhu://（社区文章 deep link） */
 private val URL_REGEX = Regex(
-    pattern = "(https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|www\\.[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+)",
+    pattern = "(https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|yunhu://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|www\\.[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+)",
     option = RegexOption.IGNORE_CASE
 )
+
+/** 从文章链接里解析文章 ID：https://www.yhchat.com/c/p/{id} 或 yunhu://post-detail?id={id} */
+fun parseArticleId(url: String): Long? {
+    val trimmed = url.trim()
+    val postPath = Regex("""yhchat\.com/c/p/(\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+    if (postPath != null) return postPath.groupValues[1].toLongOrNull()
+    val scheme = Regex("""yunhu://post-detail\?id=(\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+    if (scheme != null) return scheme.groupValues[1].toLongOrNull()
+    return null
+}
 
 /** 表情包文件名里混入的零宽 / 变体字符 */
 private val ZERO_WIDTH_REGEX = Regex("[\\u200B-\\u200D\\uFEFF\\uFE0E\\uFE0F]")
@@ -105,6 +115,7 @@ internal fun expressionImageRequest(code: String): ImageRequest {
  *
  * @param reserveId 可选：末尾追加的时间戳占位 id
  * @param reserveWidthSp 占位宽度（sp）
+ * @param onPostClick 点击社区文章链接时的回调（传入文章 ID）；为空则用系统浏览器打开
  * @return annotated 与配套 inlineContent
  */
 @Composable
@@ -113,10 +124,11 @@ fun rememberMessageAnnotatedString(
     linkColor: Color,
     reserveId: String? = null,
     reserveWidthSp: Float = 0f,
+    onPostClick: ((Long) -> Unit)? = null,
 ): Pair<AnnotatedString, Map<String, InlineTextContent>> {
     val assets = rememberExpressionAssets()
 
-    return remember(text, linkColor, reserveId, reserveWidthSp, assets) {
+    return remember(text, linkColor, reserveId, reserveWidthSp, onPostClick, assets) {
         val inline = mutableMapOf<String, InlineTextContent>()
 
         val annotated = buildAnnotatedString {
@@ -163,18 +175,30 @@ fun rememberMessageAnnotatedString(
                     } else {
                         value
                     }
-                    withLink(
-                        LinkAnnotation.Url(
-                            url = fullUrl,
-                            styles = TextLinkStyles(
-                                style = SpanStyle(
-                                    color = linkColor,
-                                    textDecoration = TextDecoration.Underline
-                                )
-                            )
+                    val linkStyle = TextLinkStyles(
+                        style = SpanStyle(
+                            color = linkColor,
+                            textDecoration = TextDecoration.Underline
                         )
-                    ) {
-                        append(value)
+                    )
+                    val articleId = parseArticleId(fullUrl)
+                    if (articleId != null && onPostClick != null) {
+                        // 社区文章链接：在 Uno 内打开文章详情
+                        withLink(
+                            LinkAnnotation.Clickable(
+                                tag = fullUrl,
+                                styles = linkStyle,
+                                linkInteractionListener = { onPostClick(articleId) }
+                            )
+                        ) {
+                            append(value)
+                        }
+                    } else {
+                        withLink(
+                            LinkAnnotation.Url(url = fullUrl, styles = linkStyle)
+                        ) {
+                            append(value)
+                        }
                     }
                 }
                 lastIndex = start + value.length
