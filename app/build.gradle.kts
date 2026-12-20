@@ -220,6 +220,7 @@ dependencies {
     // ---- 视频播放：media3 ExoPlayer（全屏播放视频消息）----
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
+    implementation(libs.media3.session)
 
     // ---- 液态玻璃双库 ----
     // Kyant0 Backdrop：折射玻璃；Kyant Shapes：轮廓形状

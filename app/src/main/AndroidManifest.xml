@@ -9,6 +9,11 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 后台视频播放 + 媒体通知（澎湃超级岛/通知栏媒体卡片） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".UnoApplication"
@@ -34,6 +39,16 @@
             android:label="Uno"
             android:theme="@style/Theme.Uno"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- 后台视频播放：MediaSessionService 承载 ExoPlayer，退出全屏后继续播放并显示媒体通知 -->
+        <service
+            android:name=".ui.chat.VideoPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
 
         <!-- 默认紫：带 monochrome 层，Android 13+ 系统主题图标开启时随壁纸取色 -->
         <activity-alias
