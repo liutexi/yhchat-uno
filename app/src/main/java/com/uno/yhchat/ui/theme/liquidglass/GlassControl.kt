@@ -24,6 +24,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBlur
 import com.uno.yhchat.ui.theme.materialOutline
 import dev.chrisbanes.haze.HazeState
@@ -41,6 +42,7 @@ import kotlin.math.tanh
  * @param hazeState 保留给旧调用方，关闭液态玻璃后不再使用
  * @param useGlassBar 是否启用液态玻璃（关闭时退化为纯色半透明表面）
  * @param isInteractive 是否带按下/拖拽交互高光
+ * @param staticHighlightAlpha 常态静态高光强度（0=无；约 0.5 呈现玻璃边缘反光）
  */
 @Composable
 fun Modifier.glassControl(
@@ -49,7 +51,8 @@ fun Modifier.glassControl(
     hazeState: HazeState,
     useGlassBar: Boolean,
     isInteractive: Boolean = true,
-    surfaceAlpha: Float = 0.6f
+    surfaceAlpha: Float = 0.6f,
+    staticHighlightAlpha: Float = 0f
 ): Modifier =
     if (useGlassBar && liquidBackdrop != null) {
         val liquidGlassBlur = LocalLiquidGlassBlur.current
@@ -60,7 +63,11 @@ fun Modifier.glassControl(
         }
         drawBackdrop(
             backdrop = liquidBackdrop,
-            highlight = null,
+            highlight = if (staticHighlightAlpha > 0f) {
+                { Highlight.Default.copy(alpha = staticHighlightAlpha) }
+            } else {
+                null
+            },
             shape = { shape },
             effects = {
                 vibrancy()

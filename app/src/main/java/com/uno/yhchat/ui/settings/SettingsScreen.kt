@@ -1394,7 +1394,8 @@ private fun LiquidSettingsTopBar(
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
                         useGlassBar = true,
-                        surfaceAlpha = 0.28f
+                        surfaceAlpha = 0.28f,
+                        staticHighlightAlpha = 0.55f
                     )
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center

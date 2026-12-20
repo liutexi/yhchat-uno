@@ -842,7 +842,8 @@ private fun FloatingChatTopBar(
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
                         useGlassBar = true,
-                        surfaceAlpha = 0.28f
+                        surfaceAlpha = 0.28f,
+                        staticHighlightAlpha = 0.55f
                     )
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
@@ -865,7 +866,8 @@ private fun FloatingChatTopBar(
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
                         useGlassBar = true,
-                        surfaceAlpha = 0.28f
+                        surfaceAlpha = 0.28f,
+                        staticHighlightAlpha = 0.4f
                     )
                     .clip(RoundedCornerShape(24.dp))
                     .padding(start = 5.dp, end = 10.dp),
@@ -908,7 +910,8 @@ private fun FloatingChatTopBar(
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
                         useGlassBar = true,
-                        surfaceAlpha = 0.28f
+                        surfaceAlpha = 0.28f,
+                        staticHighlightAlpha = 0.55f
                     )
                     .clickable(onClick = onMoreClick),
                 contentAlignment = Alignment.Center

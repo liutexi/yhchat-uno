@@ -1,58 +1,178 @@
 // ============================================================
 // Uno — ImageViewer.kt
-// 全屏图片查看：双指缩放、拖动、双击放大、单击/返回关闭。
+// 全屏图片查看：双指缩放、拖动边界约束、双击定位放大、单击关闭。
+// 参照 Murexide MediaViewer：分级加载高清、加载失败提示、保存图片到相册。
 // 用 Dialog 而不是新页面，返回栈不动，退出聊天页也不会留下残留页面。
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import com.uno.yhchat.ui.common.AppLoadingIndicator
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
-import com.uno.yhchat.ui.common.avatarImageUrl
+import coil.request.ImageRequest
+import com.uno.yhchat.ui.common.AppLoadingIndicator
+import com.uno.yhchat.ui.common.avatarOriginalUrl
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
- * @param rawUrl 原始图片地址（未加缩略参数）
+ * 全屏图片查看。
+ *
+ * @param rawUrl 原始图片地址（未加缩放参数）
  */
 @Composable
 fun ImageViewerDialog(
     rawUrl: String,
     onDismiss: () -> Unit
 ) {
-    val url = remember(rawUrl) { avatarImageUrl(rawUrl, sizePx = 1440) ?: rawUrl }
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val screenWidthPx = with(density) { 1080f.dp.roundToPx() }
+    val screenHeightPx = with(density) { 1920f.dp.roundToPx() }
+
+    val baseUrl = remember(rawUrl) { avatarOriginalUrl(rawUrl) ?: rawUrl }
+
     var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
+    var containerSize by remember { mutableStateOf(Size.Zero) }
+    var fittedSize by remember { mutableStateOf(Size.Zero) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+
+    // 分级加载：缩放越大请求越高清的图；切换档位后延迟稳定，避免频繁请求
+    var tier by remember { mutableIntStateOf(1) }
+    LaunchedEffect(scale) {
+        val targetTier = when {
+            scale <= 1.4f -> 1
+            scale <= 2.8f -> 2
+            else -> 3
+        }
+        if (targetTier == tier) return@LaunchedEffect
+        delay(250)
+        tier = targetTier
+    }
+    val sizePx = when (tier) {
+        1 -> screenWidthPx.coerceAtLeast(720)
+        2 -> (screenWidthPx * 2).coerceAtLeast(1440)
+        else -> (screenWidthPx * 3).coerceAtLeast(2160)
+    }
+    // mode 1 = 等比缩放（不裁剪），避免查看器把图片裁成正方形
+    val imageUrl = remember(baseUrl, sizePx) {
+        if (baseUrl.contains("?")) baseUrl else "$baseUrl?imageView2/1/w/$sizePx"
+    }
+
+    // 失败后重试：换原图无缩放参数
+    var forceOriginal by remember { mutableStateOf(false) }
+    val modelUrl = if (forceOriginal) baseUrl else imageUrl
+
     var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+
+    // 根据容器与图片宽高比算出 ContentScale.Fit 后的实际显示尺寸（用于边界约束）
+    var intrinsic by remember { mutableStateOf(Size.Zero) }
+    LaunchedEffect(intrinsic, containerSize) {
+        if (intrinsic.width <= 0f || intrinsic.height <= 0f ||
+            containerSize.width <= 0f || containerSize.height <= 0f
+        ) {
+            fittedSize = containerSize
+            return@LaunchedEffect
+        }
+        val imageAspect = intrinsic.width / intrinsic.height
+        val containerAspect = containerSize.width / containerSize.height
+        fittedSize = if (imageAspect > containerAspect) {
+            Size(containerSize.width, containerSize.width / imageAspect)
+        } else {
+            Size(containerSize.height * imageAspect, containerSize.height)
+        }
+    }
+
     // 打开瞬间手指还没抬起，避免这一下把刚弹出的窗口又关掉
     val openedAt = remember { System.currentTimeMillis() }
+
+    fun resetZoom() {
+        scale = 1f
+        offsetX = 0f
+        offsetY = 0f
+    }
+
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        val newScale = (scale * zoomChange).coerceIn(1f, 5f)
+        if (newScale <= 1f) {
+            resetZoom()
+        } else {
+            val bounded = boundImageOffset(
+                fittedSize = fittedSize,
+                scale = newScale,
+                desiredOffset = Offset(offsetX + panChange.x, offsetY + panChange.y)
+            )
+            scale = newScale
+            offsetX = bounded.x
+            offsetY = bounded.y
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -65,46 +185,61 @@ fun ImageViewerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
+                .onSizeChanged { containerSize = Size(it.width.toFloat(), it.height.toFloat()) }
+                .transformable(state = transformState, canPan = { scale > 1.02f })
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = {
-                            if (System.currentTimeMillis() - openedAt > 250) onDismiss()
+                            if (System.currentTimeMillis() - openedAt > 250L) {
+                                controlsVisible = !controlsVisible
+                                if (!controlsVisible && scale <= 1.02f) onDismiss()
+                            }
                         },
-                        onDoubleTap = {
+                        onDoubleTap = { tapOffset ->
                             if (scale > 1f) {
-                                scale = 1f
-                                offset = Offset.Zero
+                                resetZoom()
                             } else {
-                                scale = 2.5f
+                                val targetScale = 2.5f
+                                val cx = tapOffset.x - containerSize.width / 2f
+                                val cy = tapOffset.y - containerSize.height / 2f
+                                val bounded = boundImageOffset(
+                                    fittedSize = fittedSize,
+                                    scale = targetScale,
+                                    desiredOffset = Offset(
+                                        -cx * (targetScale - 1f),
+                                        -cy * (targetScale - 1f)
+                                    )
+                                )
+                                scale = targetScale
+                                offsetX = bounded.x
+                                offsetY = bounded.y
                             }
                         }
                     )
                 }
-                .transformable(
-                    state = rememberTransformableState { zoomChange, panChange, _ ->
-                        val next = (scale * zoomChange).coerceIn(1f, 5f)
-                        // 缩回 1 倍时把位移一起归零，避免图片跑到屏幕外
-                        if (next == 1f) {
-                            offset = Offset.Zero
-                        } else {
-                            offset += panChange
-                        }
-                        scale = next
-                    }
-                )
         ) {
             AsyncImage(
-                model = url,
+                model = ImageRequest.Builder(context)
+                    .data(modelUrl)
+                    .size(sizePx)
+                    .build(),
                 contentDescription = "查看大图",
                 contentScale = ContentScale.Fit,
-                onState = { state -> loading = state is AsyncImagePainter.State.Loading },
+                onState = { state ->
+                    loading = state is AsyncImagePainter.State.Loading
+                    failed = state is AsyncImagePainter.State.Error
+                    if (state is AsyncImagePainter.State.Success) {
+                        val size = state.painter.intrinsicSize
+                        if (size.width > 0f && size.height > 0f) intrinsic = size
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer(
                         scaleX = scale,
                         scaleY = scale,
-                        translationX = offset.x,
-                        translationY = offset.y
+                        translationX = offsetX,
+                        translationY = offsetY
                     )
             )
 
@@ -117,21 +252,163 @@ fun ImageViewerDialog(
                 )
             }
 
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(8.dp)
-                    .size(40.dp)
+            if (failed) {
+                Box(
+                    modifier = Modifier.align(Alignment.Center),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            if (!forceOriginal) {
+                                forceOriginal = true
+                            } else {
+                                onDismiss()
+                            }
+                        },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = Color.White.copy(alpha = 0.15f),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (!forceOriginal) "加载失败，点此重试" else "无法加载，点此关闭")
+                    }
+                }
+            }
+
+            // 顶部操作栏：关闭 / 缩放倍数 / 保存
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.TopCenter)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "关闭",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.35f))
+                    ) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.Default.Close, "关闭",
+                                tint = Color.White, modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "${(scale * 100).roundToInt()}%",
+                        color = Color.White.copy(alpha = 0.9f),
+                        style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.weight(1f))
+
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.35f))
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (saving) return@IconButton
+                                scope.launch {
+                                    saving = true
+                                    val ok = saveImageToGallery(context, modelUrl)
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) "已保存到相册" else "保存失败",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    saving = false
+                                }
+                            },
+                            enabled = !saving && !failed
+                        ) {
+                            Icon(
+                                Icons.Default.Download, "保存",
+                                tint = Color.White.copy(alpha = if (saving) 0.4f else 1f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+/** 拖动边界：把位移限制在图片放大后超出视口的一半范围内，避免图片被拖飞。 */
+private fun boundImageOffset(fittedSize: Size, scale: Float, desiredOffset: Offset): Offset {
+    val width = if (fittedSize.width > 0f) fittedSize.width else return Offset.Zero
+    val height = if (fittedSize.height > 0f) fittedSize.height else return Offset.Zero
+    val maxX = ((width * scale) - width) / 2f
+    val maxY = ((height * scale) - height) / 2f
+    return Offset(
+        x = desiredOffset.x.coerceIn(-maxX, maxX),
+        y = desiredOffset.y.coerceIn(-maxY, maxY)
+    )
+}
+
+/** 借全局 ImageLoader（带 Referer）下载并保存图片到相册，Android 10+ 无需存储权限。 */
+private suspend fun saveImageToGallery(context: Context, url: String): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        val request = ImageRequest.Builder(context).data(url).build()
+        // Coil.imageLoader 走 UnoApplication 的全局 ImageLoader（带 Referer）
+        val result = coil.Coil.imageLoader(context).execute(request)
+        val drawable = (result as? coil.request.SuccessResult)?.drawable ?: return@withContext false
+        val bitmap: Bitmap = when (drawable) {
+            is BitmapDrawable -> drawable.bitmap
+            else -> {
+                val b = Bitmap.createBitmap(
+                    drawable.intrinsicWidth.coerceAtLeast(1),
+                    drawable.intrinsicHeight.coerceAtLeast(1),
+                    Bitmap.Config.ARGB_8888
+                )
+                val canvas = android.graphics.Canvas(b)
+                drawable.setBounds(0, 0, b.width, b.height)
+                drawable.draw(canvas)
+                b
+            }
+        }
+        val displayName = "Uno_${System.currentTimeMillis()}.jpg"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_PICTURES}/Uno"
+                )
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return@withContext false
+        resolver.openOutputStream(uri)?.use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+        } ?: return@withContext false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+        }
+        resolver.update(uri, values, null, null)
+        true
+    }.getOrDefault(false)
 }

@@ -225,7 +225,8 @@ private fun MineHeader(
                     shape = CircleShape,
                     liquidBackdrop = backdrop,
                     hazeState = hazeState,
-                    useGlassBar = glassEnabled
+                    useGlassBar = glassEnabled,
+                    staticHighlightAlpha = 0.55f
                 )
                 .clickable(onClick = onOpenSettings),
             contentAlignment = Alignment.Center
