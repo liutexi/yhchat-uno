@@ -6,6 +6,10 @@
 package com.uno.yhchat.data.network
 
 import com.uno.yhchat.data.model.ApiResponse
+import com.uno.yhchat.data.model.CommentLikeRequest
+import com.uno.yhchat.data.model.CommentListData
+import com.uno.yhchat.data.model.CommentListRequest
+import com.uno.yhchat.data.model.CommentSendRequest
 import com.uno.yhchat.data.model.ChatBackgroundListData
 import com.uno.yhchat.data.model.EditRecordData
 import com.uno.yhchat.data.model.EditRecordRequest
@@ -346,5 +350,26 @@ interface YhchatApiService {
     suspend fun likePost(
         @Header("token") token: String,
         @Body request: PostIdRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 获取文章评论列表 */
+    @POST("v1/community/comment/comment-list")
+    suspend fun getCommentList(
+        @Header("token") token: String,
+        @Body request: CommentListRequest
+    ): Response<ApiResponse<CommentListData>>
+
+    /** 发送评论（commentId=0 表示直接评论文章） */
+    @POST("v1/community/comment/comment")
+    suspend fun sendComment(
+        @Header("token") token: String,
+        @Body request: CommentSendRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 点赞 / 取消点赞评论 */
+    @POST("v1/community/comment/comment-like")
+    suspend fun likeComment(
+        @Header("token") token: String,
+        @Body request: CommentLikeRequest
     ): Response<ApiResponse<Unit>>
 }

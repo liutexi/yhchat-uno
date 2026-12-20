@@ -352,8 +352,8 @@ data class PostItem(
     val content: String = "",
     @SerialName("createTime") val createTime: Long = 0L,
     @SerialName("createTimeText") val createTimeText: String = "",
-    @SerialName("likeNum") val likeNum: Int = 0,
-    @SerialName("commentNum") val commentNum: Int = 0,
+    @SerialName("likeNum") var likeNum: Int = 0,
+    @SerialName("commentNum") var commentNum: Int = 0,
     @SerialName("collectNum") val collectNum: Int = 0,
     @SerialName("isLiked") @Serializable(with = IntOrStringSerializer::class) val isLiked: Int = 0,
     @SerialName("isVip") val isVip: Int = 0
@@ -383,5 +383,52 @@ data class PostListRequest(
 
 @Serializable
 data class PostIdRequest(
+    val id: Long
+)
+
+/** 评论项 */
+@Serializable
+data class CommentItem(
+    val id: Long = 0L,
+    @SerialName("postId") val postId: Long = 0L,
+    @SerialName("parentId") val parentId: Long = 0L,
+    @SerialName("senderId") val senderId: String = "",
+    @SerialName("senderNickname") val senderNickname: String = "",
+    @SerialName("senderAvatar") val senderAvatar: String = "",
+    val content: String = "",
+    @SerialName("createTime") val createTime: Long = 0L,
+    @SerialName("createTimeText") val createTimeText: String = "",
+    @SerialName("likeNum") var likeNum: Int = 0,
+    @SerialName("repliesNum") val repliesNum: Int = 0,
+    @SerialName("isLiked") @Serializable(with = IntOrStringSerializer::class) var isLiked: Int = 0,
+    @SerialName("isVip") val isVip: Int = 0
+)
+
+/** comment-list 响应 data：{ comments:[...], total } */
+@Serializable
+data class CommentListData(
+    val comments: List<CommentItem> = emptyList(),
+    val total: Int = 0
+)
+
+/** 评论列表请求 */
+@Serializable
+data class CommentListRequest(
+    @SerialName("postId") val postId: Long,
+    val size: Int = 20,
+    val page: Int = 1
+)
+
+/** 发送评论请求：commentId=0 表示直接评论文章 */
+@Serializable
+data class CommentSendRequest(
+    @SerialName("postId") val postId: Long,
+    @SerialName("commentId") val commentId: Long = 0L,
+    val content: String
+)
+
+/** 评论点赞请求 */
+@Serializable
+data class CommentLikeRequest(
     val id: Long
 )

@@ -80,12 +80,18 @@ fun CommunityScreen(
 
     Column(modifier = modifier.fillMaxSize().background(colors.background)) {
         // 标题
-        Text(
-            text = "社区",
-            style = MaterialTheme.typography.headlineMedium,
-            color = colors.onBackground,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-        )
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Text(
+                text = "社区",
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                color = colors.onBackground
+            )
+            Text(
+                text = "发现云湖的精彩文章",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+        }
 
         // 推荐 / 最新 Tab
         TabRow(
@@ -204,26 +210,42 @@ fun CommunityScreen(
 @Composable
 private fun PostCard(post: PostItem, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val liked = post.isLiked == 1
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clickable(onClick = onClick),
         color = colors.surfaceContainerLow,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        tonalElevation = 1.dp
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            // 作者行
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RemoteAvatar(url = post.senderAvatar, size = 32.dp, contentDescription = post.senderNickname)
+                RemoteAvatar(url = post.senderAvatar, size = 36.dp, contentDescription = post.senderNickname)
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = post.senderNickname.ifBlank { "匿名作者" },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = post.senderNickname.ifBlank { "匿名作者" },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (post.isVip == 1) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(color = colors.tertiaryContainer, shape = CircleShape) {
+                                Text(
+                                    "VIP", style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = post.createTimeText.ifBlank { formatPostTime(post.createTime) },
                         style = MaterialTheme.typography.labelSmall,
@@ -231,29 +253,26 @@ private fun PostCard(post: PostItem, onClick: () -> Unit) {
                     )
                 }
                 if (post.contentType == 2) {
-                    Surface(
-                        color = colors.primaryContainer,
-                        shape = CircleShape
-                    ) {
+                    Surface(color = colors.primaryContainer, shape = CircleShape) {
                         Text(
-                            "MD",
-                            style = MaterialTheme.typography.labelSmall,
+                            "MD", style = MaterialTheme.typography.labelSmall,
                             color = colors.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+            // 标题
             Text(
                 text = post.title.ifBlank { "(无标题)" },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
                 color = colors.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (post.content.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = post.content,
                     style = MaterialTheme.typography.bodySmall,
@@ -262,17 +281,33 @@ private fun PostCard(post: PostItem, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Favorite, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("${post.likeNum}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Spacer(Modifier.height(12.dp))
+            // 统计胶囊
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(color = colors.surfaceContainerHigh, shape = CircleShape) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Favorite, null,
+                            tint = if (liked) colors.error else colors.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("${post.likeNum}", style = MaterialTheme.typography.labelSmall,
+                            color = if (liked) colors.error else colors.onSurfaceVariant)
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Forum, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("${post.commentNum}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Surface(color = colors.surfaceContainerHigh, shape = CircleShape) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Forum, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("${post.commentNum}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    }
                 }
             }
         }
