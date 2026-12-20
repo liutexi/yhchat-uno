@@ -9,12 +9,16 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.media3.common.MediaItem
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.uno.yhchat.MainActivity
 import com.uno.yhchat.R
+import java.util.Collections
 
 /** 后台视频播放服务。ExoPlayer 由服务持有，退出全屏界面后仍继续播放。 */
 class VideoPlaybackService : MediaSessionService() {
@@ -40,7 +44,23 @@ class VideoPlaybackService : MediaSessionService() {
             },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        player = ExoPlayer.Builder(this).build()
+        // 云湖 CDN 视频带防盗链：必须给 ExoPlayer 的 DataSource 补 Referer，否则 403 播放失败
+        val httpDataSource = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(15_000)
+            .setDefaultRequestProperties(
+                Collections.singletonMap(
+                    "Referer",
+                    "https://myapp.jwznb.com"
+                )
+            )
+        val dataSource = DefaultDataSource.Factory(this, httpDataSource)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
+        player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
         mediaSession = MediaSession.Builder(this, player!!)
             .setSessionActivity(openApp)
             .build()

@@ -98,6 +98,7 @@ fun VideoPlayerDialog(
     var duration by remember { mutableLongStateOf(0L) }
     var seeking by remember { mutableStateOf(false) }
     var seekValue by remember { mutableFloatStateOf(0f) }
+    var playError by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(url) {
         VideoPlaybackService.start(context)
@@ -153,6 +154,20 @@ fun VideoPlayerDialog(
                         controlsVisible = true
                         isPlaying = false
                     }
+                }
+
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    playError = when (error.errorCode) {
+                        androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                        androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                        androidx.media3.common.PlaybackException.ERROR_CODE_IO_NO_PERMISSION ->
+                            "视频加载失败（可能是防盗链或网络问题）"
+                        androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                        androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED ->
+                            "视频格式不支持播放"
+                        else -> "播放出错：${error.message ?: "未知错误"}"
+                    }
+                    controlsVisible = true
                 }
             }
             currentController.addListener(listener)
@@ -228,8 +243,26 @@ fun VideoPlayerDialog(
                 }
             }
 
-            // 中央播放/暂停（暂停时显示）
-            if (!isPlaying && controlsVisible) {
+            // 中央：播放失败显示错误提示；暂停时显示播放按钮
+            playError?.let { err ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 32.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .background(Color.Black.copy(alpha = 0.7f))
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = err,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+            if (playError == null && !isPlaying && controlsVisible) {
                 IconButton(
                     onClick = {
                         currentController?.play()
