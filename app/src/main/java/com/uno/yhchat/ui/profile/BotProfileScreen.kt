@@ -75,6 +75,10 @@ fun BotProfileScreen(
     botId: String,
     fallbackName: String = "",
     fallbackAvatar: String = "",
+    fromAdd: Boolean = false,
+    applyRemark: String = "",
+    onApplied: () -> Unit = {},
+    onSessionExpired: () -> Unit = {},
     onBack: () -> Unit,
     onSendMessage: () -> Unit,
     modifier: Modifier = Modifier
@@ -164,6 +168,11 @@ fun BotProfileScreen(
                         name = name,
                         avatar = avatar,
                         info = info,
+                        fromAdd = fromAdd,
+                        applyRemark = applyRemark,
+                        onApplied = onApplied,
+                        onSessionExpired = onSessionExpired,
+                        onBack = onBack,
                         onSendMessage = onSendMessage
                     )
                 }
@@ -178,6 +187,11 @@ private fun BotProfileContent(
     name: String,
     avatar: String,
     info: BotInfoResponse.BotInfoData?,
+    fromAdd: Boolean,
+    applyRemark: String,
+    onApplied: () -> Unit,
+    onSessionExpired: () -> Unit,
+    onBack: () -> Unit,
     onSendMessage: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -269,11 +283,24 @@ private fun BotProfileContent(
             }
         }
 
-        FilledTonalButton(
-            onClick = onSendMessage,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = squircleShape(16.dp)
-        ) { Text("发消息") }
+        if (fromAdd) {
+            FriendApplyButton(
+                chatId = botId,
+                chatType = 3,
+                label = "添加机器人",
+                icon = Icons.Default.SmartToy,
+                remark = applyRemark,
+                onApplied = onApplied,
+                onBack = onBack,
+                onSessionExpired = onSessionExpired
+            )
+        } else {
+            FilledTonalButton(
+                onClick = onSendMessage,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = squircleShape(16.dp)
+            ) { Text("发消息") }
+        }
     }
 }
 

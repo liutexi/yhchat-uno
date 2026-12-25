@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +79,10 @@ fun GroupInfoScreen(
     groupId: String,
     fallbackName: String = "",
     fallbackAvatar: String = "",
+    fromAdd: Boolean = false,
+    applyRemark: String = "",
+    onApplied: () -> Unit = {},
+    onSessionExpired: () -> Unit = {},
     onBack: () -> Unit,
     onExit: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -167,6 +172,11 @@ fun GroupInfoScreen(
                         name = name,
                         avatar = avatar,
                         info = info,
+                        fromAdd = fromAdd,
+                        applyRemark = applyRemark,
+                        onApplied = onApplied,
+                        onSessionExpired = onSessionExpired,
+                        onBack = onBack,
                         onExit = { showExitDialog = true }
                     )
                 }
@@ -197,6 +207,11 @@ private fun GroupInfoContent(
     name: String,
     avatar: String,
     info: GroupInfoResponse.GroupInfoData?,
+    fromAdd: Boolean,
+    applyRemark: String,
+    onApplied: () -> Unit,
+    onSessionExpired: () -> Unit,
+    onBack: () -> Unit,
     onExit: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -287,17 +302,30 @@ private fun GroupInfoContent(
             }
         }
 
-        androidx.compose.material3.OutlinedButton(
-            onClick = onExit,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = squircleShape(16.dp),
-            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                contentColor = colors.error
+        if (fromAdd) {
+            FriendApplyButton(
+                chatId = groupId,
+                chatType = 2,
+                label = "加入群聊",
+                icon = Icons.Default.PersonAdd,
+                remark = applyRemark,
+                onApplied = onApplied,
+                onBack = onBack,
+                onSessionExpired = onSessionExpired
             )
-        ) {
-            Icon(Icons.Default.ExitToApp, null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("退出群聊")
+        } else {
+            androidx.compose.material3.OutlinedButton(
+                onClick = onExit,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = squircleShape(16.dp),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    contentColor = colors.error
+                )
+            ) {
+                Icon(Icons.Default.ExitToApp, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("退出群聊")
+            }
         }
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -74,6 +75,10 @@ fun UserProfileScreen(
     userId: String,
     fallbackName: String = "",
     fallbackAvatar: String = "",
+    fromAdd: Boolean = false,
+    applyRemark: String = "",
+    onApplied: () -> Unit = {},
+    onSessionExpired: () -> Unit = {},
     onBack: () -> Unit,
     onSendMessage: () -> Unit,
     modifier: Modifier = Modifier
@@ -156,6 +161,11 @@ fun UserProfileScreen(
                         name = name,
                         avatar = avatar,
                         detail = detail,
+                        fromAdd = fromAdd,
+                        applyRemark = applyRemark,
+                        onApplied = onApplied,
+                        onSessionExpired = onSessionExpired,
+                        onBack = onBack,
                         onSendMessage = onSendMessage
                     )
                 }
@@ -170,6 +180,11 @@ private fun ProfileContent(
     name: String,
     avatar: String,
     detail: UserExtras?,
+    fromAdd: Boolean,
+    applyRemark: String,
+    onApplied: () -> Unit,
+    onSessionExpired: () -> Unit,
+    onBack: () -> Unit,
     onSendMessage: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -263,15 +278,28 @@ private fun ProfileContent(
             }
         }
 
-        // —— 发消息：语义色胶囊按钮 ——
-        FilledTonalButton(
-            onClick = onSendMessage,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = squircleShape(16.dp)
-        ) {
-            Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
-            Text("发消息")
+        // —— 底部主操作：添加入口显示「加好友」，否则「发消息」 ——
+        if (fromAdd) {
+            FriendApplyButton(
+                chatId = userId,
+                chatType = 1,
+                label = "加好友",
+                icon = Icons.Default.PersonAdd,
+                remark = applyRemark,
+                onApplied = onApplied,
+                onBack = onBack,
+                onSessionExpired = onSessionExpired
+            )
+        } else {
+            FilledTonalButton(
+                onClick = onSendMessage,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = squircleShape(16.dp)
+            ) {
+                Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("发消息")
+            }
         }
     }
 }

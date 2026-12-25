@@ -125,6 +125,8 @@ fun MainScreen(
     var editProfileTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     // 添加会话页是否在前台（从会话列表「+」进入）
     var showAddConversation by remember { mutableStateOf(false) }
+    // 从「添加会话」进入资料主页时的上下文：(chatType, 申请备注)；普通从聊天进主页时为 null
+    var addEntryContext by remember { mutableStateOf<Pair<Int, String>?>(null) }
     // 文章详情页：文章 ID，null=未打开（社区列表 / 会话链接进入）
     var openPostId by remember { mutableStateOf<Long?>(null) }
     // 资料保存成功后递增，通知「我的」页刷新
@@ -150,9 +152,9 @@ fun MainScreen(
             openPostId != null -> openPostId = null
             showAddConversation -> showAddConversation = false
             bgPage != null -> bgPage = null
-            userProfilePage != null -> userProfilePage = null
-            botProfilePage != null -> botProfilePage = null
-            groupInfoPage != null -> groupInfoPage = null
+            userProfilePage != null -> { userProfilePage = null; addEntryContext = null }
+            botProfilePage != null -> { botProfilePage = null; addEntryContext = null }
+            groupInfoPage != null -> { groupInfoPage = null; addEntryContext = null }
             editProfileTarget != null -> editProfileTarget = null
             showStickerManager -> showStickerManager = false
             openedChat != null -> openedChat = null
@@ -275,7 +277,10 @@ fun MainScreen(
                     userId = profile.first,
                     fallbackName = profile.second,
                     fallbackAvatar = profile.third,
-                    onBack = { userProfilePage = null },
+                    fromAdd = addEntryContext?.first == 1,
+                    applyRemark = addEntryContext?.second.orEmpty(),
+                    onSessionExpired = onSessionExpired,
+                    onBack = { userProfilePage = null; addEntryContext = null },
                     onSendMessage = {
                         openedChat = Conversation(
                             chatId = profile.first,
@@ -306,7 +311,10 @@ fun MainScreen(
                     botId = profile.first,
                     fallbackName = profile.second,
                     fallbackAvatar = profile.third,
-                    onBack = { botProfilePage = null },
+                    fromAdd = addEntryContext?.first == 3,
+                    applyRemark = addEntryContext?.second.orEmpty(),
+                    onSessionExpired = onSessionExpired,
+                    onBack = { botProfilePage = null; addEntryContext = null },
                     onSendMessage = {
                         openedChat = Conversation(
                             chatId = profile.first,
@@ -337,7 +345,10 @@ fun MainScreen(
                     groupId = group.first,
                     fallbackName = group.second,
                     fallbackAvatar = group.third,
-                    onBack = { groupInfoPage = null },
+                    fromAdd = addEntryContext?.first == 2,
+                    applyRemark = addEntryContext?.second.orEmpty(),
+                    onSessionExpired = onSessionExpired,
+                    onBack = { groupInfoPage = null; addEntryContext = null },
                     onExit = { groupInfoPage = null; openedChat = null },
                     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 )
@@ -380,6 +391,15 @@ fun MainScreen(
             if (show) {
                 AddConversationScreen(
                     onBack = { showAddConversation = false },
+                    onOpenProfile = { type, id, remark ->
+                        addEntryContext = Pair(type, remark)
+                        showAddConversation = false
+                        when (type) {
+                            2 -> groupInfoPage = Triple(id, "", "")
+                            3 -> botProfilePage = Triple(id, "", "")
+                            else -> userProfilePage = Triple(id, "", "")
+                        }
+                    },
                     onSessionExpired = onSessionExpired,
                     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 )

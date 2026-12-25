@@ -9,7 +9,6 @@
 // ============================================================
 package com.uno.yhchat.ui.chatlist
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -46,7 +45,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
@@ -55,7 +53,6 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +62,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,38 +71,31 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.uno.yhchat.UnoApplication
-import com.uno.yhchat.data.model.FriendApplyRequest
-import com.uno.yhchat.data.network.ApiClient
-import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.ui.common.squircleShape
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.launch
 
 /**
  * 添加会话（添加好友 / 加群 / 添加机器人）全屏页面。
+ * 输入 ID 后点「查看资料」，先进入对应资料主页（用户/群聊/机器人），
+ * 由主页上的「加好友 / 加入群聊 / 添加机器人」按钮发送申请。
  *
  * @param onBack 返回
- * @param onApplied 申请成功后的回调（刷新通讯录/会话列表）
+ * @param onOpenProfile 打开对应资料主页：(chatType 1/2/3, 目标 ID, 申请备注)
  * @param onSessionExpired Token 失效时通知外层回登录页
  */
 @Composable
 fun AddConversationScreen(
     onBack: () -> Unit,
-    onApplied: () -> Unit = {},
+    onOpenProfile: (Int, String, String) -> Unit = { _, _, _ -> },
     onSessionExpired: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val remarkFocusRequester = remember { FocusRequester() }
 
@@ -139,45 +128,10 @@ fun AddConversationScreen(
             error = "请输入${typeName} ID"
             return
         }
-        scope.launch {
-            loading = true
-            error = null
-            try {
-                val token = UnoApplication.instance.tokenDataStore.tokenFlow.firstOrNull()
-                if (token.isNullOrBlank()) throw SessionExpiredException()
-
-                val resp = ApiClient.apiService.applyFriend(
-                    token,
-                    FriendApplyRequest(chatId = target, chatType = chatType, remark = remark.trim())
-                )
-                if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
-                val body = resp.body()
-                if (!resp.isSuccessful || body == null) {
-                    error = "发送申请失败（HTTP ${resp.code()}）"
-                    return@launch
-                }
-                when {
-                    body.isSuccess -> {
-                        Toast.makeText(context, "已发送添加${typeName}申请", Toast.LENGTH_SHORT).show()
-                        onApplied()
-                        onBack()
-                    }
-
-                    body.code == -9 -> error = "您已添加过对方"
-
-                    body.code == -1 -> error = "$typeName 不存在，请检查 ID"
-
-                    else -> error = body.msg.takeIf { it.isNotBlank() } ?: "发送申请失败（code=${body.code}）"
-                }
-            } catch (e: SessionExpiredException) {
-                onBack()
-                onSessionExpired()
-            } catch (e: Exception) {
-                error = e.message?.takeIf { it.isNotBlank() } ?: "发送申请失败，请稍后重试"
-            } finally {
-                loading = false
-            }
-        }
+        error = null
+        focusManager.clearFocus()
+        // 先进入对应资料主页，由主页上的添加按钮发送申请
+        onOpenProfile(chatType, target, remark.trim())
     }
 
     Box(
@@ -284,7 +238,7 @@ fun AddConversationScreen(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "输入 ID 发送申请，对方通过后即可开始聊天",
+                                    text = "输入 ID 查看对方资料，确认后即可发送添加申请",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant,
                                     lineHeight = MaterialTheme.typography.bodySmall.lineHeight
@@ -442,28 +396,21 @@ fun AddConversationScreen(
                             disabledContentColor = colors.onSurfaceVariant
                         )
                     ) {
-                        if (loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Send,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        Icon(
+                            Icons.Default.PersonAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (loading) "发送中…" else "发送申请",
+                            text = "查看${typeName}资料",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
 
                     Text(
-                        text = "对方通过申请后，即可开始聊天",
+                        text = "进入资料主页后，可确认信息并发送添加申请",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         textAlign = TextAlign.Center,
