@@ -18,7 +18,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Edit
@@ -71,8 +69,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -80,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.shapes.Capsule
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
@@ -96,6 +95,7 @@ import com.uno.yhchat.ui.community.PostDetailScreen
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
+import com.uno.yhchat.ui.theme.materialOutline
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.common.isLargeScreenLayout
 import com.uno.yhchat.ui.mine.CoinRecordScreen
@@ -664,8 +664,9 @@ private fun FloatingTabContent(
 }
 
 /**
- * 关闭液态玻璃时的悬浮底栏：悬浮胶囊 + 平滑滑动的选中指示器。
- * 用主色容器做选中态，取代原来生硬的方块高亮，形态也和玻璃版保持一致。
+ * 关闭液态玻璃时的悬浮底栏：形态对齐 mx 的 LiquidBottomTabs——
+ * 半透明胶囊 + 细描边高光轮廓 + 柔和的微亮选中滑块，
+ * 不用不透明实底、厚重阴影和大块主色高亮，避免与玻璃版割裂。
  */
 @Composable
 private fun FloatingNavBar(
@@ -675,51 +676,56 @@ private fun FloatingNavBar(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(28.dp)
+    val isLightTheme = colors.background.luminance() > 0.5f
+    val containerColor = if (isLightTheme) {
+        Color(0xFFFAFAFA).copy(alpha = 0.72f)
+    } else {
+        Color(0xFF121212).copy(alpha = 0.72f)
+    }
+    val markerColor = if (isLightTheme) {
+        Color.Black.copy(alpha = 0.08f)
+    } else {
+        Color.White.copy(alpha = 0.10f)
+    }
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
-            .shadow(
-                elevation = 12.dp,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.18f),
-                spotColor = Color.Black.copy(alpha = 0.14f)
-            )
-            .clip(shape)
-            .background(colors.surfaceContainer.copy(alpha = 0.96f))
-            .border(1.dp, colors.outlineVariant.copy(alpha = 0.45f), shape),
+            .clip(Capsule())
+            .background(containerColor)
+            .materialOutline(Capsule()),
         contentAlignment = Alignment.CenterStart
     ) {
         val density = LocalDensity.current
         val tabWidthPx = constraints.maxWidth.toFloat() / items.size.coerceAtLeast(1)
         val markerWidth = with(density) {
-            (tabWidthPx - 12.dp.toPx()).coerceAtLeast(0f).toDp()
+            (tabWidthPx - 8.dp.toPx()).coerceAtLeast(0f).toDp()
         }
         val markerOffset by animateDpAsState(
-            targetValue = with(density) { (selectedTab * tabWidthPx + 6.dp.toPx()).toDp() },
+            targetValue = with(density) { (selectedTab * tabWidthPx + 4.dp.toPx()).toDp() },
             animationSpec = spring(dampingRatio = 1f, stiffness = 340f),
             label = "floating-nav-marker"
         )
 
-        // 选中态胶囊：跟随 Tab 平滑滑动
+        // 选中态胶囊：与玻璃版一致的一层柔和微亮，跟随 Tab 平滑滑动
         Box(
             Modifier
                 .align(Alignment.CenterStart)
                 .offset(x = markerOffset)
                 .width(markerWidth)
-                .height(48.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.primaryContainer)
+                .height(56.dp)
+                .clip(Capsule())
+                .background(markerColor)
         )
 
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             items.forEach { (icon, label, index) ->
                 val selected = selectedTab == index
+                val contentColor = if (selected) colors.primary else colors.onSurfaceVariant
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(Capsule())
                         .clickable(onClick = { onSelect(index) })
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -728,16 +734,16 @@ private fun FloatingNavBar(
                     Icon(
                         imageVector = icon,
                         contentDescription = label,
-                        tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
+                        tint = contentColor,
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
                         ),
-                        color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+                        color = contentColor
                     )
                 }
             }

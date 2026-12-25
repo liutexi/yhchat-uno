@@ -2624,16 +2624,29 @@ private fun ChatInputBar(
     // 无输入时点加号弹出媒体选择菜单（图片 / 视频）
     var showMediaMenu by remember { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        // 引用 / 编辑提示条：贴在输入胶囊正上方，与胶囊同宽、底边贴合，形成连通的圆角容器
+    // 整体悬浮胶囊 + 引用/编辑提示条共用同一块液态玻璃与统一圆角弧度，
+    // 避免提示条是不透明色块、与下方玻璃输入框割裂。
+    // glassControl 双库方案：开玻璃走 backdrop 折射，关玻璃走 haze 毛玻璃，
+    // 采样源都是外部消息区，不会自引用。
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
+            .padding(horizontal = 12.dp)
+            .padding(top = if (hasCompanion) 0.dp else 8.dp, bottom = 8.dp)
+            .glassControl(
+                shape = RoundedCornerShape(28.dp),
+                liquidBackdrop = glassBackdrop,
+                hazeState = hazeState,
+                useGlassBar = glassEnabled,
+                isInteractive = false
+            )
+    ) {
+        // 引用 / 编辑提示条：与输入行同处一块玻璃内，仅用细分割线区分层次
         if (hasCompanion) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
-                    .padding(horizontal = 12.dp)
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 0.dp, bottomEnd = 0.dp))
-                    .background(colors.surfaceContainerHigh.copy(alpha = 0.96f))
                     .padding(horizontal = 18.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2667,30 +2680,19 @@ private fun ChatInputBar(
                         .clickable(onClick = { if (isEditing) onCancelEdit() else onCancelQuote() })
                 )
             }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                thickness = 0.5.dp,
+                color = colors.outlineVariant.copy(alpha = 0.35f)
+            )
         }
 
-    // 整体悬浮胶囊：glassControl 双库方案——开玻璃走 backdrop 折射，关玻璃走 haze 毛玻璃，
-    // 采样源都是外部消息区，不会自引用。无论开关如何，输入框始终是玻璃材质。
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
-            .padding(horizontal = 12.dp)
-            .padding(top = if (hasCompanion) 0.dp else 8.dp, bottom = 8.dp)
-            .glassControl(
-                shape = if (hasCompanion) {
-                    RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 28.dp, bottomEnd = 28.dp)
-                } else {
-                    RoundedCornerShape(28.dp)
-                },
-                liquidBackdrop = glassBackdrop,
-                hazeState = hazeState,
-                useGlassBar = glassEnabled,
-                isInteractive = false
-            )
-            .padding(horizontal = 6.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
         // 表情入口
         Box(
             modifier = Modifier
