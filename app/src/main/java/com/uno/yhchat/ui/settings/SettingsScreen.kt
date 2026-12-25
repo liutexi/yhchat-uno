@@ -6,6 +6,7 @@
 // ============================================================
 package com.uno.yhchat.ui.settings
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -60,7 +61,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -73,6 +76,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -101,6 +105,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
@@ -134,6 +139,7 @@ import coil.imageLoader
 import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.R
 import com.uno.yhchat.UnoApplication
+import com.uno.yhchat.data.local.NfcCard
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.WebSocketManager
@@ -144,7 +150,10 @@ import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlin.math.roundToInt
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
+import com.uno.yhchat.ui.common.NfcCardTag
 import com.uno.yhchat.ui.common.canUseBiometric
+import com.uno.yhchat.ui.common.canUseNfc
+import com.uno.yhchat.ui.common.listenNfcCards
 import com.uno.yhchat.ui.common.LoadingStyleOptions
 import com.uno.yhchat.ui.common.LoadingStyle
 import com.uno.yhchat.ui.common.squircleShape
@@ -188,6 +197,7 @@ private const val PAGE_SECRET = 10
 private const val PAGE_THEME_PREVIEW = 11
 private const val PAGE_THEME_COLOR = 13
 private const val PAGE_LOADING_STYLE = 14
+private const val PAGE_NFC_CARDS = 15
 
 /** 设置页顶栏是否用液态悬浮玻璃按钮（子页内部读取，避免逐层传参） */
 private val LocalSettingsFloatingTopBar = compositionLocalOf { false }
@@ -196,7 +206,8 @@ private val LocalSettingsLiquidGlass = compositionLocalOf { false }
 /** 页面层级：主页 0 / 一级子页 1 / 二级预览页 2 —— 用于判断平推方向 */
 private fun pageDepth(page: Int): Int = when (page) {
     PAGE_HOME -> 0
-    PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW, PAGE_THEME_PREVIEW, PAGE_THEME_COLOR, PAGE_LOADING_STYLE -> 2
+    PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW, PAGE_THEME_PREVIEW,
+    PAGE_THEME_COLOR, PAGE_LOADING_STYLE, PAGE_NFC_CARDS -> 2
     else -> 1
 }
 
@@ -266,6 +277,9 @@ fun SettingsScreen(
     val loadingStyle by settings.loadingStyleFlow.collectAsState(initial = "morph")
     val fingerprintUnlock by settings.fingerprintUnlockFlow.collectAsState(initial = false)
     val biometricSupported = remember { canUseBiometric(context) }
+    val nfcUnlock by settings.nfcUnlockFlow.collectAsState(initial = false)
+    val nfcCards by settings.nfcCardsFlow.collectAsState(initial = emptyList())
+    val nfcSupported = remember { canUseNfc(context) }
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
     val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
@@ -507,6 +521,46 @@ fun SettingsScreen(
                             } else {
                                 scope.launch { settings.setFingerprintUnlock(enabled) }
                             }
+                        },
+                        nfcUnlock = nfcUnlock,
+                        nfcSupported = nfcSupported,
+                        nfcCardCount = nfcCards.size,
+                        onOpenNfcCards = { page = PAGE_NFC_CARDS }
+                    )
+                }
+
+                PAGE_NFC_CARDS -> SettingsSubPage(
+                    title = "NFC 卡片解锁",
+                    onBack = { page = PAGE_MESSAGE }
+                ) {
+                    NfcCardsContent(
+                        enabled = nfcUnlock,
+                        supported = nfcSupported,
+                        cards = nfcCards,
+                        onToggle = { enabled ->
+                            if (enabled && nfcCards.isEmpty()) {
+                                Toast.makeText(context, "请先录入至少一张 NFC 卡片", Toast.LENGTH_SHORT).show()
+                            } else {
+                                scope.launch { settings.setNfcUnlock(enabled) }
+                            }
+                        },
+                        onCardScanned = { card ->
+                            scope.launch {
+                                val existing = settings.nfcCardsFlow.firstOrNull().orEmpty()
+                                val name = "NFC 卡片 ${existing.size + 1}"
+                                settings.addNfcCard(
+                                    NfcCard(uid = card.uid, name = name, techLabel = card.techLabel)
+                                )
+                                if (settings.nfcUnlockFlow.firstOrNull() != true) {
+                                    settings.setNfcUnlock(true)
+                                }
+                            }
+                        },
+                        onRename = { uid, name ->
+                            scope.launch { settings.renameNfcCard(uid, name) }
+                        },
+                        onRemove = { uid ->
+                            scope.launch { settings.removeNfcCard(uid) }
                         }
                     )
                 }
@@ -849,19 +903,10 @@ private fun SettingsHomePage(
         }
     }
     val listState = rememberLazyListState()
-    val density = LocalDensity.current
-    // 滚动约 90dp 内完成"大搜索框 → 顶栏小搜索框"的收缩过渡
-    val collapseThreshold = with(density) { 90.dp.toPx() }
-
-    // 顶部大搜索框随列表上滑，自动收缩成顶栏的小搜索框
-    val collapse by remember {
-        derivedStateOf {
-            when {
-                searchActive -> 1f
-                listState.firstVisibleItemIndex > 0 -> 1f
-                else -> (listState.firstVisibleItemScrollOffset / collapseThreshold).coerceIn(0f, 1f)
-            }
-        }
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
+    val liquidBackdrop = rememberLayerBackdrop {
+        drawRect(colors.background)
+        drawContent()
     }
 
     // 搜索过滤：标题或副标题命中即显示
@@ -947,179 +992,134 @@ private fun SettingsHomePage(
     }
     val anyMatch = personal.isNotEmpty() || feature.isNotEmpty() || other.isNotEmpty()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-            )
-    ) {
-        // 固定顶栏：返回 + 收缩后的搜索框（搜索态时直接变成输入框）
-        Row(
+    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = {
-                    if (searchActive) {
-                        searchActive = false
-                        query = ""
-                    } else {
-                        onBack()
-                    }
-                }
-            ) {
-                Icon(
-                    imageVector = if (searchActive) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = if (searchActive) "关闭搜索" else "返回",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(22.dp)
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
                 )
-            }
-
-            AnimatedContent(
-                targetState = searchActive,
-                transitionSpec = {
-                    // 展开：淡入 + 轻微放大；收起：淡出 + 轻微缩小
-                    (fadeIn(animationSpec = Motion.tweenSpec(180, motionConfig, Motion.EmphasizedDecelerate)) +
-                            scaleIn(
-                                initialScale = 0.94f,
-                                animationSpec = Motion.tweenSpec(180, motionConfig, Motion.EmphasizedDecelerate)
-                            )) togetherWith
-                            (fadeOut(animationSpec = Motion.tweenSpec(120, motionConfig, Motion.EmphasizedAccelerate)) +
-                                    scaleOut(
-                                        targetScale = 0.96f,
-                                        animationSpec = Motion.tweenSpec(120, motionConfig, Motion.EmphasizedAccelerate)
-                                    ))
-                },
-                label = "search-toggle"
-            ) { active ->
-                if (active) {
-                    SettingsSearchTextField(
-                        query = query,
-                        onQueryChange = { query = it },
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp)
-                            .focusRequester(searchFocusRequester)
+        ) {
+            // mx 同款顶栏：圆形液态玻璃返回 + 裸文字标题 + 右上玻璃胶囊（搜索/信息），无遮罩
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 8.dp)
+                    .zIndex(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .glassControl(
+                            shape = CircleShape,
+                            liquidBackdrop = liquidBackdrop,
+                            hazeState = hazeState,
+                            useGlassBar = true,
+                            surfaceAlpha = 0.24f,
+                            staticHighlightAlpha = 0.6f
+                        )
+                        .clickable {
+                            if (searchActive) {
+                                searchActive = false
+                                query = ""
+                            } else {
+                                onBack()
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (searchActive) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = if (searchActive) "关闭搜索" else "返回",
+                        tint = colors.onSurface,
+                        modifier = Modifier.size(21.dp)
                     )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.CenterEnd
-                    ) {
-                        // 折叠态小搜索框：透明度跟随 collapse，滚动到位后才可点
-                        Row(
+                }
+                Spacer(Modifier.width(12.dp))
+                AnimatedContent(
+                    targetState = searchActive,
+                    transitionSpec = {
+                        (fadeIn(animationSpec = Motion.tweenSpec(180, motionConfig, Motion.EmphasizedDecelerate)) +
+                                scaleIn(
+                                    initialScale = 0.94f,
+                                    animationSpec = Motion.tweenSpec(180, motionConfig, Motion.EmphasizedDecelerate)
+                                )) togetherWith
+                                (fadeOut(animationSpec = Motion.tweenSpec(120, motionConfig, Motion.EmphasizedAccelerate)) +
+                                        scaleOut(
+                                            targetScale = 0.96f,
+                                            animationSpec = Motion.tweenSpec(120, motionConfig, Motion.EmphasizedAccelerate)
+                                        ))
+                    },
+                    label = "settings-home-search-toggle"
+                ) { active ->
+                    if (active) {
+                        SettingsSearchTextField(
+                            query = query,
+                            onQueryChange = { query = it },
                             modifier = Modifier
-                                .padding(end = 12.dp)
-                                .widthIn(max = 220.dp)
-                                .fillMaxWidth()
-                                .height(40.dp)
-                                .graphicsLayer { alpha = collapse }
-                                .clip(squircleShape(20.dp))
-                                .background(colors.surfaceContainerHigh)
-                                .border(
-                                    width = 0.5.dp,
-                                    color = colors.outlineVariant.copy(alpha = 0.6f),
-                                    shape = squircleShape(20.dp)
-                                )
-                                .clickable(enabled = collapse > 0.5f) { searchActive = true }
-                                .padding(horizontal = 14.dp),
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                                .focusRequester(searchFocusRequester)
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.size(8.dp))
-                            Text(
-                                text = "搜索设置",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(bottom = 32.dp)
-        ) {
-            if (!searchActive) {
-                item(key = "settings-header") {
-                    // 大标题 + 大搜索框：随列表上滑淡出并微微上移
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
-                            .graphicsLayer {
-                                alpha = 1f - collapse
-                                translationY = -collapse * 24f
-                            }
-                    ) {
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "设置",
-                                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                                color = colors.onSurface
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
                             )
-                            // MD3e 特色：标题旁的图形变换转圈动画，动效关闭时不显示
-                            if (motionConfig.enabled) {
-                                Spacer(Modifier.width(14.dp))
-                                AppLoadingIndicator(
-                                    modifier = Modifier.size(30.dp),
-                                    color = colors.primary.copy(alpha = 0.9f)
-                                )
+                            Row(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .glassControl(
+                                        shape = RoundedCornerShape(24.dp),
+                                        liquidBackdrop = liquidBackdrop,
+                                        hazeState = hazeState,
+                                        useGlassBar = true,
+                                        surfaceAlpha = 0.24f,
+                                        staticHighlightAlpha = 0.6f
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { searchActive = true }) {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = "搜索设置",
+                                        tint = colors.onSurface,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                                IconButton(onClick = { onOpenPage(PAGE_ABOUT) }) {
+                                    Icon(
+                                        Icons.Default.Info,
+                                        contentDescription = "关于 Uno",
+                                        tint = colors.onSurface,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .clip(squircleShape(28.dp))
-                                .background(colors.surfaceContainerHigh)
-                                .border(
-                                    width = 0.5.dp,
-                                    color = colors.outlineVariant.copy(alpha = 0.6f),
-                                    shape = squircleShape(28.dp)
-                                )
-                                .clickable { searchActive = true }
-                                .padding(horizontal = 20.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(Modifier.size(12.dp))
-                            Text(
-                                text = "搜索设置",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
                     }
                 }
             }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .layerBackdrop(liquidBackdrop)
+                    .materialSource(hazeState),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)
+            ) {
 
             if (personal.isNotEmpty()) {
                 item(key = "group-personal") { MxHomeGroup("个性化", personal) }
@@ -1142,6 +1142,7 @@ private fun SettingsHomePage(
                         Text("没有找到相关设置", color = colors.onSurfaceVariant)
                     }
                 }
+            }
             }
         }
     }
@@ -1507,26 +1508,47 @@ private fun MessageContent(
     onMenuCustom: () -> Unit = {},
     fingerprintUnlock: Boolean = false,
     biometricSupported: Boolean = true,
-    onFingerprintToggle: (Boolean) -> Unit = {}
+    onFingerprintToggle: (Boolean) -> Unit = {},
+    nfcUnlock: Boolean = false,
+    nfcSupported: Boolean = true,
+    nfcCardCount: Int = 0,
+    onOpenNfcCards: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     MxGroupHeader("安全")
-    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
-        MxSettingsItem(
-            title = "指纹解锁",
-            subtitle = if (!biometricSupported) {
-                "此设备未录入指纹或不支持生物识别"
-            } else if (fingerprintUnlock) {
-                "已开启，启动 Uno 时需验证指纹"
-            } else {
-                "开启后，每次启动需验证指纹"
-            },
-            icon = Icons.Default.Fingerprint,
-            iconTint = if (fingerprintUnlock) colors.primary else colors.onSurfaceVariant,
-            isTop = isTop, isBottom = isBottom,
-            trailing = { MxSwitch(checked = fingerprintUnlock) },
-            onClick = { onFingerprintToggle(!fingerprintUnlock) }
-        )
+    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "指纹解锁",
+                subtitle = if (!biometricSupported) {
+                    "此设备未录入指纹或不支持生物识别"
+                } else if (fingerprintUnlock) {
+                    "已开启，启动 Uno 时需验证指纹"
+                } else {
+                    "开启后，每次启动需验证指纹"
+                },
+                icon = Icons.Default.Fingerprint,
+                iconTint = if (fingerprintUnlock) colors.primary else colors.onSurfaceVariant,
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = fingerprintUnlock) },
+                onClick = { onFingerprintToggle(!fingerprintUnlock) }
+            )
+            1 -> MxSettingsItem(
+                title = "NFC 卡片解锁",
+                subtitle = if (!nfcSupported) {
+                    "此设备不支持或未开启 NFC"
+                } else if (nfcCardCount == 0) {
+                    "录入交通卡等卡片，贴卡即可解锁"
+                } else {
+                    "已录入 $nfcCardCount 张卡片${if (nfcUnlock) " · 已开启" else " · 未开启"}"
+                },
+                icon = Icons.Default.Nfc,
+                iconTint = if (nfcUnlock && nfcCardCount > 0) colors.primary else colors.onSurfaceVariant,
+                isTop = isTop, isBottom = isBottom,
+                showArrow = true,
+                onClick = onOpenNfcCards
+            )
+        }
     }
 
     MxGroupHeader("接收")
@@ -1607,6 +1629,182 @@ private fun MessageContent(
 }
 
 private fun menuTriggerLabel(v: String): String = if (v == "single_click") "单击气泡" else "长按气泡"
+
+// ------------------------------------------------------------
+// 安全子页：NFC 卡片解锁（录入可信卡片 UID 后贴卡解锁）
+// ------------------------------------------------------------
+@Composable
+private fun NfcCardsContent(
+    enabled: Boolean,
+    supported: Boolean,
+    cards: List<NfcCard>,
+    onToggle: (Boolean) -> Unit,
+    onCardScanned: (NfcCardTag) -> Unit,
+    onRename: (String, String) -> Unit,
+    onRemove: (String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val activity = context as? Activity
+    var enrolling by remember { mutableStateOf(false) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var renameTarget by remember { mutableStateOf<NfcCard?>(null) }
+    var renameText by remember { mutableStateOf("") }
+
+    DisposableEffect(enrolling, activity) {
+        if (!enrolling || activity == null) {
+            onDispose { }
+        } else {
+            val stop = listenNfcCards(
+                activity = activity,
+                onCard = { card ->
+                    enrolling = false
+                    statusText = "已录入卡片 ${card.uid}"
+                    onCardScanned(card)
+                },
+                onError = { err ->
+                    enrolling = false
+                    statusText = err
+                }
+            )
+            onDispose { stop() }
+        }
+    }
+
+    MxGroupHeader("开关")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSettingsItem(
+            title = "NFC 卡片解锁",
+            subtitle = if (!supported) {
+                "此设备不支持或未开启 NFC"
+            } else if (cards.isEmpty()) {
+                "请先录入至少一张卡片"
+            } else if (enabled) {
+                "已开启，启动 Uno 时贴卡即可解锁"
+            } else {
+                "已录入 ${cards.size} 张卡片，开启后贴卡解锁"
+            },
+            icon = Icons.Default.Nfc,
+            iconTint = if (enabled && cards.isNotEmpty()) colors.primary else colors.onSurfaceVariant,
+            isTop = isTop, isBottom = isBottom,
+            trailing = {
+                MxSwitch(
+                    checked = enabled && cards.isNotEmpty(),
+                    enabled = supported && cards.isNotEmpty()
+                )
+            },
+            onClick = { onToggle(!enabled) }
+        )
+    }
+
+    MxGroupHeader("录入卡片")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSettingsItem(
+            title = if (enrolling) "等待读取卡片…" else "录入新卡片",
+            subtitle = when {
+                !supported -> "此设备不支持或未开启 NFC"
+                enrolling -> "将交通卡等 NFC 卡片贴近手机背面"
+                else -> "仅读取卡片 UID，不读取卡内余额或交易信息"
+            },
+            icon = Icons.Default.Add,
+            iconTint = if (enrolling) colors.primary else colors.onSurfaceVariant,
+            isTop = isTop, isBottom = isBottom,
+            trailing = if (enrolling) {
+                { TextButton(onClick = { enrolling = false }) { Text("取消") } }
+            } else null,
+            onClick = if (enrolling) null else {
+                {
+                    if (!supported) {
+                        Toast.makeText(context, "此设备不支持或未开启 NFC", Toast.LENGTH_SHORT).show()
+                    } else {
+                        statusText = null
+                        enrolling = true
+                    }
+                }
+            }
+        )
+    }
+
+    if (statusText != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = statusText.orEmpty(),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.primary,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+    }
+
+    MxGroupHeader("已录入卡片（${cards.size}）")
+    if (cards.isEmpty()) {
+        Text(
+            text = "还没有录入卡片。点击上方「录入新卡片」，再把交通卡贴近手机背面即可。",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+        )
+    } else {
+        MxSettingsGroup(count = cards.size) { index, isTop, isBottom ->
+            val card = cards[index]
+            MxSettingsItem(
+                title = card.name,
+                subtitle = buildString {
+                    append("UID ").append(card.uid)
+                    if (card.techLabel.isNotBlank()) append(" · ").append(card.techLabel)
+                },
+                icon = Icons.Default.Nfc,
+                iconTint = colors.onSurfaceVariant,
+                isTop = isTop, isBottom = isBottom,
+                trailing = {
+                    Row {
+                        IconButton(onClick = {
+                            renameTarget = card
+                            renameText = card.name
+                        }) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = "重命名",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(onClick = { onRemove(card.uid) }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "删除",
+                                tint = colors.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    if (renameTarget != null) {
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("重命名卡片") },
+            text = {
+                TextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    singleLine = true,
+                    label = { Text("卡片名称") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    renameTarget?.let { onRename(it.uid, renameText) }
+                    renameTarget = null
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("取消") }
+            }
+        )
+    }
+}
 
 // ------------------------------------------------------------
 // 会话列表子页：置顶会话显示设置

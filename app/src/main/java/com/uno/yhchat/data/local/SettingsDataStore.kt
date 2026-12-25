@@ -20,6 +20,13 @@ import kotlinx.coroutines.flow.map
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "uno_settings")
 
+/** 已录入的可信 NFC 卡片（uid 为卡片唯一标识） */
+data class NfcCard(
+    val uid: String,
+    val name: String,
+    val techLabel: String = ""
+)
+
 class SettingsDataStore(private val context: Context) {
 
     companion object {
@@ -56,6 +63,12 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_SWIPE_QUOTE = booleanPreferencesKey("swipe_quote")
         // 指纹解锁：启动时需指纹验证（默认关闭）
         private val KEY_FINGERPRINT_UNLOCK = booleanPreferencesKey("fingerprint_unlock")
+        // NFC 卡片解锁：启动时贴已登记卡片解锁（默认关闭）
+        private val KEY_NFC_UNLOCK = booleanPreferencesKey("nfc_unlock")
+        private val KEY_NFC_CARDS = stringPreferencesKey("nfc_cards")
+        private const val NFC_CARD_SEP = "\u0001"
+        private const val NFC_LIST_SEP = "\u0002"
+        const val MAX_NFC_CARDS = 20
         // 表情面板：最近使用的表情代码（用分隔符分隔，最多 24 个，最新在前）
         private val KEY_RECENT_EXPRESSIONS = stringPreferencesKey("recent_expressions")
         const val EXPRESSION_SEPARATOR = "\u0001"
@@ -199,6 +212,83 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setFingerprintUnlock(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_FINGERPRINT_UNLOCK] = enabled }
     }
+
+    /** NFC 卡片解锁：默认关闭 */
+    val nfcUnlockFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_NFC_UNLOCK] ?: false
+    }
+
+    suspend fun setNfcUnlock(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_NFC_UNLOCK] = enabled }
+    }
+
+    /** 已登记的 NFC 卡片列表 */
+    val nfcCardsFlow: Flow<List<NfcCard>> = context.settingsStore.data.map { prefs ->
+        prefs[KEY_NFC_CARDS]
+            ?.takeIf { it.isNotBlank() }
+            ?.split(NFC_LIST_SEP)
+            ?.mapNotNull { entry ->
+                val parts = entry.split(NFC_CARD_SEP, limit = 3)
+                if (parts.size >= 2 && parts[1].isNotBlank()) {
+                    NfcCard(
+                        uid = parts[1],
+                        name = parts[0].ifBlank { "NFC 卡片" },
+                        techLabel = parts.getOrNull(2).orEmpty()
+                    )
+                } else null
+            }
+            ?: emptyList()
+    }
+
+    /** 录入一张新卡片（按 uid 去重，超出上限时丢弃最旧的） */
+    suspend fun addNfcCard(card: NfcCard) {
+        if (card.uid.isBlank()) return
+        context.settingsStore.edit { prefs ->
+            val current = decodeNfcCards(prefs[KEY_NFC_CARDS])
+            val updated = (listOf(card) + current.filter { it.uid != card.uid })
+                .take(MAX_NFC_CARDS)
+            prefs[KEY_NFC_CARDS] = encodeNfcCards(updated)
+        }
+    }
+
+    suspend fun removeNfcCard(uid: String) {
+        context.settingsStore.edit { prefs ->
+            val current = decodeNfcCards(prefs[KEY_NFC_CARDS])
+            prefs[KEY_NFC_CARDS] = encodeNfcCards(current.filter { it.uid != uid })
+        }
+    }
+
+    suspend fun renameNfcCard(uid: String, name: String) {
+        context.settingsStore.edit { prefs ->
+            val current = decodeNfcCards(prefs[KEY_NFC_CARDS])
+            prefs[KEY_NFC_CARDS] = encodeNfcCards(
+                current.map { if (it.uid == uid) it.copy(name = cleanNfcName(name)) else it }
+            )
+        }
+    }
+
+    private fun cleanNfcName(name: String): String =
+        name.replace(NFC_CARD_SEP, " ").replace(NFC_LIST_SEP, " ").trim().ifBlank { "NFC 卡片" }
+
+    private fun decodeNfcCards(raw: String?): List<NfcCard> =
+        raw?.takeIf { it.isNotBlank() }
+            ?.split(NFC_LIST_SEP)
+            ?.mapNotNull { entry ->
+                val parts = entry.split(NFC_CARD_SEP, limit = 3)
+                if (parts.size >= 2 && parts[1].isNotBlank()) {
+                    NfcCard(
+                        uid = parts[1],
+                        name = parts[0],
+                        techLabel = parts.getOrNull(2).orEmpty()
+                    )
+                } else null
+            }
+            ?: emptyList()
+
+    private fun encodeNfcCards(cards: List<NfcCard>): String =
+        cards.joinToString(NFC_LIST_SEP) { card ->
+            listOf(cleanNfcName(card.name), card.uid, card.techLabel).joinToString(NFC_CARD_SEP)
+        }
 
     // ---- 置顶会话显示设置 ----
 

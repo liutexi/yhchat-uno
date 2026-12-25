@@ -30,7 +30,7 @@ import com.uno.yhchat.ui.login.LoginScreen
 import com.uno.yhchat.ui.onboarding.OnboardingScreen
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.MotionConfig
-import com.uno.yhchat.ui.common.FingerprintUnlockScreen
+import com.uno.yhchat.ui.common.UnoUnlockScreen
 import com.uno.yhchat.ui.common.canUseBiometric
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
@@ -85,10 +85,13 @@ class MainActivity : FragmentActivity() {
                     startDestination = when {
                         token.isNullOrBlank() -> "login"
                         else -> {
-                            // 已登录且开启指纹解锁、设备支持 → 先进入锁定页验证
+                            // 已登录且开启指纹解锁或 NFC 卡片解锁 → 先进入锁定页验证
                             val fp = settings.fingerprintUnlockFlow.firstOrNull() ?: false
                             val supported = canUseBiometric(this@MainActivity)
-                            if (fp && supported) "unlock" else "chats"
+                            val nfcUnlock = settings.nfcUnlockFlow.firstOrNull() ?: false
+                            val nfcCards = settings.nfcCardsFlow.firstOrNull().orEmpty()
+                            val needUnlock = (fp && supported) || (nfcUnlock && nfcCards.isNotEmpty())
+                            if (needUnlock) "unlock" else "chats"
                         }
                     }
                 }
@@ -120,14 +123,20 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     composable("unlock") {
-                        FingerprintUnlockScreen(
+                        val fpEnabled by settings.fingerprintUnlockFlow.collectAsState(initial = false)
+                        val nfcEnabled by settings.nfcUnlockFlow.collectAsState(initial = false)
+                        val nfcCards by settings.nfcCardsFlow.collectAsState(initial = emptyList())
+                        UnoUnlockScreen(
+                            fingerprintEnabled = fpEnabled && canUseBiometric(this@MainActivity),
+                            nfcEnabled = nfcEnabled,
+                            registeredCards = nfcCards,
                             onUnlocked = {
                                 navController.navigate("chats") {
                                     popUpTo("unlock") { inclusive = true }
                                 }
                             },
                             onFallback = {
-                                // 「其他方式」= 退出应用，不绕过指纹（真正的解锁保护）
+                                // 「其他方式」= 退出应用，不绕过解锁保护
                                 this@MainActivity.finish()
                             }
                         )
