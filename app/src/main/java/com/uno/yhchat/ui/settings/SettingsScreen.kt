@@ -19,7 +19,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -1334,8 +1333,7 @@ private fun SettingsSubPage(
                 title = title,
                 onBack = onBack,
                 liquidBackdrop = liquidBackdrop,
-                hazeState = hazeState,
-                surfaceColor = colors.surface
+                hazeState = hazeState
             )
         }
     } else {
@@ -1353,30 +1351,21 @@ private fun SettingsSubPage(
     }
 }
 
-/** mx StyledScaffold 风格：顶部渐变遮罩 + 圆角玻璃返回/搜索胶囊，标题浮在中间 */
+/**
+ * 液态玻璃悬浮顶栏：
+ * 只有左侧返回按钮是液态玻璃圆形按钮，标题为裸文字，
+ * 顶栏无背景、无渐变遮罩，不遮挡下方内容。
+ */
 @Composable
 private fun LiquidSettingsTopBar(
     title: String,
     onBack: () -> Unit,
     liquidBackdrop: com.kyant.backdrop.Backdrop,
-    hazeState: dev.chrisbanes.haze.HazeState,
-    surfaceColor: Color
+    hazeState: dev.chrisbanes.haze.HazeState
 ) {
     val colors = MaterialTheme.colorScheme
     val controlSize = 48.dp
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        surfaceColor.copy(alpha = 0.85f),
-                        surfaceColor.copy(alpha = 0.6f),
-                        Color.Transparent
-                    )
-                )
-            )
-    ) {
+    Box(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1386,6 +1375,7 @@ private fun LiquidSettingsTopBar(
                 .zIndex(1f),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 返回：唯一的液态玻璃圆形按钮
             Box(
                 Modifier
                     .size(controlSize)
@@ -1394,22 +1384,25 @@ private fun LiquidSettingsTopBar(
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
                         useGlassBar = true,
-                        surfaceAlpha = 0.28f,
-                        staticHighlightAlpha = 0.55f
+                        surfaceAlpha = 0.24f,
+                        staticHighlightAlpha = 0.6f
                     )
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack, "返回",
-                    tint = colors.onSurface, modifier = Modifier.size(22.dp)
+                    tint = colors.onSurface, modifier = Modifier.size(21.dp)
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(12.dp))
+            // 标题：裸文字，无胶囊、无遮罩
             Text(
                 title,
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
         }
