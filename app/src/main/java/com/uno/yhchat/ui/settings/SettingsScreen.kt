@@ -70,6 +70,8 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
@@ -138,6 +140,8 @@ import com.uno.yhchat.data.network.WebSocketManager
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import kotlin.math.roundToInt
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.canUseBiometric
@@ -148,6 +152,8 @@ import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.buildCustomColorScheme
 import com.uno.yhchat.ui.theme.LocalHazeState
+import com.uno.yhchat.ui.theme.materialBlur
+import com.uno.yhchat.ui.theme.materialOutline
 import com.uno.yhchat.ui.theme.materialSource
 import com.uno.yhchat.ui.theme.ThemeMode
 import com.uno.yhchat.ui.theme.ThemeColorOptions
@@ -156,8 +162,10 @@ import com.uno.yhchat.ui.theme.unoColorSchemeFor
 import com.uno.yhchat.ui.theme.themeColorScheme
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
+import com.uno.yhchat.ui.chat.MENU_ACTION_META
 import com.uno.yhchat.ui.chat.resolveBubblePalette
 import com.uno.yhchat.ui.chat.resolveBubbleShape
+import com.uno.yhchat.ui.chat.sortMenuOrder
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -298,7 +306,10 @@ fun SettingsScreen(
 
     // 消息操作菜单设置
     val menuTrigger by settings.menuTriggerFlow.collectAsState(initial = "long_press")
-    val menuStyle by settings.menuStyleFlow.collectAsState(initial = "canary")
+    val menuCorner by settings.menuCornerFlow.collectAsState(initial = 16f)
+    val menuBlur by settings.menuBlurFlow.collectAsState(initial = 1f)
+    val menuGlass by settings.menuGlassFlow.collectAsState(initial = true)
+    val menuOrder by settings.menuOrderFlow.collectAsState(initial = "quote,copy,edit,recall")
     val swipeQuoteEnabled by settings.swipeQuoteFlow.collectAsState(initial = true)
     val customFont by settings.customFontFlow.collectAsState(initial = "")
     val fontScale by settings.fontScaleFlow.collectAsState(initial = 1f)
@@ -318,7 +329,6 @@ fun SettingsScreen(
 
     // 消息菜单设置对话框
     var showMenuTriggerDialog by remember { mutableStateOf(false) }
-    var showMenuStyleDialog by remember { mutableStateOf(false) }
 
     // 退出登录确认弹窗
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -379,8 +389,6 @@ fun SettingsScreen(
                         iconColor = iconColor,
                         largeScreenMode = largeScreenMode,
                         liquidGlassEnabled = liquidGlassEnabled,
-                        floatingNavEnabled = floatingNavEnabled,
-                        floatingTopBar = floatingTopBar,
                         motionIntensity = motionIntensity,
                         onTheme = { page = PAGE_THEME_PREVIEW },
                         onThemeColor = { page = PAGE_THEME_COLOR },
@@ -394,15 +402,6 @@ fun SettingsScreen(
                                 settings.setLargeScreenMode(if (enabled) "auto" else "phone")
                             }
                         },
-                        onLiquidGlass = { enabled ->
-                            scope.launch { settings.setLiquidGlassEnabled(enabled) }
-                        },
-                        onFloatingNav = { enabled ->
-                            scope.launch { settings.setFloatingNavEnabled(enabled) }
-                        },
-                        onFloatingTopBar = { enabled ->
-                            scope.launch { settings.setFloatingTopBar(enabled) }
-                        },
                         onMotionIntensity = { value ->
                             scope.launch { settings.setMotionIntensity(value) }
                         },
@@ -411,14 +410,18 @@ fun SettingsScreen(
                 }
 
                 PAGE_GLASS_PREVIEW -> SettingsSubPage(
-                    title = "液态玻璃预览",
+                    title = "液态玻璃",
                     onBack = { page = PAGE_APPEARANCE }
                 ) {
                     GlassPreviewContent(
                         enabled = liquidGlassEnabled,
                         blur = glassBlur,
+                        floatingNavEnabled = floatingNavEnabled,
+                        floatingTopBar = floatingTopBar,
                         onToggle = { scope.launch { settings.setLiquidGlassEnabled(it) } },
-                        onBlurChange = { scope.launch { settings.setGlassBlur(it) } }
+                        onBlurChange = { scope.launch { settings.setGlassBlur(it) } },
+                        onFloatingNav = { scope.launch { settings.setFloatingNavEnabled(it) } },
+                        onFloatingTopBar = { scope.launch { settings.setFloatingTopBar(it) } }
                     )
                 }
 
@@ -492,12 +495,10 @@ fun SettingsScreen(
                             }
                         },
                         menuTrigger = menuTrigger,
-                        menuStyle = menuStyle,
                         swipeQuoteEnabled = swipeQuoteEnabled,
                         onSwipeQuoteToggle = { scope.launch { settings.setSwipeQuote(it) } },
                         onMenuTrigger = { showMenuTriggerDialog = true },
-                        onMenuStyle = { showMenuStyleDialog = true },
-                        onPreview = { page = PAGE_MENU_PREVIEW },
+                        onMenuCustom = { page = PAGE_MENU_PREVIEW },
                         fingerprintUnlock = fingerprintUnlock,
                         biometricSupported = biometricSupported,
                         onFingerprintToggle = { enabled ->
@@ -511,10 +512,19 @@ fun SettingsScreen(
                 }
 
                 PAGE_MENU_PREVIEW -> SettingsSubPage(
-                    title = "消息菜单预览",
+                    title = "消息菜单",
                     onBack = { page = PAGE_MESSAGE }
                 ) {
-                    MessageMenuPreviewContent(menuStyle = menuStyle)
+                    MessageMenuCustomContent(
+                        corner = menuCorner,
+                        blur = menuBlur,
+                        glass = menuGlass,
+                        order = menuOrder,
+                        onCornerChange = { scope.launch { settings.setMenuCorner(it) } },
+                        onBlurChange = { scope.launch { settings.setMenuBlur(it) } },
+                        onGlassChange = { scope.launch { settings.setMenuGlass(it) } },
+                        onOrderChange = { scope.launch { settings.setMenuOrder(it) } }
+                    )
                 }
 
                 PAGE_SECRET -> SettingsSubPage(
@@ -742,27 +752,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showMenuStyleDialog) {
-        AlertDialog(
-            onDismissRequest = { showMenuStyleDialog = false },
-            title = { Text("菜单样式") },
-            text = {
-                Column {
-                    ThemeOption("Canary 风格", menuStyle == "canary", {
-                        showMenuStyleDialog = false
-                        scope.launch { settings.setMenuStyle("canary") }
-                    })
-                    ThemeOption("Murexide 风格", menuStyle == "murexide", {
-                        showMenuStyleDialog = false
-                        scope.launch { settings.setMenuStyle("murexide") }
-                    })
-                }
-            },
-            confirmButton = { TextButton(onClick = { showMenuStyleDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
-    }
 
     // 退出登录确认弹窗：MD3e 定制卡片，危险操作用 error 色强调
     if (showLogoutDialog) {
@@ -1302,39 +1291,29 @@ private fun SettingsSubPage(
     }
 
     if (floating && liquidBackdrop != null) {
-        // 悬浮玻璃顶栏：顶栏是覆盖层，内容视口整体下移到顶栏下方。
-        // 不能用滚动内容里的 Spacer：列表一滚动内容仍会穿到玻璃按钮/标题下面，
-        // 看起来就是按钮叠在设置项上。这里把滚动视口直接裁到顶栏下方，
-        // 这样任何滚动位置都不会和悬浮玻璃控件重叠。
-        val density = LocalDensity.current
-        val topBarHeight = with(density) {
-            WindowInsets.statusBars.getTop(this).toDp()
-        } + 64.dp
-        Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
-                    )
-                    .layerBackdrop(liquidBackdrop)
-                    .materialSource(hazeState)
-            ) {
-                // 视口下移 + 少量间距；背景色由 backdrop 自身铺底，玻璃按钮采样到的是页面底色
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = topBarHeight + 8.dp)
-                ) {
-                    contentBody()
-                }
-            }
+        // 悬浮玻璃顶栏：顺序布局——顶栏在上，内容区占剩余空间。
+        // 不再靠估算 statusBars+64dp 去下移覆盖式内容视口（高度稍有偏差就会
+        // 让首组设置顶进顶栏被盖住）；内容区始终从顶栏下方开始，任何滚动位置都不重叠。
+        // 顶栏玻璃返回按钮采样下方内容区 backdrop，保留折射与高光。
+        Column(modifier = Modifier.fillMaxSize().background(colors.background)) {
             LiquidSettingsTopBar(
                 title = title,
                 onBack = onBack,
                 liquidBackdrop = liquidBackdrop,
                 hazeState = hazeState
             )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                    )
+                    .layerBackdrop(liquidBackdrop)
+                    .materialSource(hazeState)
+            ) {
+                contentBody()
+            }
         }
     } else {
         Column(
@@ -1422,8 +1401,6 @@ private fun AppearanceContent(
     iconColor: String,
     largeScreenMode: String,
     liquidGlassEnabled: Boolean,
-    floatingNavEnabled: Boolean,
-    floatingTopBar: Boolean,
     motionIntensity: Float,
     onTheme: () -> Unit,
     onThemeColor: () -> Unit,
@@ -1433,9 +1410,6 @@ private fun AppearanceContent(
     onFont: () -> Unit,
     onBackground: () -> Unit,
     onLargeScreen: (Boolean) -> Unit,
-    onLiquidGlass: (Boolean) -> Unit,
-    onFloatingNav: (Boolean) -> Unit,
-    onFloatingTopBar: (Boolean) -> Unit,
     onMotionIntensity: (Float) -> Unit,
     onGlassPreview: () -> Unit
 ) {
@@ -1477,34 +1451,13 @@ private fun AppearanceContent(
     }
 
     MxGroupHeader("材质")
-    MxSettingsGroup(count = 4) { index, isTop, isBottom ->
-        when (index) {
-            0 -> MxSettingsItem(
-                title = "液态玻璃",
-                subtitle = if (liquidGlassEnabled) "导航与输入栏使用玻璃折射效果" else "关闭（使用普通纯色材质）",
-                isTop = isTop, isBottom = isBottom,
-                trailing = { MxSwitch(checked = liquidGlassEnabled) },
-                onClick = { onLiquidGlass(!liquidGlassEnabled) }
-            )
-            1 -> MxSettingsItem(
-                title = "悬浮底栏",
-                subtitle = if (floatingNavEnabled) "底栏悬浮于内容之上（带滑动指示器）" else "关闭（使用标准底部导航）",
-                isTop = isTop, isBottom = isBottom,
-                trailing = { MxSwitch(checked = floatingNavEnabled) },
-                onClick = { onFloatingNav(!floatingNavEnabled) }
-            )
-            2 -> MxSettingsItem(
-                title = "悬浮会话顶栏",
-                subtitle = if (floatingTopBar) "顶栏控件悬浮为玻璃胶囊（需开启液态玻璃）" else "关闭（使用普通顶栏）",
-                isTop = isTop, isBottom = isBottom,
-                trailing = { MxSwitch(checked = floatingTopBar) },
-                onClick = { onFloatingTopBar(!floatingTopBar) }
-            )
-            else -> MxSettingsItem(
-                title = "预览效果", subtitle = "实时查看",
-                isTop = isTop, isBottom = isBottom, onClick = onGlassPreview, showArrow = true
-            )
-        }
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSettingsItem(
+            title = "液态玻璃",
+            subtitle = if (liquidGlassEnabled) "已开启 · 开关、模糊度与实时预览" else "关闭（使用普通纯色材质）",
+            isTop = isTop, isBottom = isBottom,
+            onClick = onGlassPreview, showArrow = true
+        )
     }
 
     MxGroupHeader("动效")
@@ -1548,12 +1501,10 @@ private fun MessageContent(
     testState: WsTestState,
     onTest: () -> Unit,
     menuTrigger: String = "long_press",
-    menuStyle: String = "canary",
     swipeQuoteEnabled: Boolean = true,
     onSwipeQuoteToggle: (Boolean) -> Unit = {},
     onMenuTrigger: () -> Unit = {},
-    onMenuStyle: () -> Unit = {},
-    onPreview: () -> Unit = {},
+    onMenuCustom: () -> Unit = {},
     fingerprintUnlock: Boolean = false,
     biometricSupported: Boolean = true,
     onFingerprintToggle: (Boolean) -> Unit = {}
@@ -1624,7 +1575,7 @@ private fun MessageContent(
     }
 
     MxGroupHeader("消息操作")
-    MxSettingsGroup(count = 4) { index, isTop, isBottom ->
+    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
         when (index) {
             0 -> MxSettingsItem(
                 title = "左滑引用消息",
@@ -1645,25 +1596,17 @@ private fun MessageContent(
                 isTop = isTop, isBottom = isBottom,
                 onClick = onMenuTrigger, showArrow = true
             )
-            2 -> MxSettingsItem(
-                title = "菜单样式",
-                subtitle = menuStyleLabel(menuStyle),
-                isTop = isTop, isBottom = isBottom,
-                onClick = onMenuStyle, showArrow = true
-            )
             else -> MxSettingsItem(
-                title = "预览菜单",
-                subtitle = "查看两种样式的实际效果",
+                title = "消息菜单",
+                subtitle = "圆角、模糊度、液态玻璃、选项排行与预览",
                 isTop = isTop, isBottom = isBottom,
-                onClick = onPreview, showArrow = true
+                onClick = onMenuCustom, showArrow = true
             )
         }
     }
 }
 
 private fun menuTriggerLabel(v: String): String = if (v == "single_click") "单击气泡" else "长按气泡"
-
-private fun menuStyleLabel(v: String): String = if (v == "murexide") "Murexide 风格" else "Canary 风格"
 
 // ------------------------------------------------------------
 // 会话列表子页：置顶会话显示设置
@@ -2535,8 +2478,12 @@ private fun PreviewTagChip(
 private fun GlassPreviewContent(
     enabled: Boolean,
     blur: Float,
+    floatingNavEnabled: Boolean,
+    floatingTopBar: Boolean,
     onToggle: (Boolean) -> Unit,
-    onBlurChange: (Float) -> Unit
+    onBlurChange: (Float) -> Unit,
+    onFloatingNav: (Boolean) -> Unit,
+    onFloatingTopBar: (Boolean) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val hazeState = LocalHazeState.current ?: rememberHazeState()
@@ -2561,6 +2508,26 @@ private fun GlassPreviewContent(
             trailing = { MxSwitch(checked = enabled) },
             onClick = { onToggle(!enabled) }
         )
+    }
+
+    MxGroupHeader("悬浮效果")
+    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "悬浮底栏",
+                subtitle = if (floatingNavEnabled) "底栏悬浮于内容之上（带滑动指示器）" else "关闭（使用标准底部导航）",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = floatingNavEnabled) },
+                onClick = { onFloatingNav(!floatingNavEnabled) }
+            )
+            else -> MxSettingsItem(
+                title = "悬浮会话顶栏",
+                subtitle = if (floatingTopBar) "顶栏控件悬浮为玻璃胶囊（需开启液态玻璃）" else "关闭（使用普通顶栏）",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = floatingTopBar) },
+                onClick = { onFloatingTopBar(!floatingTopBar) }
+            )
+        }
     }
 
     MxGroupHeader("全局模糊度")
@@ -2733,130 +2700,178 @@ private fun GlassPreviewContent(
 }
 
 // ------------------------------------------------------------
-// 消息菜单预览页：按当前触发方式点击示例气泡，弹出当前样式的菜单，并对比两种样式
+// ------------------------------------------------------------
+// 消息菜单自定义页：圆角 / 模糊度 / 液态玻璃 / 选项排行 + 实时预览
 // ------------------------------------------------------------
 @Composable
-private fun MessageMenuPreviewContent(menuStyle: String) {
+private fun MessageMenuCustomContent(
+    corner: Float,
+    blur: Float,
+    glass: Boolean,
+    order: String,
+    onCornerChange: (Float) -> Unit,
+    onBlurChange: (Float) -> Unit,
+    onGlassChange: (Boolean) -> Unit,
+    onOrderChange: (String) -> Unit
+) {
     val colors = MaterialTheme.colorScheme
-    var menuOpen by remember { mutableStateOf(true) }
-    val isMurexide = menuStyle == "murexide"
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
+    val ordered = sortMenuOrder(order)
 
-    Column(
+    // 实时预览：模拟聊天背景上的菜单
+    MxGroupHeader("实时预览")
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surfaceContainerLowest)
+            .padding(16.dp)
     ) {
-        Text(
-            text = "点击下方气泡模拟消息操作菜单。菜单样式与触发方式跟随设置，可前往上一页切换后回来对比。",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant
-        )
-
-        MxGroupHeader("交互预览 · 当前：${if (isMurexide) "Murexide" else "Canary"}")
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(260.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceContainerLowest)
-                .padding(20.dp)
+                .background(colors.surfaceContainerLow)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // 模拟一条对方消息气泡
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Surface(
-                        color = colors.surfaceContainerHigh,
-                        shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp))
-                            .clickable { menuOpen = !menuOpen }
-                    ) {
-                        Text(
-                            text = "这是一条示例消息，点我试试菜单",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurface,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
-                    }
-                }
-
-                androidx.compose.animation.AnimatedVisibility(visible = menuOpen) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                        contentAlignment = Alignment.CenterEnd
-                    ) {
-                        if (isMurexide) PreviewMenuMurexide() else PreviewMenuCanary()
-                    }
-                }
-            }
+            // 彩色采样源，让玻璃模糊可见
+            Box(
+                Modifier.size(140.dp).clip(CircleShape)
+                    .background(Color(0xFF6750A4)).align(Alignment.TopStart)
+            )
+            Box(
+                Modifier.size(120.dp).clip(CircleShape)
+                    .background(Color(0xFF00BFA5)).align(Alignment.BottomEnd)
+            )
+            // 预览菜单：应用当前圆角 / 玻璃 / 模糊 / 排序
+            PreviewCustomMenu(
+                corner = corner,
+                blur = blur,
+                glass = glass,
+                order = ordered,
+                hazeState = hazeState,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)
+            )
         }
+    }
 
-        MxGroupHeader("样式对比")
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Canary", style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                Spacer(Modifier.height(8.dp))
-                PreviewMenuCanary()
-            }
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Murexide", style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                Spacer(Modifier.height(8.dp))
-                PreviewMenuMurexide()
-            }
+    MxGroupHeader("外观")
+    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSliderRow(
+                title = "圆角",
+                value = corner,
+                valueRange = 0f..28f,
+                steps = 13,
+                valueLabel = "${corner.roundToInt()} dp",
+                description = "菜单四角圆润程度",
+                isTop = isTop, isBottom = isBottom,
+                onValueChange = onCornerChange
+            )
+            1 -> MxSliderRow(
+                title = "模糊度",
+                value = blur,
+                valueRange = 0f..2f,
+                steps = 4,
+                valueLabel = glassBlurLabel(blur),
+                description = if (glass) "液态玻璃背景模糊强度" else "开启液态玻璃后生效",
+                enabled = glass,
+                isTop = isTop, isBottom = isBottom,
+                onValueChange = onBlurChange
+            )
+            else -> MxSettingsItem(
+                title = "液态玻璃",
+                subtitle = if (glass) "模糊采样消息内容，呈现玻璃折射质感" else "关闭（使用普通纯色菜单）",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = glass) },
+                onClick = { onGlassChange(!glass) }
+            )
         }
+    }
+
+    MxGroupHeader("选项排行（点击上下箭头调整顺序）")
+    MxSettingsGroup(count = ordered.size) { index, isTop, isBottom ->
+        val key = ordered[index]
+        val meta = MENU_ACTION_META.firstOrNull { it.first == key }
+        MxSettingsItem(
+            title = meta?.third ?: key,
+            subtitle = "第 ${index + 1} 项",
+            isTop = isTop, isBottom = isBottom,
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.KeyboardArrowUp, "上移",
+                        tint = if (index > 0) colors.primary else colors.outlineVariant,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = index > 0) {
+                                val swapped = ordered.toMutableList().apply {
+                                    val t = this[index - 1]
+                                    this[index - 1] = this[index]
+                                    this[index] = t
+                                }
+                                onOrderChange(swapped.joinToString(","))
+                            }
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Default.KeyboardArrowDown, "下移",
+                        tint = if (index < ordered.lastIndex) colors.primary else colors.outlineVariant,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = index < ordered.lastIndex) {
+                                val swapped = ordered.toMutableList().apply {
+                                    val t = this[index + 1]
+                                    this[index + 1] = this[index]
+                                    this[index] = t
+                                }
+                                onOrderChange(swapped.joinToString(","))
+                            }
+                    )
+                }
+            },
+            onClick = {}
+        )
     }
 }
 
 @Composable
-private fun PreviewMenuCanary() {
+private fun PreviewCustomMenu(
+    corner: Float,
+    blur: Float,
+    glass: Boolean,
+    order: List<String>,
+    hazeState: dev.chrisbanes.haze.HazeState,
+    modifier: Modifier = Modifier
+) {
     val colors = MaterialTheme.colorScheme
-    val items = listOf(
-        Triple(Icons.Default.Share, "引用", false),
-        Triple(Icons.Default.Create, "复制", false),
-        Triple(Icons.Default.Edit, "编辑", false),
-        Triple(Icons.AutoMirrored.Filled.ArrowBack, "撤回", true)
-    )
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = colors.surfaceContainerHigh,
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
-        modifier = Modifier.width(150.dp)
-    ) {
-        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-            items.forEachIndexed { index, item ->
-                if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
-                PreviewMenuItemRow(item.first, item.second, item.third, 14.dp, 9.dp)
-            }
-        }
+    val shape = RoundedCornerShape(corner.dp)
+    val items = order.mapNotNull { key ->
+        MENU_ACTION_META.firstOrNull { it.first == key }
     }
-}
-
-@Composable
-private fun PreviewMenuMurexide() {
-    val colors = MaterialTheme.colorScheme
-    val items = listOf(
-        Triple(Icons.Default.Share, "引用", false),
-        Triple(Icons.Default.Create, "复制", false),
-        Triple(Icons.Default.Edit, "编辑", false),
-        Triple(Icons.AutoMirrored.Filled.ArrowBack, "撤回", true)
-    )
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surfaceContainer,
-        tonalElevation = 2.dp,
-        shadowElevation = 8.dp,
-        modifier = Modifier.width(150.dp)
-    ) {
-        Column(modifier = Modifier.padding(vertical = 6.dp)) {
-            items.forEach { item ->
-                PreviewMenuItemRow(item.first, item.second, item.third, 18.dp, 10.dp)
-            }
+    val menuModifier = if (glass) {
+        val style = HazeMaterials.thin().then {
+            blurRadius(32.dp * blur)
+            noiseFactor(0f)
+        }
+        modifier
+            .clip(shape)
+            .materialBlur(state = hazeState, style = style)
+            .background(colors.surfaceContainer.copy(alpha = 0.58f))
+            .materialOutline(shape)
+    } else {
+        modifier
+            .clip(shape)
+            .background(colors.surfaceContainerHigh)
+            .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f), shape)
+    }
+    Column(modifier = menuModifier.width(168.dp).padding(vertical = 4.dp)) {
+        items.forEachIndexed { index, (_, icon, label) ->
+            if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
+            PreviewMenuItemRow(icon, label, label == "撤回", 20.dp, 9.dp)
         }
     }
 }
@@ -2888,7 +2903,6 @@ private fun PreviewMenuItemRow(
     }
 }
 
-// ------------------------------------------------------------
 // 字体设置：系统字体 / 上传字体 / 快速预览
 // ------------------------------------------------------------
 

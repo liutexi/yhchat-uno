@@ -46,9 +46,12 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_STICKY_DISPLAY = stringPreferencesKey("sticky_display_mode")
         private val KEY_STICKY_ALIGN = stringPreferencesKey("sticky_alignment")
         private val KEY_STICKY_COLLAPSE = booleanPreferencesKey("show_sticky_collapse_toggle")
-        // 消息操作菜单：触发方式（long_press / single_click）+ 样式（canary / murexide）
+        // 消息操作菜单：触发方式 + 自定义外观（圆角/模糊/玻璃/选项排序）
         private val KEY_MENU_TRIGGER = stringPreferencesKey("message_menu_trigger")
-        private val KEY_MENU_STYLE = stringPreferencesKey("message_menu_style")
+        private val KEY_MENU_CORNER = floatPreferencesKey("message_menu_corner")
+        private val KEY_MENU_BLUR = floatPreferencesKey("message_menu_blur")
+        private val KEY_MENU_GLASS = booleanPreferencesKey("message_menu_glass")
+        private val KEY_MENU_ORDER = stringPreferencesKey("message_menu_order")
         // 左滑消息引用
         private val KEY_SWIPE_QUOTE = booleanPreferencesKey("swipe_quote")
         // 指纹解锁：启动时需指纹验证（默认关闭）
@@ -143,13 +146,40 @@ class SettingsDataStore(private val context: Context) {
         context.settingsStore.edit { it[KEY_MENU_TRIGGER] = trigger }
     }
 
-    /** 菜单样式：canary=浮动深色圆角卡片，murexide=MD3 下拉菜单；默认 canary */
-    val menuStyleFlow: Flow<String> = context.settingsStore.data.map {
-        it[KEY_MENU_STYLE] ?: "canary"
+    /** 菜单圆角（dp）：0..28，默认 16 */
+    val menuCornerFlow: Flow<Float> = context.settingsStore.data.map {
+        it[KEY_MENU_CORNER] ?: 16f
     }
 
-    suspend fun setMenuStyle(style: String) {
-        context.settingsStore.edit { it[KEY_MENU_STYLE] = style }
+    suspend fun setMenuCorner(value: Float) {
+        context.settingsStore.edit { it[KEY_MENU_CORNER] = value }
+    }
+
+    /** 菜单模糊倍率：0..2，默认 1 */
+    val menuBlurFlow: Flow<Float> = context.settingsStore.data.map {
+        it[KEY_MENU_BLUR] ?: 1f
+    }
+
+    suspend fun setMenuBlur(value: Float) {
+        context.settingsStore.edit { it[KEY_MENU_BLUR] = value }
+    }
+
+    /** 菜单液态玻璃效果开关：默认开启 */
+    val menuGlassFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_MENU_GLASS] ?: true
+    }
+
+    suspend fun setMenuGlass(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_MENU_GLASS] = enabled }
+    }
+
+    /** 菜单选项排行：逗号分隔的动作 key，默认 引用,复制,编辑,撤回 */
+    val menuOrderFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_MENU_ORDER] ?: "quote,copy,edit,recall"
+    }
+
+    suspend fun setMenuOrder(order: String) {
+        context.settingsStore.edit { it[KEY_MENU_ORDER] = order }
     }
 
     /** 左滑消息引用：默认开启 */

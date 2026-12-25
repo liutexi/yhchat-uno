@@ -432,3 +432,33 @@ data class CommentSendRequest(
 data class CommentLikeRequest(
     val id: Long
 )
+
+// ---------------- 金币增减记录 ----------------
+
+/** 金币记录分页请求：POST /v1/user/gold-coin-increase-decrease-record */
+@Serializable
+data class CoinRecordRequest(
+    val size: Int = 20,
+    val page: Int = 1
+)
+
+/** 一条金币增减记录 */
+@Serializable
+data class CoinRecordItem(
+    val id: Long = 0L,
+    @SerialName("userId") val userId: String = "",
+    val typ: Int = 0,
+    @SerialName("beforeAmount") val beforeAmount: Double = 0.0,
+    @SerialName("afterAmount") val afterAmount: Double = 0.0,
+    @SerialName("changeAmount") val changeAmount: Double = 0.0,
+    val reason: String = "",
+    val remark: String = "",
+    @SerialName("createTime") val createTime: Long = 0L
+)
+
+/** 金币记录响应 data：{ goldCoinRecord: [...], total: n } */
+@Serializable
+data class CoinRecordData(
+    @SerialName("goldCoinRecord") val records: List<CoinRecordItem> = emptyList(),
+    val total: Int = 0
+)

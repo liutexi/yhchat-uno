@@ -98,6 +98,7 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.common.isLargeScreenLayout
+import com.uno.yhchat.ui.mine.CoinRecordScreen
 import com.uno.yhchat.ui.mine.MineScreen
 import com.uno.yhchat.ui.settings.ChatBackgroundScreen
 import com.uno.yhchat.ui.settings.SettingsScreen
@@ -123,6 +124,8 @@ fun MainScreen(
     var groupInfoPage by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     // 编辑资料页：Pair(name, avatarUrl)，null=未打开
     var editProfileTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // 金币记录页是否在前台：Pair(当前余额)，null=未打开
+    var coinRecordBalance by remember { mutableStateOf<Double?>(null) }
     // 添加会话页是否在前台（从会话列表「+」进入）
     var showAddConversation by remember { mutableStateOf(false) }
     // 从「添加会话」进入资料主页时的上下文：(chatType, 申请备注)；普通从聊天进主页时为 null
@@ -147,8 +150,9 @@ fun MainScreen(
     val layers = rememberSaveableStateHolder()
 
     // 返回键：先退背景页，再退聊天页/设置页，最后才退出 App
-    BackHandler(enabled = openPostId != null || bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || showAddConversation || openedChat != null || showSettings) {
+    BackHandler(enabled = coinRecordBalance != null || openPostId != null || bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || showAddConversation || openedChat != null || showSettings) {
         when {
+            coinRecordBalance != null -> coinRecordBalance = null
             openPostId != null -> openPostId = null
             showAddConversation -> showAddConversation = false
             bgPage != null -> bgPage = null
@@ -218,6 +222,7 @@ fun MainScreen(
                             onOpenChat = { openedChat = it },
                             onAddConversation = { showAddConversation = true },
                             onOpenPost = { openPostId = it },
+                            onOpenCoinRecords = { coinRecordBalance = it },
                             onOpenSettings = { showSettings = true },
                             onEditProfile = { name, avatar -> editProfileTarget = name to avatar },
                             profileRefreshToken = profileRefreshToken,
@@ -406,6 +411,27 @@ fun MainScreen(
             }
         }
 
+        // 金币记录页：整屏平推覆盖，从「我的」金币卡片进入
+        androidx.compose.animation.AnimatedContent(
+            targetState = coinRecordBalance,
+            transitionSpec = {
+                val forward = targetState != null
+                Motion.tabPushIn(forward, screenSlidePx, motionConfig) togetherWith
+                    Motion.tabPushOut(forward, screenSlidePx, motionConfig)
+            },
+            label = "coin-record-layer",
+            modifier = Modifier.fillMaxSize().clipToBounds()
+        ) { balance ->
+            if (balance != null) {
+                CoinRecordScreen(
+                    currentCoin = balance,
+                    onBack = { coinRecordBalance = null },
+                    onSessionExpired = onSessionExpired,
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                )
+            }
+        }
+
         // 文章详情页：整屏平推覆盖，从社区列表 / 会话链接进入
         androidx.compose.animation.AnimatedContent(
             targetState = openPostId,
@@ -435,6 +461,7 @@ private fun MainTabs(
     onOpenChat: (Conversation) -> Unit,
     onAddConversation: () -> Unit = {},
     onOpenPost: (Long) -> Unit = {},
+    onOpenCoinRecords: (Double) -> Unit = {},
     onOpenSettings: () -> Unit,
     onEditProfile: (String, String) -> Unit,
     profileRefreshToken: Int,
@@ -559,6 +586,7 @@ private fun MainTabs(
                                 else -> MineScreen(
                                     onLoggedOut = onSessionExpired,
                                     onOpenSettings = onOpenSettings,
+                                    onOpenCoinRecords = onOpenCoinRecords,
                                     onEditProfile = onEditProfile,
                                     profileRefreshToken = profileRefreshToken
                                 )

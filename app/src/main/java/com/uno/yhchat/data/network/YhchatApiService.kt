@@ -6,6 +6,8 @@
 package com.uno.yhchat.data.network
 
 import com.uno.yhchat.data.model.ApiResponse
+import com.uno.yhchat.data.model.CoinRecordData
+import com.uno.yhchat.data.model.CoinRecordRequest
 import com.uno.yhchat.data.model.CommentLikeRequest
 import com.uno.yhchat.data.model.CommentListData
 import com.uno.yhchat.data.model.CommentListRequest
@@ -372,4 +374,11 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: CommentLikeRequest
     ): Response<ApiResponse<Unit>>
+
+    /** 金币增减记录（分页） */
+    @POST("v1/user/gold-coin-increase-decrease-record")
+    suspend fun getCoinRecords(
+        @Header("token") token: String,
+        @Body request: CoinRecordRequest
+    ): Response<ApiResponse<CoinRecordData>>
 }

@@ -87,6 +87,7 @@ import dev.chrisbanes.haze.rememberHazeState
 fun MineScreen(
     onLoggedOut: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenCoinRecords: (Double) -> Unit = {},
     onEditProfile: (String, String) -> Unit = { _, _ -> },
     profileRefreshToken: Int = 0,
     modifier: Modifier = Modifier
@@ -155,6 +156,7 @@ fun MineScreen(
         when {
             state.profile != null -> MineContent(
                 profile = state.profile!!,
+                onOpenCoinRecords = onOpenCoinRecords,
                 onEditProfile = {
                     onEditProfile(state.profile!!.name, state.profile!!.avatarUrl)
                 }
@@ -245,14 +247,18 @@ private fun MineHeader(
 // 内容区：信息卡 → 数据看板 → 列表 → 金币（退出登录已移到设置）
 // ------------------------------------------------------------
 @Composable
-private fun MineContent(profile: UserInfo, onEditProfile: () -> Unit) {
+private fun MineContent(
+    profile: UserInfo,
+    onOpenCoinRecords: (Double) -> Unit,
+    onEditProfile: () -> Unit
+) {
     ProfileCard(profile = profile, onEdit = onEditProfile)
     Spacer(Modifier.height(16.dp))
     StatsRow(profile = profile)
     Spacer(Modifier.height(16.dp))
     DetailList(profile = profile)
     Spacer(Modifier.height(16.dp))
-    CoinCard(coin = profile.coin)
+    CoinCard(coin = profile.coin, onClick = { onOpenCoinRecords(profile.coin) })
     Spacer(Modifier.height(10.dp))
 }
 
@@ -573,14 +579,14 @@ private fun FaintDivider() {
 // 2.5 金币入口：独立卡片 + 金币图标 + 数值 + 右箭头
 // ------------------------------------------------------------
 @Composable
-private fun CoinCard(coin: Double) {
+private fun CoinCard(coin: Double, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         color = colors.surfaceContainerLow,
         shape = RoundedCornerShape(24.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {}
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
