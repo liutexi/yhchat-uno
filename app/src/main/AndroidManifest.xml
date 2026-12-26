@@ -17,6 +17,8 @@
     <!-- NFC 卡片解锁（读取交通卡等标签 UID） -->
     <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Android 9 及以下保存聊天截图到相册所需 -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
 
     <application
@@ -35,6 +37,17 @@
             android:exported="false"
             android:theme="@style/Theme.Uno.Transparent"
             android:noHistory="true" />
+
+        <!-- 生成长图分享：缓存截图通过 FileProvider 暴露给分享目标 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- 主 Activity 只作为 alias 的 target，不直接进桌面 -->
         <activity

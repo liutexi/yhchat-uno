@@ -77,6 +77,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Edit
@@ -401,6 +404,14 @@ fun ChatScreen(
     var quoteTarget by remember { mutableStateOf<QuoteTarget?>(null) }
     // 正在编辑的消息：非空时输入框进入编辑态，发送键改为「保存」
     var editingMsg by remember { mutableStateOf<ChatMessage?>(null) }
+    // 消息多选模式（用于生成聊天长截图，参照 Murexide 的选中消息截图）
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showScreenshotSheet by remember { mutableStateOf(false) }
+    BackHandler(enabled = selectionMode && !showScreenshotSheet) {
+        selectionMode = false
+        selectedMessageIds = emptySet()
+    }
     val clipboardManager = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
 
@@ -431,7 +442,14 @@ fun ChatScreen(
                 else -> MessageType.TEXT
             }
         },
-        onRecall = { msg -> viewModel.recallMessage(msg.msgId) }
+        onRecall = { msg -> viewModel.recallMessage(msg.msgId) },
+        onSelect = { msg ->
+            selectionMode = true
+            selectedMessageIds = setOf(msg.msgId)
+            quoteTarget = null
+            editingMsg = null
+            showExpressionPicker = false
+        }
     )
 
     // 消息按钮点击：按 actionType 分发——打开链接 / 复制文本 / 点击上报
@@ -580,7 +598,7 @@ fun ChatScreen(
                             lastSentMsgId = state.lastSentMsgId,
                             lastIncomingMsgId = state.lastIncomingMsgId,
                             menuTrigger = menuTrigger,
-                            swipeQuoteEnabled = swipeQuoteEnabled,
+                            swipeQuoteEnabled = swipeQuoteEnabled && !selectionMode,
                             onSwipeQuote = quoteMessage,
                             onLoadMore = viewModel::loadOlderMessages,
                             onResend = viewModel::resend,
@@ -606,9 +624,18 @@ fun ChatScreen(
                             highlightMsgId = state.highlightMsgId,
                             onJumpConsumed = { viewModel.consumeJump() },
                             topSpacing = 6.dp,
-                            bottomSpacing = 78.dp,
+                            bottomSpacing = if (selectionMode) 92.dp else 78.dp,
                             groupOwnerId = state.groupOwnerId,
                             groupAdminIds = state.groupAdminIds,
+                            selectionMode = selectionMode,
+                            selectedIds = selectedMessageIds,
+                            onToggleSelection = { msg ->
+                                selectedMessageIds = if (msg.msgId in selectedMessageIds) {
+                                    selectedMessageIds - msg.msgId
+                                } else {
+                                    selectedMessageIds + msg.msgId
+                                }
+                            },
                             onOpenPost = onOpenPost
                         )
 
@@ -627,6 +654,42 @@ fun ChatScreen(
                     }
                 }
 
+                if (selectionMode) {
+                    // 多选工具栏：取消 / 已选数量 / 全选
+                    val selectableIds = remember(state.messages) {
+                        state.messages
+                            .filter { it.contentType != MessageType.TIP && !it.isRecalled }
+                            .map { it.msgId }
+                            .toSet()
+                    }
+                    val allSelected = selectableIds.isNotEmpty() && selectedMessageIds.size >= selectableIds.size
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .background(colors.surface.copy(alpha = 0.96f))
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .zIndex(3f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = {
+                            selectionMode = false
+                            selectedMessageIds = emptySet()
+                        }) { Text("取消") }
+                        Text(
+                            text = "已选 ${selectedMessageIds.size} 条",
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface
+                        )
+                        TextButton(onClick = {
+                            selectedMessageIds = if (allSelected) emptySet() else selectableIds
+                        }) { Text(if (allSelected) "取消全选" else "全选") }
+                    }
+                } else {
                 // 顶栏覆盖层：液态玻璃开→玻璃胶囊（自带状态栏避让），关闭→通栏毛玻璃（含状态栏区域模糊）
                 // 下方叠加看板面板（Murexide BoardPanel），展开时透出下方消息采样毛玻璃
                 Column(
@@ -677,11 +740,42 @@ fun ChatScreen(
                         }
                     }
                 }
+                }
             }
         }
 
-        // 底部：内联表情面板（展开时贴在输入栏上方）+ 悬浮输入栏
+        // 底部：多选时替换为生成截图操作栏；否则显示表情面板 + 输入栏
         Column(modifier = Modifier.align(Alignment.BottomCenter)) {
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .glassControl(
+                            shape = RoundedCornerShape(26.dp),
+                            liquidBackdrop = liquidBackdrop,
+                            hazeState = hazeState,
+                            useGlassBar = liquidGlassEnabled,
+                            isInteractive = false
+                        )
+                        .padding(8.dp)
+                ) {
+                    Button(
+                        onClick = { if (selectedMessageIds.isNotEmpty()) showScreenshotSheet = true },
+                        enabled = selectedMessageIds.isNotEmpty(),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Image,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("生成截图（${selectedMessageIds.size}）")
+                    }
+                }
+            } else {
             if (showExpressionPicker) {
                 ExpressionPanel(
                     onPickExpression = { code -> input = input + code },
@@ -719,8 +813,28 @@ fun ChatScreen(
                 isLargeScreen = isLargeScreen,
                 hazeState = hazeState
             )
+            }
         }
 
+        if (showScreenshotSheet) {
+            val selectedMessages = remember(selectedMessageIds, state.messages) {
+                state.messages.filter { it.msgId in selectedMessageIds }
+            }
+            ChatScreenshotSheet(
+                messages = selectedMessages,
+                chatName = conversation.name,
+                chatId = conversation.chatId,
+                chatAvatar = conversation.avatarUrl,
+                chatType = conversation.chatType,
+                ownerId = state.groupOwnerId,
+                adminIds = state.groupAdminIds,
+                isUno = bubbleStyle == BubbleStyle.UNO,
+                bubbleOpacity = bubbleOpacity,
+                isDay = colors.background.luminance() > 0.5f,
+                myAvatarUrl = state.myAvatarUrl,
+                onDismiss = { showScreenshotSheet = false }
+            )
+        }
     }
     }
 
@@ -1144,6 +1258,9 @@ private fun MessageList(
     bottomSpacing: Dp = 10.dp,
     groupOwnerId: String = "",
     groupAdminIds: Set<String> = emptySet(),
+    selectionMode: Boolean = false,
+    selectedIds: Set<String> = emptySet(),
+    onToggleSelection: (ChatMessage) -> Unit = {},
     onOpenPost: (Long) -> Unit = {}
 ) {
     // 悬浮输入栏占据底部空间，列表内容需要让出这段距离，避免最后一条被遮挡
@@ -1243,13 +1360,16 @@ private fun MessageList(
                     settings = settings,
                     onEditClick = { onEditClick(message) },
                     menuTrigger = menuTrigger,
-                    swipeQuoteEnabled = swipeQuoteEnabled,
+                    swipeQuoteEnabled = swipeQuoteEnabled && !selectionMode,
                     onSwipeQuote = { onSwipeQuote(message) },
                     menuConfig = menuConfig,
                     canModerate = canModerate,
                     messageMenuHandlers = messageMenuHandlers,
                     onQuoteClick = onQuoteClick,
                     onButtonClick = onButtonClick,
+                    selectionMode = selectionMode,
+                    selected = message.msgId in selectedIds,
+                    onToggleSelect = { onToggleSelection(message) },
                     roleLabel = when {
                         isGroup && !message.isOutgoing && groupOwnerId.isNotBlank() &&
                                 message.sender.id == groupOwnerId -> "群主"
@@ -1425,6 +1545,9 @@ private fun MessageRow(
     onQuoteClick: (String) -> Unit,
     onButtonClick: (MessageButton, ChatMessage) -> Unit,
     roleLabel: String? = null,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
     onOpenPost: (Long) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1615,6 +1738,9 @@ private fun MessageRow(
                 onQuoteClick = onQuoteClick,
                 onButtonClick = onButtonClick,
                 roleLabel = roleLabel,
+                selectionMode = selectionMode,
+                selected = selected,
+                onToggleSelect = onToggleSelect,
                 onOpenPost = onOpenPost,
                 onVideoClick = onVideoClick
             )
@@ -1692,6 +1818,9 @@ private fun MessageBubble(
     onQuoteClick: (String) -> Unit,
     onButtonClick: (MessageButton, ChatMessage) -> Unit,
     roleLabel: String? = null,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
     onOpenPost: (Long) -> Unit = {},
     onVideoClick: (String) -> Unit = {}
 ) {
@@ -1789,11 +1918,37 @@ private fun MessageBubble(
                 .widthIn(max = if (isHtml) HtmlBubbleMaxWidth else BubbleMaxWidth)
                 .combinedClickable(
                     // 触发方式可配置：单击或长按气泡本体弹出操作菜单（对齐 Murexide）
-                    onClick = { if (menuTrigger == "single_click") showMenu = true },
-                    onLongClick = { if (menuTrigger != "single_click") showMenu = true }
+                    // 多选模式下点击/长按都切换选中状态
+                    onClick = {
+                        if (selectionMode) onToggleSelect()
+                        else if (menuTrigger == "single_click") showMenu = true
+                    },
+                    onLongClick = {
+                        if (selectionMode) onToggleSelect()
+                        else if (menuTrigger != "single_click") showMenu = true
+                    }
                 )
         ) {
             Column {
+                if (selectionMode) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 10.dp, top = 6.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Icon(
+                            imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            contentDescription = if (selected) "已选择" else "未选择",
+                            tint = if (selected) {
+                                if (outgoing) colors.onPrimary else colors.primary
+                            } else {
+                                textColor.copy(alpha = 0.55f)
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 // Material3 DropdownMenu 挂在气泡内作为锚点，动画/定位/点外关闭都由 MD3 处理
                 MessageMenuDropdown(
                     message = message,
@@ -2550,7 +2705,7 @@ private fun PostBubble(
 }
 
 @Composable
-private fun MarkdownBubble(
+internal fun MarkdownBubble(
     text: String,
     textColor: Color,
     linkColor: Color,
@@ -3216,7 +3371,8 @@ private data class MessageMenuCallbacks(
     val onQuote: () -> Unit,
     val onCopy: () -> Unit,
     val onEdit: () -> Unit,
-    val onRecall: () -> Unit
+    val onRecall: () -> Unit,
+    val onSelect: () -> Unit
 )
 
 /** 一条菜单动作的定义：key + 图标 + 文案 + 是否危险色。 */
@@ -3233,6 +3389,7 @@ internal val MENU_ACTION_META: List<Triple<String, androidx.compose.ui.graphics.
     Triple("quote", Icons.Default.Share, "引用"),
     Triple("copy", Icons.Default.Create, "复制"),
     Triple("edit", Icons.Default.Edit, "编辑"),
+    Triple("select", Icons.Default.Checklist, "多选"),
     Triple("recall", Icons.AutoMirrored.Filled.ArrowBack, "撤回")
 )
 
@@ -3263,6 +3420,8 @@ private fun messageActions(
         actions += MenuAction("edit", Icons.Default.Edit, "编辑", onClick = c.onEdit)
     }
     // 撤回：自己的消息始终可撤；群管理员/群主还能撤回成员与机器人的消息
+    // 多选：进入多选模式并生成聊天长截图（对齐 Murexide 的截图入口）
+    actions += MenuAction("select", Icons.Default.Checklist, "多选", onClick = c.onSelect)
     if (message.isOutgoing || canModerate) {
         actions += MenuAction(
             "recall",
@@ -3281,7 +3440,8 @@ private data class MessageMenuHandlers(
     val onQuote: (ChatMessage) -> Unit,
     val onCopy: (ChatMessage) -> Unit,
     val onEdit: (ChatMessage) -> Unit,
-    val onRecall: (ChatMessage) -> Unit
+    val onRecall: (ChatMessage) -> Unit,
+    val onSelect: (ChatMessage) -> Unit
 )
 
 /**
@@ -3307,7 +3467,8 @@ private fun MessageMenuDropdown(
         onQuote = { handlers.onQuote(message); onDismissRequest() },
         onCopy = { handlers.onCopy(message); onDismissRequest() },
         onEdit = { handlers.onEdit(message); onDismissRequest() },
-        onRecall = { handlers.onRecall(message); onDismissRequest() }
+        onRecall = { handlers.onRecall(message); onDismissRequest() },
+        onSelect = { handlers.onSelect(message); onDismissRequest() }
     )
     val actions = messageActions(message, callbacks, canModerate, menuConfig.order)
 
