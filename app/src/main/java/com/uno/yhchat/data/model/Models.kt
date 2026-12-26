@@ -328,7 +328,9 @@ data class Conversation(
     val unreadCount: Int = 0,
     val isPinned: Boolean = false,
     val isAt: Boolean = false,          // 是否被 @
-    val isDoNotDisturb: Boolean = false // 免打扰
+    val isDoNotDisturb: Boolean = false, // 免打扰
+    /** 认证等级：0 未认证 / 1 官方认证 / 2 地区认证 / 其它 >0 已认证 */
+    val certificationLevel: Int = 0
 )
 
 /** 通讯录联系人：好友 / 群聊 / 机器人统一模型 */

@@ -232,7 +232,8 @@ object ProtoDecoder {
         lastMessageTime = if (sendTimestamp > 0) sendTimestamp * 1000 else timestampMs,
         unreadCount = unreadMsg,
         isAt = at,
-        isDoNotDisturb = doNotDisturb
+        isDoNotDisturb = doNotDisturb,
+        certificationLevel = certificationLevel
     )
 
     /**

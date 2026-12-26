@@ -108,6 +108,7 @@ import com.uno.yhchat.data.model.StickyItem
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.AppLoadingIndicator
+import com.uno.yhchat.ui.common.CertificationBadge
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.formatConversationTime
 import com.uno.yhchat.ui.theme.LocalHazeState
@@ -354,7 +355,8 @@ fun ChatListScreen(
                                                 chatType = sticky.chatType,
                                                 name = sticky.chatName,
                                                 avatarUrl = sticky.avatarUrl,
-                                                isPinned = true
+                                                isPinned = true,
+                                                certificationLevel = sticky.certificationLevel
                                             )
                                         )
                                     },
@@ -546,7 +548,8 @@ private fun ConversationRow(
         Avatar(
             name = conversation.name,
             url = conversation.avatarUrl,
-            unreadCount = conversation.unreadCount
+            unreadCount = conversation.unreadCount,
+            certificationLevel = conversation.certificationLevel
         )
 
         Spacer(Modifier.width(14.dp))
@@ -587,7 +590,8 @@ private fun ConversationRow(
 private fun Avatar(
     name: String,
     url: String,
-    unreadCount: Int
+    unreadCount: Int,
+    certificationLevel: Int = 0
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -596,6 +600,15 @@ private fun Avatar(
             url = url,
             size = 52.dp,
             contentDescription = name.takeIf { it.isNotBlank() }
+        )
+
+        // 认证徽标：官方 / 地区 / 已认证，叠在头像右下角
+        CertificationBadge(
+            level = certificationLevel,
+            size = 18.dp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 2.dp, y = 2.dp)
         )
 
         // 未读角标：叠在头像右上角的正圆（固定边长 → CircleShape 裁出标准圆）
@@ -798,6 +811,13 @@ private fun StickyListLayout(
                                 size = 44.dp,
                                 contentDescription = sticky.chatName.takeIf { it.isNotBlank() }
                             )
+                            CertificationBadge(
+                                level = sticky.certificationLevel,
+                                size = 15.dp,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .offset(x = 2.dp, y = 2.dp)
+                            )
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -908,6 +928,13 @@ private fun StickyAvatarCard(
                     url = sticky.avatarUrl,
                     size = if (withName) 48.dp else 44.dp,
                     contentDescription = sticky.chatName.takeIf { it.isNotBlank() }
+                )
+                CertificationBadge(
+                    level = sticky.certificationLevel,
+                    size = 15.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 2.dp, y = 2.dp)
                 )
             }
             if (withName) {
