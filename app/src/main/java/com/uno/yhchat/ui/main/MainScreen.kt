@@ -90,6 +90,7 @@ import com.uno.yhchat.ui.profile.BotProfileScreen
 import com.uno.yhchat.ui.profile.GroupInfoScreen
 import com.uno.yhchat.ui.profile.EditProfileScreen
 import com.uno.yhchat.ui.contacts.ContactsScreen
+import com.uno.yhchat.ui.discover.DiscoverScreen
 import com.uno.yhchat.ui.community.CommunityScreen
 import com.uno.yhchat.ui.community.PostDetailScreen
 import com.uno.yhchat.ui.common.Motion
@@ -245,6 +246,8 @@ fun MainScreen(
                             onOpenChat = { openedChat = it },
                             onAddConversation = { showAddConversation = true },
                             onOpenPost = { openPostId = it },
+                            onOpenBotProfile = { id, name, avatar -> botProfilePage = Triple(id, name, avatar) },
+                            onOpenGroupInfo = { id, name, avatar -> groupInfoPage = Triple(id, name, avatar) },
                             onOpenCoinRecords = { coinRecordBalance = it },
                             onOpenSettings = { showSettings = true },
                             onEditProfile = { name, avatar -> editProfileTarget = name to avatar },
@@ -485,6 +488,8 @@ private fun MainTabs(
     onOpenChat: (Conversation) -> Unit,
     onAddConversation: () -> Unit = {},
     onOpenPost: (Long) -> Unit = {},
+    onOpenBotProfile: (String, String, String) -> Unit = { _, _, _ -> },
+    onOpenGroupInfo: (String, String, String) -> Unit = { _, _, _ -> },
     onOpenCoinRecords: (Double) -> Unit = {},
     onOpenSettings: () -> Unit,
     onEditProfile: (String, String) -> Unit,
@@ -621,7 +626,11 @@ private fun MainTabs(
                                     onSessionExpired = onSessionExpired,
                                     onOpenPost = onOpenPost
                                 )
-                                3 -> ComingSoonScreen("发现")
+                                3 -> DiscoverScreen(
+                                    onSessionExpired = onSessionExpired,
+                                    onOpenBotProfile = onOpenBotProfile,
+                                    onOpenGroupInfo = onOpenGroupInfo
+                                )
 
                                 else -> MineScreen(
                                     onLoggedOut = onSessionExpired,

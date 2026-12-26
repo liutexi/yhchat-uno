@@ -6,6 +6,11 @@
 package com.uno.yhchat.data.network
 
 import com.uno.yhchat.data.model.ApiResponse
+import com.uno.yhchat.data.model.DiscoverGroupRecommendRequest
+import com.uno.yhchat.data.model.DiscoverGroupRecommendData
+import com.uno.yhchat.data.model.DiscoverGroupCategoryData
+import com.uno.yhchat.data.model.DiscoverBotStoreData
+import com.uno.yhchat.data.model.DiscoverBannerData
 import com.uno.yhchat.data.model.CoinRecordData
 import com.uno.yhchat.data.model.CoinRecordRequest
 import com.uno.yhchat.data.model.CommentLikeRequest
@@ -347,6 +352,35 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: GroupTagListRequest
     ): Response<ApiResponse<GroupTagListData>>
+
+    // ---------------- 发现（JSON）----------------
+
+    /** 机器人轮播（body 传 {}） */
+    @POST("v1/bot/banner")
+    suspend fun getBotBanners(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ApiResponse<DiscoverBannerData>>
+
+    /** 机器人广场列表（body 传 {}） */
+    @POST("v1/bot/new-list")
+    suspend fun getBotNewList(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ApiResponse<DiscoverBotStoreData>>
+
+    /** 群聊分类（GET） */
+    @GET("v1/group/category")
+    suspend fun getGroupCategories(
+        @Header("token") token: String
+    ): Response<ApiResponse<DiscoverGroupCategoryData>>
+
+    /** 推荐群聊：按分类 ID 与关键词 */
+    @POST("v1/group/recommend/list")
+    suspend fun getRecommendedGroups(
+        @Header("token") token: String,
+        @Body request: DiscoverGroupRecommendRequest
+    ): Response<ApiResponse<DiscoverGroupRecommendData>>
 
     // ---------------- 社区文章（JSON）----------------
 
