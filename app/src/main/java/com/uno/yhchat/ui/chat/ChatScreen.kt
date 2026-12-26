@@ -80,6 +80,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoCall
@@ -245,10 +246,13 @@ private object MessageType {
     const val TEXT = 1
     const val IMAGE = 2
     const val MARKDOWN = 3
-    const val HTML = 8
+    const val FILE = 4
+    const val FORM = 5
     const val EXPRESSION = 7
+    const val HTML = 8
     const val TIP = 9
     const val VIDEO = 10
+    const val A2UI = 14
 
     /**
      * 能按纯文本渲染的类型。
@@ -372,6 +376,10 @@ fun ChatScreen(
     val videoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri -> if (uri != null) viewModel.sendImage(context, uri) }
+    // 文件单独入口
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> if (uri != null) viewModel.sendFile(context, uri) }
 
     // 编辑历史弹窗：正在查看的消息 msgId + 历史条目
     var editHistoryMsgId by remember { mutableStateOf<String?>(null) }
@@ -660,6 +668,7 @@ fun ChatScreen(
                 onSend = doSend,
                 onPickImage = { imagePicker.launch("image/*") },
                 onPickVideo = { videoPicker.launch("video/*") },
+                onPickFile = { filePicker.launch("*/*") },
                 onExpressionClick = { showExpressionPicker = !showExpressionPicker },
                 quote = quoteTarget,
                 onCancelQuote = { quoteTarget = null },
@@ -1521,6 +1530,8 @@ private fun MessageBubble(
     val buttonRows = remember(message.content.buttons) { parseMessageButtons(message.content.buttons) }
     // 菜单展开状态由气泡自身持有：DropdownMenu 以当前气泡为锚点，自带缩放/淡入淡出动画
     var showMenu by remember(message.msgId) { mutableStateOf(false) }
+    // 文件下载安全提示：点文件气泡的下载按钮后确认再下载
+    var showDownloadWarning by remember(message.msgId) { mutableStateOf(false) }
     // 两种风格的核心差异：经典用淡紫容器色，Uno 原创用实心主色气泡
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
 
@@ -1531,6 +1542,9 @@ private fun MessageBubble(
     val isMarkdown = message.contentType == MessageType.MARKDOWN
     val isHtml = message.contentType == MessageType.HTML
     val isVideo = message.contentType == MessageType.VIDEO && message.content.videoUrl.isNotBlank()
+    val isFile = message.contentType == MessageType.FILE &&
+            (message.content.fileUrl.isNotBlank() || message.content.fileName.isNotBlank())
+    val isA2ui = message.contentType == MessageType.A2UI || message.contentType == MessageType.FORM
     val isMedia = isImage || isVideo
 
     // 经典风格：18dp 大圆角 + 组内粘连 + 仅组底收直角画四分之一圆尾巴。
@@ -1615,6 +1629,19 @@ private fun MessageBubble(
                     canModerate = canModerate,
                     handlers = messageMenuHandlers
                 )
+                if (showDownloadWarning) {
+                    val context = LocalContext.current
+                    val fileName = message.content.fileName.ifBlank { "文件" }
+                    FileDownloadWarningDialog(
+                        fileName = fileName,
+                        isApk = fileName.endsWith(".apk", ignoreCase = true),
+                        onDismiss = { showDownloadWarning = false },
+                        onConfirm = {
+                            showDownloadWarning = false
+                            startFileDownload(context, message.content.fileUrl, fileName)
+                        }
+                    )
+                }
                 // 发送者名称 + 用户标签（仅群聊组首显示）；TextBubble 内部不再重复绘制名称
                 if (showSenderName) {
                     SenderHeader(
@@ -1623,6 +1650,15 @@ private fun MessageBubble(
                         tags = message.sender.tags,
                         showTags = settings.showTags,
                         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                    )
+                }
+                // 机器人指令名角标：如 "/帮助"，对齐 Murexide 指令消息展示
+                if (message.cmdName.isNotBlank()) {
+                    Text(
+                        text = "/${message.cmdName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = textColor.copy(alpha = 0.65f),
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)
                     )
                 }
                 // 引用卡片：有引用文本或引用图片时才显示，贴着气泡顶部
@@ -1687,6 +1723,19 @@ private fun MessageBubble(
                         ),
                         onUriClick = { url -> runCatching { uriHandler.openUri(url) } },
                         onImageClick = onImageClick
+                    )
+                } else if (isFile) {
+                    FileBubble(
+                        message = message,
+                        contentColor = textColor,
+                        accentColor = if (outgoing) textColor else colors.primary,
+                        onDownloadClick = { showDownloadWarning = true }
+                    )
+                } else if (isA2ui) {
+                    BotInstructionBubble(
+                        raw = message.content.text.ifBlank { message.content.buttons },
+                        contentColor = textColor,
+                        accentColor = if (outgoing) textColor else colors.primary
                     )
                 } else if (!MessageType.isTextual(message.contentType)) {
                     UnsupportedBubble(contentColor = textColor)
@@ -2604,6 +2653,7 @@ private fun ChatInputBar(
     onSend: () -> Unit,
     onPickImage: () -> Unit,
     onPickVideo: () -> Unit,
+    onPickFile: () -> Unit = {},
     onExpressionClick: () -> Unit,
     quote: QuoteTarget? = null,
     onCancelQuote: () -> Unit = {},
@@ -2810,6 +2860,16 @@ private fun ChatInputBar(
                     onClick = {
                         showMediaMenu = false
                         onPickVideo()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("文件") },
+                    leadingIcon = {
+                        Icon(Icons.Default.InsertDriveFile, null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                    },
+                    onClick = {
+                        showMediaMenu = false
+                        onPickFile()
                     }
                 )
             }

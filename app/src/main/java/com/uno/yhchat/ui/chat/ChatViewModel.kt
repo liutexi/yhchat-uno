@@ -665,6 +665,59 @@ class ChatViewModel(
         }
     }
 
+    /** 选文件后发送：上传七牛 chat68-file 桶，再以 contentType=4 发出文件消息。 */
+    fun sendFile(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUploadingImage = true, uploadProgress = 0f, toast = null) }
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+
+                val result = QiniuUploader.uploadFile(context.applicationContext, uri, token) { p ->
+                    _uiState.update { it.copy(uploadProgress = p) }
+                }
+                val msgId = UUID.randomUUID().toString().replace("-", "")
+                val pending = ChatMessage(
+                    msgId = msgId,
+                    chatId = chatId,
+                    sender = Sender(type = 1, avatarUrl = _uiState.value.myAvatarUrl),
+                    direction = "right",
+                    contentType = CONTENT_TYPE_FILE,
+                    content = MessageContent(
+                        fileName = result.fileName,
+                        fileUrl = result.url,
+                        fileSize = result.size
+                    ),
+                    sendTimestampMs = System.currentTimeMillis(),
+                    msgSeq = Long.MAX_VALUE,
+                    isSending = true
+                )
+                _uiState.update {
+                    it.copy(
+                        isUploadingImage = false,
+                        uploadProgress = 0f,
+                        messages = it.messages + pending,
+                        lastSentMsgId = msgId
+                    )
+                }
+                dispatchFile(msgId, result.key, result.fileName, result.size)
+            } catch (e: SessionExpiredException) {
+                _uiState.update {
+                    it.copy(isUploadingImage = false, uploadProgress = 0f, toast = "登录已过期")
+                }
+                handleSessionExpired()
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isUploadingImage = false,
+                        uploadProgress = 0f,
+                        toast = "发送失败：${e.message ?: "未知错误"}"
+                    )
+                }
+            }
+        }
+    }
+
     /** 判断 Uri 是否为视频：优先 mime，其次文件扩展名。 */
     private fun isVideoUri(context: Context, uri: Uri): Boolean {
         val mime = context.contentResolver.getType(uri).orEmpty()
@@ -803,6 +856,47 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * 发送文件消息：content.file_name(4) / file_url(5) / file_size(18)，content_type = 4。
+     * file_url 填七牛 key，展示端由 fileDisplayUrl 拼文件 CDN 域名。
+     */
+    private fun dispatchFile(msgId: String, fileKey: String, fileName: String, fileSize: Long) {
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+
+                val contentBuilder = Content.newBuilder()
+                    .setFileName(fileName)
+                    .setFileUrl(fileKey)
+                    .setFileSize(fileSize)
+                val payload = MsgSendRequest.newBuilder()
+                    .setMsgId(msgId)
+                    .setChatId(chatId)
+                    .setChatTypeValue(chatType)
+                    .setContentTypeValue(CONTENT_TYPE_FILE)
+                    .setContent(contentBuilder.build())
+                    .build()
+
+                val response = ApiClient.apiService.sendMessage(
+                    token,
+                    payload.toByteArray().toRequestBody(PROTO_MEDIA_TYPE)
+                )
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+
+                val bytes = response.body()?.bytes() ?: throw IOException("发送响应为空")
+                val seq = ProtoDecoder.decodeMsgSend(bytes).getOrThrow()
+                updateMessage(msgId) { it.copy(msgSeq = seq, isSending = false, isFailed = false) }
+            } catch (e: SessionExpiredException) {
+                updateMessage(msgId) { it.copy(isSending = false, isFailed = true) }
+                handleSessionExpired()
+            } catch (e: Exception) {
+                updateMessage(msgId) { it.copy(isSending = false, isFailed = true) }
+            }
+        }
+    }
+
     /** 发送视频消息：Content 字段 19（video_url）= 七牛 key，content_type = 10 */
     private fun dispatchVideo(msgId: String, videoKey: String) {
         viewModelScope.launch {
@@ -906,6 +1000,9 @@ class ChatViewModel(
 
         /** ContentType.CONTENT_TYPE_IMAGE */
         const val CONTENT_TYPE_IMAGE = 2
+
+        /** ContentType.CONTENT_TYPE_FILE */
+        const val CONTENT_TYPE_FILE = 4
 
         /** ContentType.CONTENT_TYPE_VIDEO */
         const val CONTENT_TYPE_VIDEO = 10

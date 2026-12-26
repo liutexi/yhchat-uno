@@ -39,6 +39,12 @@ object QiniuUploader {
     private const val VIDEO_BUCKET = "chat68-video"
     private const val VIDEO_BASE_URL = "https://chat-video1.jwznb.com"
 
+    // 文件：qiniu-token2 桶，上传 z2，展示 chat-file（对齐 Murexide 已验证配置）
+    private const val FILE_TOKEN_URL = "https://chat-go.jwzhd.com/v1/misc/qiniu-token2"
+    private const val FILE_DEFAULT_HOST = "upload-z2.qiniup.com"
+    private const val FILE_BUCKET = "chat68-file"
+    private const val FILE_BASE_URL = "https://chat-file.jwznb.com"
+
     private val json = Json { ignoreUnknownKeys = true }
     private val client = OkHttpClient.Builder()
         .connectTimeout(60, TimeUnit.SECONDS)
@@ -47,7 +53,21 @@ object QiniuUploader {
         .build()
 
     /** 上传结果：key 是七牛对象 key，url 是可直接显示的完整地址 */
-    data class UploadResult(val key: String, val url: String)
+    data class UploadResult(val key: String, val url: String, val fileName: String = "", val size: Long = 0L)
+
+    /** 从 Uri 读取原始文件名（用于文件消息展示） */
+    fun displayFileName(context: Context, uri: Uri): String {
+        var name: String? = null
+        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) name = c.getString(idx)
+            }
+        }
+        return name?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.takeIf { it.isNotBlank() }
+            ?: "file_${System.currentTimeMillis()}"
+    }
 
     /**
      * 从 Uri 读取图片并上传到七牛。
@@ -170,6 +190,49 @@ object QiniuUploader {
 
         val url = if (key.startsWith("http")) key else "$VIDEO_BASE_URL/$key"
         UploadResult(key = key, url = url)
+    }
+
+    /**
+     * 上传任意文件到七牛（文件消息）：走 qiniu-token2 / chat68-file 桶，
+     * key 用「文件 md5.原扩展名」，展示域名 chat-file.jwznb.com。
+     */
+    suspend fun uploadFile(
+        context: Context,
+        uri: Uri,
+        userToken: String,
+        onProgress: (Float) -> Unit = {}
+    ): UploadResult = withContext(Dispatchers.IO) {
+        if (userToken.isBlank()) throw IOException("登录凭证为空")
+
+        val bytes = readBytes(context, uri)
+        if (bytes.isEmpty()) throw IOException("文件内容为空")
+        val fileName = displayFileName(context, uri)
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            .takeIf { it.isNotBlank() && it.matches(Regex("[a-z0-9]{1,16}")) } ?: "bin"
+        val key = md5Hex(bytes) + "." + ext
+
+        val uploadToken = getUploadToken(userToken, FILE_TOKEN_URL)
+        val host = queryUploadHost(uploadToken, FILE_DEFAULT_HOST, FILE_BUCKET)
+        onProgress(0.1f)
+
+        val mediaType = "application/octet-stream".toMediaTypeOrNull()
+            ?: throw IOException("媒体类型无效")
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("token", uploadToken)
+            .addFormDataPart("key", key)
+            .addFormDataPart("file", fileName, bytes.toRequestBody(mediaType))
+            .build()
+
+        val uploadResp = post("https://$host", body)
+        val finalResp = if (!uploadResp.first && uploadResp.second.contains("no such domain", true)) {
+            post("https://$FILE_DEFAULT_HOST", body)
+        } else uploadResp
+        if (!finalResp.first) throw IOException("上传失败: ${finalResp.second.take(200)}")
+        onProgress(1f)
+
+        val url = if (key.startsWith("http")) key else "$FILE_BASE_URL/$key"
+        UploadResult(key = key, url = url, fileName = fileName, size = bytes.size.toLong())
     }
 
     private fun inferVideoExtension(context: Context, uri: Uri): String {

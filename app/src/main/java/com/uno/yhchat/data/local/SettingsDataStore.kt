@@ -61,6 +61,8 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_MENU_ORDER = stringPreferencesKey("message_menu_order")
         // 左滑消息引用
         private val KEY_SWIPE_QUOTE = booleanPreferencesKey("swipe_quote")
+        // 会话列表顶部模糊（滚动时透出模糊的列表内容）
+        private val KEY_CHAT_LIST_TOP_BLUR = booleanPreferencesKey("chat_list_top_blur")
         // 指纹解锁：启动时需指纹验证（默认关闭）
         private val KEY_FINGERPRINT_UNLOCK = booleanPreferencesKey("fingerprint_unlock")
         // NFC 卡片解锁：启动时贴已登记卡片解锁（默认关闭）
@@ -202,6 +204,15 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setSwipeQuote(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_SWIPE_QUOTE] = enabled }
+    }
+
+    /** 会话列表顶部模糊：默认开启 */
+    val chatListTopBlurFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_CHAT_LIST_TOP_BLUR] ?: true
+    }
+
+    suspend fun setChatListTopBlur(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_CHAT_LIST_TOP_BLUR] = enabled }
     }
 
     /** 指纹解锁：默认关闭 */

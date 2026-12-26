@@ -34,15 +34,17 @@ message WsMsg {
   WsContent content = 6;
   int32 content_type = 7;
   int64 timestamp = 8;              // 毫秒
-  WsCmd cmd = 9;
+  WsInstruction instruction = 9;    // 机器人指令（与官方 PushMessage 字段号一致）
   int64 delete_time = 10;           // >0 表示撤回
   string quote_msg_id = 11;
   int64 msg_seq = 12;
   int64 edit_time = 14;             // >0 表示被编辑
 
-  message WsCmd {
-    int64 id = 1;
-    string name = 2;
+  message WsInstruction {
+    int64 id = 1;               // 指令 ID
+    string name = 2;            // 指令名
+    string desc = 3;
+    int32 instruction_type = 4; // 1-普通 2-直发 5-自定义输入
   }
 
   message WsSender {

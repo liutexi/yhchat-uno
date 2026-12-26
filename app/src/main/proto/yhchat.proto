@@ -252,6 +252,14 @@ message ListMsgRequest {
   string chat_id = 5;
 }
 
+// 机器人指令（命令信息）
+message Instruction1 {
+  int64 id = 1;               // 指令 ID
+  string name = 2;            // 指令名
+  string desc = 3;
+  int32 instruction_type = 4; // 1-普通指令 2-直发指令 5-自定义输入指令
+}
+
 // 消息列表响应（含嵌套 MsgData）
 message ListMsgResponse {
   ResponseHeader header = 1;
@@ -265,6 +273,7 @@ message ListMsgResponse {
     ContentType content_type = 4;
     Content content = 5;
     uint64 send_timestamp_ms = 6;
+    Instruction1 cmd = 7;       // 机器人指令
     uint64 recall_timestamp = 8;
     string quote_msg_id = 9;
     uint64 msg_seq = 10;

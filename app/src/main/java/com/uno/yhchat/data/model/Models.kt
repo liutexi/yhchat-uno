@@ -261,6 +261,8 @@ data class MessageContent(
     val imageUrl: String = "",
     val fileName: String = "",
     val fileUrl: String = "",
+    /** 文件大小（字节），content.file_size */
+    val fileSize: Long = 0L,
     val audioUrl: String = "",
     val videoUrl: String = "",
     /** 表情消息：表情图片 key/URL（协议字段 9） */
@@ -288,6 +290,8 @@ data class ChatMessage(
     val quoteMsgText: String = "",
     /** 引用消息的缩略图直链（content 字段 16） */
     val quoteImageUrl: String = "",
+    /** 机器人指令名（如 "/帮助"），非空时气泡内展示指令角标 */
+    val cmdName: String = "",
     val sendTimestampMs: Long = 0L,
     val msgSeq: Long = 0L,              // proto uint64 在 Java Lite 中映射为 Long
     /** 最后编辑时间（毫秒），>0 表示消息被编辑过；历史字段12 / WS字段14 */

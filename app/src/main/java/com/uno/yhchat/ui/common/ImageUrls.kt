@@ -49,3 +49,16 @@ fun videoDisplayUrl(raw: String): String {
         else -> "https://chat-video1.jwznb.com/${value.trimStart('/')}"
     }
 }
+
+/**
+ * 文件展示地址：服务端下发的是七牛 key，需拼文件 CDN 域名。
+ * 已经是完整 http(s) 地址时原样返回。
+ */
+fun fileDisplayUrl(raw: String): String {
+    val value = raw.trim().ifBlank { return "" }
+    return when {
+        value.startsWith("http://", true) || value.startsWith("https://", true) -> value
+        value.startsWith("//") -> "https:$value"
+        else -> "https://chat-file.jwznb.com/${value.trimStart('/')}"
+    }
+}

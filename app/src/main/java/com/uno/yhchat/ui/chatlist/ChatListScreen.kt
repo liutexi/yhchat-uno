@@ -88,6 +88,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -108,6 +109,11 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.formatConversationTime
+import com.uno.yhchat.ui.theme.LocalHazeState
+import com.uno.yhchat.ui.theme.materialBlur
+import com.uno.yhchat.ui.theme.materialSource
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import dev.chrisbanes.haze.rememberHazeState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,53 +187,27 @@ fun ChatListScreen(
         if (state.sessionExpired) onSessionExpired()
     }
 
+    // 顶部模糊开关（设置 → 会话列表）：开启时顶栏悬浮并透出模糊的列表内容
+    val topBlur by settings.chatListTopBlurFlow.collectAsState(initial = true)
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
+    val blurStyle = HazeMaterials.thin().then {
+        blurRadius(28.dp)
+        noiseFactor(0f)
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(colors.background)) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
             // 底部内边距交给外层 Scaffold（底部 Tab 栏），这里只避让状态栏与左右挖孔
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
+            // 列表内容录制为 haze 源，供悬浮顶栏在其外部采样（避免自引用递归）
+            .then(if (topBlur) Modifier.materialSource(hazeState) else Modifier)
     ) {
-        // ---------- 顶栏 ----------
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(start = 20.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val barAlpha = (1f - searchReveal.value).coerceIn(0f, 1f)
-            Row(
-                modifier = Modifier.alpha(barAlpha).weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "消息",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onBackground
-                )
-                Spacer(Modifier.weight(1f))
-                // 搜索会话
-                IconButton(onClick = { isSearchActive = true }, enabled = !isSearchActive) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "搜索",
-                        tint = colors.onSurfaceVariant
-                    )
-                }
-                // 添加会话：按用户/群聊/机器人 ID 查资料后直接打开聊天
-                IconButton(onClick = onAddConversation) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "添加会话",
-                        tint = colors.onSurfaceVariant
-                    )
-                }
-            }
-        }
+        // 顶栏占位（实际顶栏悬浮在列表之上）
+        Spacer(Modifier.height(56.dp))
 
         // 搜索栏：从顶栏下沿被裁剪着抽出，整条由 searchReveal 单一进度驱动
         ConversationSearchBar(
@@ -409,6 +389,65 @@ fun ChatListScreen(
                 }
             }
         }
+    }
+
+    // 悬浮顶栏：开启模糊时采样下方列表内容呈毛玻璃，关闭时为纯色背景
+    Column(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            )
+            .zIndex(1f)
+            .then(
+                if (topBlur) {
+                    Modifier
+                        .materialBlur(state = hazeState, style = blurStyle)
+                        .background(colors.background.copy(alpha = 0.42f))
+                } else {
+                    Modifier.background(colors.background)
+                }
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(start = 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val barAlpha = (1f - searchReveal.value).coerceIn(0f, 1f)
+            Row(
+                modifier = Modifier.alpha(barAlpha).weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "消息",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onBackground
+                )
+                Spacer(Modifier.weight(1f))
+                // 搜索会话
+                IconButton(onClick = { isSearchActive = true }, enabled = !isSearchActive) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "搜索",
+                        tint = colors.onSurfaceVariant
+                    )
+                }
+                // 添加会话：按用户/群聊/机器人 ID 查资料后直接打开聊天
+                IconButton(onClick = onAddConversation) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "添加会话",
+                        tint = colors.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
     }
 }
 

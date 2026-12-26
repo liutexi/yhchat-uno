@@ -317,6 +317,7 @@ fun SettingsScreen(
     val stickyDisplay by settings.stickyDisplayModeFlow.collectAsState(initial = "no_name")
     val stickyAlign by settings.stickyAlignmentFlow.collectAsState(initial = "center")
     val stickyCollapse by settings.showStickyCollapseToggleFlow.collectAsState(initial = true)
+    val chatListTopBlur by settings.chatListTopBlurFlow.collectAsState(initial = true)
 
     // 消息操作菜单设置
     val menuTrigger by settings.menuTriggerFlow.collectAsState(initial = "long_press")
@@ -614,7 +615,9 @@ fun SettingsScreen(
                         onLayout = { showStickyLayoutDialog = true },
                         onDisplay = { showStickyDisplayDialog = true },
                         onAlign = { showStickyAlignDialog = true },
-                        onCollapse = { scope.launch { settings.setShowStickyCollapseToggle(it) } }
+                        onCollapse = { scope.launch { settings.setShowStickyCollapseToggle(it) } },
+                        topBlur = chatListTopBlur,
+                        onTopBlur = { scope.launch { settings.setChatListTopBlur(it) } }
                     )
                 }
 
@@ -1820,8 +1823,24 @@ private fun ChatListContent(
     onLayout: () -> Unit,
     onDisplay: () -> Unit,
     onAlign: () -> Unit,
-    onCollapse: (Boolean) -> Unit
+    onCollapse: (Boolean) -> Unit,
+    topBlur: Boolean = true,
+    onTopBlur: (Boolean) -> Unit = {}
 ) {
+    val colors = MaterialTheme.colorScheme
+    MxGroupHeader("外观")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSettingsItem(
+            title = "顶部模糊",
+            subtitle = if (topBlur) "滚动时顶栏透出模糊的会话内容" else "关闭（顶栏为纯色背景）",
+            icon = Icons.Default.Palette,
+            iconTint = if (topBlur) colors.primary else colors.onSurfaceVariant,
+            isTop = isTop, isBottom = isBottom,
+            trailing = { MxSwitch(checked = topBlur) },
+            onClick = { onTopBlur(!topBlur) }
+        )
+    }
+
     MxGroupHeader("置顶会话")
     MxSettingsGroup(count = 5) { index, isTop, isBottom ->
         when (index) {
