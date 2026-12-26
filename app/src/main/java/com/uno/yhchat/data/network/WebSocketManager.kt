@@ -404,7 +404,11 @@ class WebSocketManager private constructor() {
                 stickerUrl = body?.stickerUrl.orEmpty(),
                 expressionId = body?.expressionId.orEmpty(),
                 stickerItemId = body?.stickerItemId ?: 0L,
-                stickerPackId = body?.stickerPackId ?: 0L
+                stickerPackId = body?.stickerPackId ?: 0L,
+                postId = body?.postId.orEmpty(),
+                postTitle = body?.postTitle.orEmpty(),
+                postContent = body?.postContent.orEmpty(),
+                postContentType = body?.postContentType.orEmpty()
             ),
             // 引用信息：WS 帧里字段名与官方一致，直接读取
             quoteMsgId = quoteMsgId,

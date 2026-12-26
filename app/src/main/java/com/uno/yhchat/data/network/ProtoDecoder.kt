@@ -199,7 +199,12 @@ object ProtoDecoder {
             stickerUrl = sticker,
             expressionId = expressionId,
             stickerItemId = stickerItemId,
-            stickerPackId = stickerPackId
+            stickerPackId = stickerPackId,
+            postId = postId,
+            postTitle = postTitle,
+            postContent = postContent,
+            postContentType = postContentType,
+            postImageUrls = postImageUrlList
         )
     }
 

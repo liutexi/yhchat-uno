@@ -280,7 +280,17 @@ data class MessageContent(
     /** 表情包里的单个表情 ID（协议字段 25） */
     val stickerItemId: Long = 0L,
     /** 表情包（合集）ID（协议字段 26） */
-    val stickerPackId: Long = 0L
+    val stickerPackId: Long = 0L,
+    /** 文章消息：文章 ID（协议字段 10） */
+    val postId: String = "",
+    /** 文章标题（协议字段 11） */
+    val postTitle: String = "",
+    /** 文章摘要（协议字段 12） */
+    val postContent: String = "",
+    /** 文章内容类型（协议字段 13） */
+    val postContentType: String = "",
+    /** 文章封面图 URL 列表（协议字段 14） */
+    val postImageUrls: List<String> = emptyList()
 )
 
 /** 聊天消息：对应 ListMsgResponse.MsgData，供消息列表渲染 */

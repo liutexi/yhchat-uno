@@ -83,8 +83,8 @@ jobs:
         run: |
           BASE_VERSION=$(grep -E '^\s*versionName\s*=\s*"' app/build.gradle.kts | head -1 | sed 's/.*"\([^"]*\)".*/\1/')
           COMMIT_HASH=$(git rev-parse --short HEAD)
-          # 正式版（v* 标签）直接使用基础版本号（如 0.0.2）；
-          # main 分支日常构建仍拼接提交哈希（如 0.0.2-a1b2c3d），便于区分每次构建
+          # 正式版（v* 标签）直接使用基础版本号（如 0.0.3）；
+          # main 分支日常构建仍拼接提交哈希（如 0.0.3-a1b2c3d），便于区分每次构建
           if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == v* ]]; then
             FINAL_VERSION="${BASE_VERSION}"
           else

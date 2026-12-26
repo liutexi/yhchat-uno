@@ -252,6 +252,7 @@ private object MessageType {
     const val MARKDOWN = 3
     const val FILE = 4
     const val FORM = 5
+    const val POST = 6
     const val EXPRESSION = 7
     const val HTML = 8
     const val TIP = 9
@@ -1700,6 +1701,7 @@ private fun MessageBubble(
                     message.content.imageUrl.isNotBlank())
     val isMarkdown = message.contentType == MessageType.MARKDOWN
     val isHtml = message.contentType == MessageType.HTML
+    val isPost = message.contentType == MessageType.POST
     val isVideo = message.contentType == MessageType.VIDEO && message.content.videoUrl.isNotBlank()
     val isFile = message.contentType == MessageType.FILE &&
             (message.content.fileUrl.isNotBlank() || message.content.fileName.isNotBlank())
@@ -1891,6 +1893,18 @@ private fun MessageBubble(
                         ),
                         onUriClick = { url -> runCatching { uriHandler.openUri(url) } },
                         onImageClick = onImageClick
+                    )
+                } else if (isPost) {
+                    // 文章消息（contentType 6）：参照 Murexide 的 PostCard，
+                    // 展示标题 + 摘要 + 可点击的「查看文章详情」。
+                    PostBubble(
+                        postId = message.content.postId.toLongOrNull()
+                            ?: message.content.postId.toIntOrNull()?.toLong() ?: 0L,
+                        title = message.content.postTitle,
+                        summary = message.content.postContent,
+                        contentColor = textColor,
+                        accentColor = if (outgoing) textColor else colors.primary,
+                        onOpenPost = onOpenPost
                     )
                 } else if (isFile) {
                     FileBubble(
@@ -2460,6 +2474,57 @@ private fun VideoBubble(
  * 颜色全部走参数派生（气泡正文色），深浅色、两种气泡风格都能自适应；
  * 字号压缩到气泡友好尺寸，避免默认 bodyLarge/display 撑破窄气泡。
  */
+/**
+ * 文章消息卡片：对齐 Murexide 的 PostCard —— 标题、摘要（最多 5 行）与「查看文章详情」入口。
+ */
+@Composable
+private fun PostBubble(
+    postId: Long,
+    title: String,
+    summary: String,
+    contentColor: Color,
+    accentColor: Color,
+    onOpenPost: (Long) -> Unit
+) {
+    val clickable = postId > 0L
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .then(
+                if (clickable) Modifier.clickable { onOpenPost(postId) } else Modifier
+            )
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+    ) {
+        Text(
+            text = title.ifBlank { "文章" },
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium,
+            color = contentColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (summary.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = summary,
+                maxLines = 5,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                ),
+                color = contentColor.copy(alpha = 0.9f)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = if (clickable) "点击查看文章详情" else "文章暂无详情",
+            style = MaterialTheme.typography.bodySmall,
+            color = accentColor
+        )
+    }
+}
+
 @Composable
 private fun MarkdownBubble(
     text: String,
