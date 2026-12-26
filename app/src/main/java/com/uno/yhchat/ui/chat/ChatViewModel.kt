@@ -85,6 +85,10 @@ class ChatViewModel(
         val myRole: Int = 0,
         /** 群成员数量（仅群聊加载，0 表示尚未获取到） */
         val groupMemberCount: Long = 0L,
+        /** 群主 ID（用于在消息昵称旁显示「群主」标签） */
+        val groupOwnerId: String = "",
+        /** 管理员 ID 集合（用于在消息昵称旁显示「管理员」标签） */
+        val groupAdminIds: Set<String> = emptySet(),
         /** 群 / 机器人看板面板状态（顶栏展开箭头 + BoardPanel） */
         val boardPanel: BoardPanelState = BoardPanelState()
     )
@@ -239,9 +243,16 @@ class ChatViewModel(
                 val parsed = GroupInfoResponse.parseFrom(bytes)
                 val code = parsed.header.codeValue
                 if (code != 0 && code != 1) return@launch
-                val member = parsed.data.member
-                if (member > 0) {
-                    _uiState.update { it.copy(groupMemberCount = member) }
+                val data = parsed.data
+                val member = data.member
+                val ownerId = data.owner
+                val adminIds = data.adminList.toSet()
+                _uiState.update {
+                    it.copy(
+                        groupMemberCount = if (member > 0) member else it.groupMemberCount,
+                        groupOwnerId = ownerId,
+                        groupAdminIds = adminIds
+                    )
                 }
             } catch (_: Exception) {
                 // 群人数加载失败：顶栏只显示「群聊」

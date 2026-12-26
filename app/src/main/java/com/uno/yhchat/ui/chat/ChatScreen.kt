@@ -607,6 +607,8 @@ fun ChatScreen(
                             onJumpConsumed = { viewModel.consumeJump() },
                             topSpacing = 6.dp,
                             bottomSpacing = 78.dp,
+                            groupOwnerId = state.groupOwnerId,
+                            groupAdminIds = state.groupAdminIds,
                             onOpenPost = onOpenPost
                         )
 
@@ -1140,6 +1142,8 @@ private fun MessageList(
     onJumpConsumed: () -> Unit,
     topSpacing: Dp = 6.dp,
     bottomSpacing: Dp = 10.dp,
+    groupOwnerId: String = "",
+    groupAdminIds: Set<String> = emptySet(),
     onOpenPost: (Long) -> Unit = {}
 ) {
     // 悬浮输入栏占据底部空间，列表内容需要让出这段距离，避免最后一条被遮挡
@@ -1246,6 +1250,12 @@ private fun MessageList(
                     messageMenuHandlers = messageMenuHandlers,
                     onQuoteClick = onQuoteClick,
                     onButtonClick = onButtonClick,
+                    roleLabel = when {
+                        isGroup && !message.isOutgoing && groupOwnerId.isNotBlank() &&
+                                message.sender.id == groupOwnerId -> "群主"
+                        isGroup && !message.isOutgoing && message.sender.id in groupAdminIds -> "管理员"
+                        else -> null
+                    },
                     onOpenPost = onOpenPost
                 )
             }
@@ -1414,6 +1424,7 @@ private fun MessageRow(
     messageMenuHandlers: MessageMenuHandlers,
     onQuoteClick: (String) -> Unit,
     onButtonClick: (MessageButton, ChatMessage) -> Unit,
+    roleLabel: String? = null,
     onOpenPost: (Long) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1603,6 +1614,7 @@ private fun MessageRow(
                 messageMenuHandlers = messageMenuHandlers,
                 onQuoteClick = onQuoteClick,
                 onButtonClick = onButtonClick,
+                roleLabel = roleLabel,
                 onOpenPost = onOpenPost,
                 onVideoClick = onVideoClick
             )
@@ -1679,6 +1691,7 @@ private fun MessageBubble(
     messageMenuHandlers: MessageMenuHandlers,
     onQuoteClick: (String) -> Unit,
     onButtonClick: (MessageButton, ChatMessage) -> Unit,
+    roleLabel: String? = null,
     onOpenPost: (Long) -> Unit = {},
     onVideoClick: (String) -> Unit = {}
 ) {
@@ -1817,6 +1830,7 @@ private fun MessageBubble(
                     SenderHeader(
                         name = message.sender.name.ifBlank { "对方" },
                         isBot = message.sender.type == 3,
+                        roleLabel = roleLabel,
                         tags = message.sender.tags,
                         showTags = settings.showTags,
                         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)
@@ -2025,6 +2039,7 @@ private fun SenderHeader(
     isBot: Boolean,
     tags: List<SenderTag>,
     showTags: Boolean,
+    roleLabel: String? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -2040,6 +2055,15 @@ private fun SenderHeader(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (roleLabel != null) {
+            val ownerColor = Color(0xFFF5A524)
+            val roleColor = if (roleLabel == "群主") ownerColor else colors.primary
+            SenderTagChip(
+                text = roleLabel,
+                containerColor = roleColor.copy(alpha = 0.2f),
+                contentColor = lerp(roleColor, colors.onSurface, 0.25f)
+            )
+        }
         if (isBot) {
             SenderTagChip(
                 text = "机器人",

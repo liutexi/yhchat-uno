@@ -19,6 +19,8 @@ import com.uno.yhchat.data.model.EditAvatarRequest
 import com.uno.yhchat.data.model.EditNicknameRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
 import com.uno.yhchat.data.model.FriendApplyRequest
+import com.uno.yhchat.data.model.GroupTagListData
+import com.uno.yhchat.data.model.GroupTagListRequest
 import com.uno.yhchat.data.model.InviteGroupRequest
 import com.uno.yhchat.data.model.ExpressionListData
 import com.uno.yhchat.data.model.ExpressionUrlRequest
@@ -331,6 +333,20 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: RequestBody
     ): Response<ResponseBody>
+
+    /** 群机器人列表：body 为 GroupBotListRequest 序列化字节 */
+    @POST("v1/group/bot-list")
+    suspend fun getGroupBots(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
+
+    /** 群标签列表（JSON 接口） */
+    @POST("v1/group-tag/list")
+    suspend fun getGroupTags(
+        @Header("token") token: String,
+        @Body request: GroupTagListRequest
+    ): Response<ApiResponse<GroupTagListData>>
 
     // ---------------- 社区文章（JSON）----------------
 

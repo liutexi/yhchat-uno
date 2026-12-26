@@ -27,7 +27,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Person
@@ -47,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +78,7 @@ import com.uno.yhchat.ui.common.squircleShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -81,6 +88,8 @@ fun StickerDetailSheet(
     onViewImage: (String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val repo = remember { UnoApplication.instance.stickerRepository }
     val content = message.content
     val key = stickerImageKey(content.imageUrl.ifBlank { content.stickerUrl })
@@ -92,6 +101,11 @@ fun StickerDetailSheet(
     var author by remember { mutableStateOf<StickerAuthorData?>(null) }
     var expression by remember { mutableStateOf<ExpressionItemData?>(null) }
     var fromCollection by remember { mutableStateOf(false) }
+    // 添加到个人表情收藏 / 收藏表情包的状态
+    var addingToFavorites by remember { mutableStateOf(false) }
+    var addedToFavorites by remember { mutableStateOf(false) }
+    var savingPack by remember { mutableStateOf(false) }
+    var packSaved by remember { mutableStateOf(false) }
 
     LaunchedEffect(reloadKey) {
         loading = true
@@ -100,6 +114,8 @@ fun StickerDetailSheet(
         author = null
         expression = null
         fromCollection = false
+        addedToFavorites = false
+        packSaved = false
         try {
             // 1) 消息自带表情包 ID：直接查合集详情（含作者）
             if (content.stickerPackId > 0) {
@@ -142,6 +158,16 @@ fun StickerDetailSheet(
                         }
                     }
                 }
+            }
+            // 4) 判断当前表情是否在个人收藏、当前表情包是否已收藏
+            if (expression == null && key.isNotBlank()) {
+                expression = repo.listExpressions().firstOrNull { expr ->
+                    stickerImageKey(expr.url.ifBlank { expr.urlOriginal }) == key
+                }
+            }
+            val currentPackId = pack?.id ?: 0L
+            if (currentPackId > 0L) {
+                packSaved = repo.listPacks().any { it.id == currentPackId }
             }
         } catch (e: Exception) {
             error = e.message?.takeIf { it.isNotBlank() } ?: "加载失败"
@@ -334,6 +360,42 @@ fun StickerDetailSheet(
                             if (currentPack.userCount > 0) StatChip("${currentPack.userCount} 人使用")
                             if (currentPack.hot > 0) StatChip("热度 ${currentPack.hot}")
                         }
+                        if (currentPack.id > 0L) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (savingPack || packSaved) return@OutlinedButton
+                                    scope.launch {
+                                        savingPack = true
+                                        val ok = runCatching { repo.addPack(currentPack.id) }.getOrDefault(false)
+                                        savingPack = false
+                                        if (ok) {
+                                            packSaved = true
+                                            Toast.makeText(context, "已收藏表情包", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "收藏失败", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                                enabled = !savingPack && !packSaved,
+                                shape = squircleShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().height(42.dp)
+                            ) {
+                                Icon(
+                                    if (packSaved) Icons.Default.Check else Icons.Default.Favorite,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    when {
+                                        packSaved -> "已收藏表情包"
+                                        savingPack -> "收藏中…"
+                                        else -> "收藏表情包"
+                                    }
+                                )
+                            }
+                        }
                         if (currentPack.createTime > 0 || currentPack.updateTime > 0) {
                             Spacer(Modifier.height(10.dp))
                             if (currentPack.createTime > 0) {
@@ -404,6 +466,44 @@ fun StickerDetailSheet(
                 }
 
                 Spacer(Modifier.height(18.dp))
+
+                val savedToFavorites = addedToFavorites || currentExpression != null
+                Button(
+                    onClick = {
+                        val url = previewUrl ?: return@Button
+                        if (addingToFavorites || savedToFavorites) return@Button
+                        scope.launch {
+                            addingToFavorites = true
+                            val ok = runCatching { repo.addExpression(url) }.getOrDefault(false)
+                            addingToFavorites = false
+                            if (ok) {
+                                addedToFavorites = true
+                                Toast.makeText(context, "已添加到我的表情", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "添加失败", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    enabled = !addingToFavorites && !savedToFavorites && previewUrl != null,
+                    shape = squircleShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Icon(
+                        if (savedToFavorites) Icons.Default.Check else Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        when {
+                            savedToFavorites -> "已在表情收藏"
+                            addingToFavorites -> "添加中…"
+                            else -> "添加表情"
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (previewUrl != null) {

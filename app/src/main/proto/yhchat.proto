@@ -411,6 +411,31 @@ message GroupInfoResponse {
   }
 }
 
+// ---------------- 群机器人列表（POST v1/group/bot-list）----------------
+message GroupBotListRequest {
+  string group_id = 2;
+}
+
+message GroupBotListResponse {
+  ResponseHeader status = 1;
+  repeated Bot bot = 2;
+
+  message Bot {
+    string bot_id = 1;
+    string name = 2;
+    int64 name_id = 3;
+    string avatar_url = 4;
+    int64 avatar_id = 5;
+    string introduction = 6;
+    string create_by = 7;
+    int64 create_time = 8;
+    int64 headcount = 9;
+    int32 private = 10;
+    int32 is_stop = 11;
+    string setting = 12;
+  }
+}
+
 // ---------------- 群 / 机器人看板（POST /v1/bot/board） ----------------
 // 字段名与编号对齐官方 bot.proto 的 board_send / board
 message BoardSendRequest {

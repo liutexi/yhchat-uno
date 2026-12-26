@@ -486,3 +486,31 @@ data class CoinRecordData(
     @SerialName("goldCoinRecord") val records: List<CoinRecordItem> = emptyList(),
     val total: Int = 0
 )
+
+// ------------------------------------------------------------
+// 群标签（POST /v1/group-tag/list）
+// ------------------------------------------------------------
+
+@Serializable
+data class GroupTagListRequest(
+    @SerialName("groupId") val groupId: String,
+    @SerialName("size") val size: Int = 50,
+    @SerialName("page") val page: Int = 1,
+    @SerialName("tag") val tag: String = ""
+)
+
+@Serializable
+data class GroupTagData(
+    @SerialName("id") val id: Long = 0L,
+    @SerialName("groupId") val groupId: String = "",
+    @SerialName("tag") val tag: String = "",
+    @SerialName("color") val color: String = "",
+    @SerialName("desc") val desc: String = "",
+    @SerialName("sort") val sort: Int = 0,
+    @SerialName("createTime") val createTime: Long = 0L
+)
+
+@Serializable
+data class GroupTagListData(
+    @SerialName("list") val list: List<GroupTagData> = emptyList()
+)
