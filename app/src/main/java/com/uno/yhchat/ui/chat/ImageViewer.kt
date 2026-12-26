@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
@@ -58,8 +59,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -87,6 +90,7 @@ fun ImageViewerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val screenWidthPx = with(density) { 1080f.dp.roundToPx() }
@@ -282,22 +286,23 @@ fun ImageViewerDialog(
                 }
             }
 
-            // 顶部操作栏：关闭 / 缩放倍数 / 保存
+            // 顶部操作栏：关闭 / 缩放倍数 / 复制图片链接 / 保存
             AnimatedVisibility(
                 visible = controlsVisible,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 8.dp)
-                        .padding(top = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(top = 24.dp)
                 ) {
+                    // 关闭
                     Box(
                         modifier = Modifier
+                            .align(Alignment.CenterStart)
                             .size(40.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.35f))
@@ -310,42 +315,69 @@ fun ImageViewerDialog(
                         }
                     }
 
-                    Spacer(Modifier.weight(1f))
+                    // 缩放百分比
                     Text(
                         text = "${(scale * 100).roundToInt()}%",
                         color = Color.White.copy(alpha = 0.9f),
                         style = MaterialTheme.typography.labelLarge,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center)
                     )
-                    Spacer(Modifier.weight(1f))
 
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.35f))
+                    // 右侧操作：复制图片链接 / 保存
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
-                            onClick = {
-                                if (saving) return@IconButton
-                                scope.launch {
-                                    saving = true
-                                    val ok = saveImageToGallery(context, modelUrl)
-                                    Toast.makeText(
-                                        context,
-                                        if (ok) "已保存到相册" else "保存失败",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    saving = false
-                                }
-                            },
-                            enabled = !saving && !failed
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.35f))
                         ) {
-                            Icon(
-                                Icons.Default.Download, "保存",
-                                tint = Color.White.copy(alpha = if (saving) 0.4f else 1f),
-                                modifier = Modifier.size(22.dp)
-                            )
+                            IconButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(baseUrl))
+                                    Toast.makeText(context, "已复制图片链接", Toast.LENGTH_SHORT).show()
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.ContentCopy, "复制图片链接",
+                                    tint = Color.White, modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(8.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.35f))
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (saving) return@IconButton
+                                    scope.launch {
+                                        saving = true
+                                        val ok = saveImageToGallery(context, modelUrl)
+                                        Toast.makeText(
+                                            context,
+                                            if (ok) "已保存到相册" else "保存失败",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        saving = false
+                                    }
+                                },
+                                enabled = !saving && !failed
+                            ) {
+                                Icon(
+                                    Icons.Default.Download, "保存",
+                                    tint = Color.White.copy(alpha = if (saving) 0.4f else 1f),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }
