@@ -382,13 +382,29 @@ fun ChatListScreen(
     // 顶部只保留搜索和添加两个液态玻璃悬浮按钮，不再使用整条遮罩。
     Row(
         modifier = Modifier
-            .align(Alignment.TopEnd)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
-            .padding(top = 8.dp, end = 8.dp)
+            .align(Alignment.TopStart)
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .padding(start = 18.dp, end = 8.dp, top = 8.dp)
             .zIndex(2f),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (isSearchActive) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            Text(
+                text = "YhchatUno",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         listOf(Icons.Default.Search to "搜索", Icons.Default.Add to "添加会话").forEach { (icon, label) ->
             Box(
                 modifier = Modifier
@@ -406,6 +422,7 @@ fun ChatListScreen(
                     },
                 contentAlignment = Alignment.Center
             ) { Icon(icon, contentDescription = label, tint = colors.onSurface) }
+        }
         }
     }
     if (isSearchActive) {
