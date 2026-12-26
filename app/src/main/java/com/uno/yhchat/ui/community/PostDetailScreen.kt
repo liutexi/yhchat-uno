@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.CommentItem
 import com.uno.yhchat.data.model.CommentLikeRequest
@@ -250,7 +251,7 @@ fun PostDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(pageBackgroundColor())
             // 避让状态栏与左右挖孔，标题/返回键不被系统栏遮挡
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)

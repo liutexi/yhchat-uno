@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatBackground
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -76,10 +78,15 @@ fun ChatBackgroundScreen(
     val colors = MaterialTheme.colorScheme
     val viewModel: ChatBackgroundViewModel = viewModel()
     val state by viewModel.uiState.collectAsState()
+    val settings = remember { UnoApplication.instance.settingsDataStore }
+    val scope by settings.backgroundScopeFlow.collectAsState(initial = "chats")
+    var selectedScope by remember(scope) { mutableStateOf(scope) }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
-    ) { uri -> if (uri != null) viewModel.uploadAndSet(context, uri, chatId) }
+    ) { uri ->
+        if (uri != null) viewModel.uploadAndSet(context, uri, chatId, selectedScope)
+    }
 
     LaunchedEffect(Unit) { viewModel.loadBackgrounds() }
     LaunchedEffect(state.toast) {
@@ -91,7 +98,7 @@ fun ChatBackgroundScreen(
 
     var deleteTarget by remember { mutableStateOf<ChatBackground?>(null) }
 
-    Box(modifier = modifier.fillMaxSize().background(colors.background)) {
+    Box(modifier = modifier.fillMaxSize().background(pageBackgroundColor())) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -136,6 +143,47 @@ fun ChatBackgroundScreen(
                     )
                 }
             }
+
+            // 应用范围选择：仅聊天页 / 所有页面（会话列表、社区等）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.surfaceContainerHigh)
+                    .padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val options = listOf("chats" to "仅聊天页", "all" to "所有页面")
+                options.forEach { (key, label) ->
+                    val selected = selectedScope == key
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable {
+                                selectedScope = key
+                                viewModel.setScope(key)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            Text(
+                text = if (selectedScope == "all") "上传后背景将应用到会话列表、社区、通讯录等所有页面"
+                else "上传后背景仅在聊天消息页显示",
+                fontSize = 12.sp,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+            )
 
             if (state.isLoading && state.backgrounds.isEmpty()) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) {

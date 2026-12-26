@@ -72,6 +72,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.EditAvatarRequest
 import com.uno.yhchat.data.model.EditNicknameRequest
@@ -320,7 +321,7 @@ fun EditProfileScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(pageBackgroundColor())
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding()
     ) {

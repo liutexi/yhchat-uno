@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.PostItem
 import com.uno.yhchat.ui.common.AppLoadingIndicator
@@ -86,7 +87,7 @@ fun CommunityScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(pageBackgroundColor())
             // 避让状态栏与左右挖孔，标题不被系统栏遮挡
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
@@ -109,7 +110,7 @@ fun CommunityScreen(
         // 推荐 / 最新 Tab
         TabRow(
             selectedTabIndex = state.tab,
-            containerColor = colors.background,
+            containerColor = pageBackgroundColor(),
             contentColor = colors.primary
         ) {
             Tab(

@@ -94,7 +94,13 @@ import com.uno.yhchat.ui.community.CommunityScreen
 import com.uno.yhchat.ui.community.PostDetailScreen
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.CompositionLocalProvider
+import coil.compose.AsyncImage
+import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
+import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.theme.materialOutline
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.common.isLargeScreenLayout
@@ -136,6 +142,12 @@ fun MainScreen(
     var profileRefreshToken by remember { mutableIntStateOf(0) }
     // 背景设置完成后递增，通知会话页重新加载背景
     var bgRefreshToken by remember { mutableIntStateOf(0) }
+    // 应用范围为「所有页面」时，铺在所有主页面底层的背景图
+    val backgroundScope by UnoApplication.instance.settingsDataStore.backgroundScopeFlow
+        .collectAsState(initial = "chats")
+    val appBackgroundUrl by UnoApplication.instance.settingsDataStore.appBackgroundUrlFlow
+        .collectAsState(initial = "")
+    val appBackgroundActive = backgroundScope == "all" && appBackgroundUrl.isNotBlank()
 
     // 大屏模式：设置里可强制手机布局；大屏时底部导航变侧边栏
     val configuration = LocalConfiguration.current
@@ -166,7 +178,18 @@ fun MainScreen(
         }
     }
 
+    CompositionLocalProvider(LocalAppBackgroundEnabled provides appBackgroundActive) {
     Box(modifier = modifier.fillMaxSize()) {
+        // 应用范围为「所有页面」时，在最底层铺背景图（半透明，保证文字可读）
+        if (appBackgroundActive) {
+            AsyncImage(
+                model = appBackgroundUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.45f,
+                modifier = Modifier.matchParentSize()
+            )
+        }
         AnimatedContent(
             targetState = openedChat,
             transitionSpec = {
@@ -243,7 +266,7 @@ fun MainScreen(
                     bgPage = null
                     bgRefreshToken++
                 },
-                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
             )
         }
 
@@ -261,7 +284,7 @@ fun MainScreen(
             if (show) {
                 StickerManagerScreen(
                     onBack = { showStickerManager = false },
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
                 )
             }
         }
@@ -295,7 +318,7 @@ fun MainScreen(
                         )
                         userProfilePage = null
                     },
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
                 )
             }
         }
@@ -329,7 +352,7 @@ fun MainScreen(
                         )
                         botProfilePage = null
                     },
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
                 )
             }
         }
@@ -355,7 +378,7 @@ fun MainScreen(
                     onSessionExpired = onSessionExpired,
                     onBack = { groupInfoPage = null; addEntryContext = null },
                     onExit = { groupInfoPage = null; openedChat = null },
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
                 )
             }
         }
@@ -377,7 +400,7 @@ fun MainScreen(
                     currentAvatar = target.second,
                     onBack = { editProfileTarget = null },
                     onSaved = { profileRefreshToken++ },
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
                 )
             }
         }
@@ -406,7 +429,7 @@ fun MainScreen(
                         }
                     },
                     onSessionExpired = onSessionExpired,
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
                 )
             }
         }
@@ -427,7 +450,7 @@ fun MainScreen(
                     currentCoin = balance,
                     onBack = { coinRecordBalance = null },
                     onSessionExpired = onSessionExpired,
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
                 )
             }
         }
@@ -448,10 +471,11 @@ fun MainScreen(
                     postId = id,
                     onBack = { openPostId = null },
                     onSessionExpired = onSessionExpired,
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
                 )
             }
         }
+    }
     }
 }
 
@@ -530,7 +554,7 @@ private fun MainTabs(
         Box(modifier = Modifier.fillMaxSize().weight(1f)) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = colors.background,
+                containerColor = pageBackgroundColor(),
                 bottomBar = {
                     // 悬浮底栏开启时浮在内容之上，不占 Scaffold 槽位；
                     // 关闭后换成标准底部导航，让内容区自动让出空间（大屏用侧边栏，不叠加）。

@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.model.StickyItem
@@ -195,7 +196,7 @@ fun ChatListScreen(
         noiseFactor(0f)
     }
 
-    Box(modifier = modifier.fillMaxSize().background(colors.background)) {
+    Box(modifier = modifier.fillMaxSize().background(pageBackgroundColor())) {
     Column(
         modifier = Modifier
             .fillMaxSize()

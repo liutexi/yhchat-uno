@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ExpressionItemData
 import com.uno.yhchat.data.model.StickerPackData
@@ -86,7 +87,7 @@ fun StickerManagerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(pageBackgroundColor())
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         // 顶栏：返回 + 标题

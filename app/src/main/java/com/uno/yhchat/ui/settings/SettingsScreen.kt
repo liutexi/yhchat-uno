@@ -91,6 +91,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.HorizontalDivider
+import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1004,7 +1005,7 @@ private fun SettingsHomePage(
     }
     val anyMatch = personal.isNotEmpty() || feature.isNotEmpty() || other.isNotEmpty()
 
-    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
+    Box(modifier = Modifier.fillMaxSize().background(pageBackgroundColor())) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1308,7 +1309,7 @@ private fun SettingsSubPage(
         // 不再靠估算 statusBars+64dp 去下移覆盖式内容视口（高度稍有偏差就会
         // 让首组设置顶进顶栏被盖住）；内容区始终从顶栏下方开始，任何滚动位置都不重叠。
         // 顶栏玻璃返回按钮采样下方内容区 backdrop，保留折射与高光。
-        Column(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        Column(modifier = Modifier.fillMaxSize().background(pageBackgroundColor())) {
             LiquidSettingsTopBar(
                 title = title,
                 onBack = onBack,
@@ -1332,7 +1333,7 @@ private fun SettingsSubPage(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.background)
+                .background(pageBackgroundColor())
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                 )

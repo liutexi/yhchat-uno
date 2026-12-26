@@ -108,6 +108,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
+import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBlur
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBackdrop
@@ -508,7 +510,7 @@ fun ChatScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(pageBackgroundColor())
             // 左右与底部保留安全区；顶部不 padding，让壁纸/消息区延伸到状态栏下方，
             // 避免悬浮顶栏上方露出一条 background 色的横条。顶部安全区由顶栏/列表自己处理。
             .windowInsetsPadding(
@@ -540,15 +542,18 @@ fun ChatScreen(
                         .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
                         .materialSource(hazeState)
                 ) {
-                    // 聊天背景：底层铺云端设置的背景图（半透明保证气泡可读）
-                    state.chatBackgroundUrl?.let { bgUrl ->
-                        AsyncImage(
-                            model = bgUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize(),
-                            alpha = 0.25f
-                        )
+                    // 聊天背景：应用范围为「所有页面」时背景已由 MainScreen 底层统一铺，
+                    // 这里不再重复叠加；仅聊天页范围时才在消息区单独铺云端背景图
+                    if (!LocalAppBackgroundEnabled.current) {
+                        state.chatBackgroundUrl?.let { bgUrl ->
+                            AsyncImage(
+                                model = bgUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.matchParentSize(),
+                                alpha = 0.25f
+                            )
+                        }
                     }
                     when {
                         state.messages.isNotEmpty() -> MessageList(

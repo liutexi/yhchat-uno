@@ -63,6 +63,9 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_SWIPE_QUOTE = booleanPreferencesKey("swipe_quote")
         // 会话列表顶部模糊（滚动时透出模糊的列表内容）
         private val KEY_CHAT_LIST_TOP_BLUR = booleanPreferencesKey("chat_list_top_blur")
+        // 聊天背景应用范围：chats=仅聊天页 / all=所有页面（会话列表、社区、我的等）
+        private val KEY_BACKGROUND_SCOPE = stringPreferencesKey("background_scope")
+        private val KEY_APP_BACKGROUND_URL = stringPreferencesKey("app_background_url")
         // 分块传输：大文件自动分块上传 / 分块大小（MiB）/ 触发阈值（MB）
         private val KEY_SPLIT_UPLOAD_ENABLED = booleanPreferencesKey("split_upload_enabled")
         private val KEY_SPLIT_CHUNK_MIB = floatPreferencesKey("split_chunk_mib")
@@ -217,6 +220,27 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setChatListTopBlur(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_CHAT_LIST_TOP_BLUR] = enabled }
+    }
+
+    /** 聊天背景应用范围：chats（仅聊天页）/ all（所有页面），默认 chats */
+    val backgroundScopeFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_BACKGROUND_SCOPE] ?: "chats"
+    }
+
+    suspend fun setBackgroundScope(scope: String) {
+        context.settingsStore.edit { it[KEY_BACKGROUND_SCOPE] = scope }
+    }
+
+    /** 全局页面背景图 URL（应用范围为 all 时由 MainScreen 铺底） */
+    val appBackgroundUrlFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_APP_BACKGROUND_URL] ?: ""
+    }
+
+    suspend fun setAppBackgroundUrl(url: String) {
+        context.settingsStore.edit { prefs ->
+            if (url.isBlank()) prefs.remove(KEY_APP_BACKGROUND_URL)
+            else prefs[KEY_APP_BACKGROUND_URL] = url
+        }
     }
 
     /** 大文件自动分块上传：默认开启 */
