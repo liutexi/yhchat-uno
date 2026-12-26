@@ -61,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +88,7 @@ import androidx.core.content.FileProvider
 import coil.Coil
 import coil.compose.AsyncImage
 import coil.compose.LocalImageLoader
+import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.stickerImageUrl
 import com.uno.yhchat.ui.chat.htmltext.HtmlTextMessage
@@ -131,10 +133,12 @@ fun ChatScreenshotSheet(
     var busy by remember { mutableStateOf(false) }
     var pendingAction by remember { mutableStateOf<ShotAction?>(null) }
 
-    var hideSenderInfo by rememberSaveable { mutableStateOf(false) }
-    var hideMyInfo by rememberSaveable { mutableStateOf(false) }
-    var hideSessionInfo by rememberSaveable { mutableStateOf(false) }
-    var hideImages by rememberSaveable { mutableStateOf(false) }
+    // 截图隐藏项统一持久化到设置（设置 → 控制 → 截图设置可管理）
+    val settings = remember { UnoApplication.instance.settingsDataStore }
+    val hideSenderInfo by settings.screenshotHideSenderInfoFlow.collectAsState(initial = false)
+    val hideMyInfo by settings.screenshotHideMyInfoFlow.collectAsState(initial = false)
+    val hideSessionInfo by settings.screenshotHideSessionInfoFlow.collectAsState(initial = false)
+    val hideImages by settings.screenshotHideImagesFlow.collectAsState(initial = false)
 
     val imageLoader = remember(context) {
         Coil.imageLoader(context).newBuilder()
@@ -249,22 +253,22 @@ fun ChatScreenshotSheet(
             ) {
                 FilterChip(
                     selected = hideSenderInfo,
-                    onClick = { hideSenderInfo = !hideSenderInfo },
+                    onClick = { scope.launch { settings.setScreenshotHideSenderInfo(!hideSenderInfo) } },
                     label = { Text("隐藏发送者信息") }
                 )
                 FilterChip(
                     selected = hideMyInfo,
-                    onClick = { hideMyInfo = !hideMyInfo },
+                    onClick = { scope.launch { settings.setScreenshotHideMyInfo(!hideMyInfo) } },
                     label = { Text("隐藏我的信息") }
                 )
                 FilterChip(
                     selected = hideSessionInfo,
-                    onClick = { hideSessionInfo = !hideSessionInfo },
+                    onClick = { scope.launch { settings.setScreenshotHideSessionInfo(!hideSessionInfo) } },
                     label = { Text("隐藏会话信息") }
                 )
                 FilterChip(
                     selected = hideImages,
-                    onClick = { hideImages = !hideImages },
+                    onClick = { scope.launch { settings.setScreenshotHideImages(!hideImages) } },
                     label = { Text("隐藏图片") }
                 )
             }

@@ -83,6 +83,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -200,6 +201,7 @@ private const val PAGE_THEME_COLOR = 13
 private const val PAGE_LOADING_STYLE = 14
 private const val PAGE_NFC_CARDS = 15
 private const val PAGE_BOTTOM_TABS = 16
+private const val PAGE_SCREENSHOT = 17
 
 /** 设置页顶栏是否用液态悬浮玻璃按钮（子页内部读取，避免逐层传参） */
 private val LocalSettingsFloatingTopBar = compositionLocalOf { false }
@@ -334,6 +336,12 @@ fun SettingsScreen(
     val swipeQuoteEnabled by settings.swipeQuoteFlow.collectAsState(initial = true)
     val customFont by settings.customFontFlow.collectAsState(initial = "")
     val fontScale by settings.fontScaleFlow.collectAsState(initial = 1f)
+
+    // 截图设置（控制 → 截图设置）
+    val screenshotHideSenderInfo by settings.screenshotHideSenderInfoFlow.collectAsState(initial = false)
+    val screenshotHideMyInfo by settings.screenshotHideMyInfoFlow.collectAsState(initial = false)
+    val screenshotHideSessionInfo by settings.screenshotHideSessionInfoFlow.collectAsState(initial = false)
+    val screenshotHideImages by settings.screenshotHideImagesFlow.collectAsState(initial = false)
 
     var page by remember { mutableIntStateOf(PAGE_HOME) }
 
@@ -549,7 +557,28 @@ fun SettingsScreen(
                         splitThresholdMb = splitThresholdMb,
                         onSplitUploadToggle = { scope.launch { settings.setSplitUploadEnabled(it) } },
                         onChunkMibChange = { scope.launch { settings.setSplitChunkMib(it) } },
-                        onThresholdMbChange = { scope.launch { settings.setSplitThresholdMb(it) } }
+                        onThresholdMbChange = { scope.launch { settings.setSplitThresholdMb(it) } },
+                        screenshotHideSenderInfo = screenshotHideSenderInfo,
+                        screenshotHideMyInfo = screenshotHideMyInfo,
+                        screenshotHideSessionInfo = screenshotHideSessionInfo,
+                        screenshotHideImages = screenshotHideImages,
+                        onOpenScreenshotSettings = { page = PAGE_SCREENSHOT }
+                    )
+                }
+
+                PAGE_SCREENSHOT -> SettingsSubPage(
+                    title = "截图设置",
+                    onBack = { page = PAGE_MESSAGE }
+                ) {
+                    ScreenshotSettingsContent(
+                        hideSenderInfo = screenshotHideSenderInfo,
+                        hideMyInfo = screenshotHideMyInfo,
+                        hideSessionInfo = screenshotHideSessionInfo,
+                        hideImages = screenshotHideImages,
+                        onHideSenderInfo = { scope.launch { settings.setScreenshotHideSenderInfo(it) } },
+                        onHideMyInfo = { scope.launch { settings.setScreenshotHideMyInfo(it) } },
+                        onHideSessionInfo = { scope.launch { settings.setScreenshotHideSessionInfo(it) } },
+                        onHideImages = { scope.launch { settings.setScreenshotHideImages(it) } }
                     )
                 }
 
@@ -1553,7 +1582,12 @@ private fun MessageContent(
     splitThresholdMb: Float = 40f,
     onSplitUploadToggle: (Boolean) -> Unit = {},
     onChunkMibChange: (Float) -> Unit = {},
-    onThresholdMbChange: (Float) -> Unit = {}
+    onThresholdMbChange: (Float) -> Unit = {},
+    screenshotHideSenderInfo: Boolean = false,
+    screenshotHideMyInfo: Boolean = false,
+    screenshotHideSessionInfo: Boolean = false,
+    screenshotHideImages: Boolean = false,
+    onOpenScreenshotSettings: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     MxGroupHeader("安全")
@@ -1732,6 +1766,98 @@ private fun MessageContent(
             }
         }
     }
+
+    MxGroupHeader("截图")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        val enabledItems = buildList {
+            if (screenshotHideSenderInfo) add("隐藏发送者")
+            if (screenshotHideMyInfo) add("隐藏我的信息")
+            if (screenshotHideSessionInfo) add("隐藏会话")
+            if (screenshotHideImages) add("隐藏图片")
+        }
+        MxSettingsItem(
+            title = "截图设置",
+            subtitle = if (enabledItems.isEmpty()) {
+                "生成聊天长截图时默认显示全部信息"
+            } else {
+                "已启用：${enabledItems.joinToString("、")}"
+            },
+            icon = Icons.Default.Image,
+            iconTint = colors.primary,
+            isTop = isTop,
+            isBottom = isBottom,
+            showArrow = true,
+            onClick = onOpenScreenshotSettings
+        )
+    }
+}
+
+/**
+ * 截图设置子页：管理生成聊天长截图时的默认隐藏项，与截图预览弹层共用同一份持久化偏好。
+ */
+@Composable
+private fun ScreenshotSettingsContent(
+    hideSenderInfo: Boolean,
+    hideMyInfo: Boolean,
+    hideSessionInfo: Boolean,
+    hideImages: Boolean,
+    onHideSenderInfo: (Boolean) -> Unit,
+    onHideMyInfo: (Boolean) -> Unit,
+    onHideSessionInfo: (Boolean) -> Unit,
+    onHideImages: (Boolean) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    MxGroupHeader("生成截图时默认隐藏")
+    MxSettingsGroup(count = 4) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "隐藏发送者信息",
+                subtitle = "隐藏他人头像和昵称，匿名显示为「用户1」「用户2」",
+                icon = Icons.Default.VisibilityOff,
+                iconTint = if (hideSenderInfo) colors.primary else colors.onSurfaceVariant,
+                isTop = isTop,
+                isBottom = isBottom,
+                trailing = { MxSwitch(checked = hideSenderInfo) },
+                onClick = { onHideSenderInfo(!hideSenderInfo) }
+            )
+            1 -> MxSettingsItem(
+                title = "隐藏我的信息",
+                subtitle = "生成截图时隐藏自己的头像",
+                icon = Icons.Default.VisibilityOff,
+                iconTint = if (hideMyInfo) colors.primary else colors.onSurfaceVariant,
+                isTop = isTop,
+                isBottom = isBottom,
+                trailing = { MxSwitch(checked = hideMyInfo) },
+                onClick = { onHideMyInfo(!hideMyInfo) }
+            )
+            2 -> MxSettingsItem(
+                title = "隐藏会话信息",
+                subtitle = "隐藏会话头像、名称与会话 ID，只显示「会话」",
+                icon = Icons.Default.VisibilityOff,
+                iconTint = if (hideSessionInfo) colors.primary else colors.onSurfaceVariant,
+                isTop = isTop,
+                isBottom = isBottom,
+                trailing = { MxSwitch(checked = hideSessionInfo) },
+                onClick = { onHideSessionInfo(!hideSessionInfo) }
+            )
+            else -> MxSettingsItem(
+                title = "隐藏图片",
+                subtitle = "图片与表情在截图中以文字占位显示",
+                icon = Icons.Default.Image,
+                iconTint = if (hideImages) colors.primary else colors.onSurfaceVariant,
+                isTop = isTop,
+                isBottom = isBottom,
+                trailing = { MxSwitch(checked = hideImages) },
+                onClick = { onHideImages(!hideImages) }
+            )
+        }
+    }
+    Text(
+        text = "这些选项会作为生成截图的默认状态，在截图预览弹层里也可以临时切换；修改后会自动保存。",
+        style = MaterialTheme.typography.bodySmall,
+        color = colors.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+    )
 }
 
 private fun menuTriggerLabel(v: String): String = if (v == "single_click") "单击气泡" else "长按气泡"

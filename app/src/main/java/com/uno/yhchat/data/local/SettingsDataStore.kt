@@ -94,6 +94,11 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_THEME_COLOR = stringPreferencesKey("theme_color")
         // 加载圈样式：morph（形变）/ circular（环形）/ dots（三抖点）
         private val KEY_LOADING_STYLE = stringPreferencesKey("loading_style")
+        // 生成截图默认隐藏项（对齐 Murexide 的 screenshot_* 设置）
+        private val KEY_SCREENSHOT_HIDE_SENDER_INFO = booleanPreferencesKey("screenshot_hide_sender_info")
+        private val KEY_SCREENSHOT_HIDE_MY_INFO = booleanPreferencesKey("screenshot_hide_my_info")
+        private val KEY_SCREENSHOT_HIDE_SESSION_INFO = booleanPreferencesKey("screenshot_hide_session_info")
+        private val KEY_SCREENSHOT_HIDE_IMAGES = booleanPreferencesKey("screenshot_hide_images")
     }
 
     /** 新人引导是否已完成；默认 false（首次登录需展示） */
@@ -124,6 +129,40 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setFontScale(scale: Float) {
         context.settingsStore.edit { it[KEY_FONT_SCALE] = scale }
+    }
+
+    // ---- 截图设置（生成聊天长截图时默认隐藏的内容） ----
+
+    val screenshotHideSenderInfoFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SCREENSHOT_HIDE_SENDER_INFO] ?: false
+    }
+
+    suspend fun setScreenshotHideSenderInfo(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_SCREENSHOT_HIDE_SENDER_INFO] = enabled }
+    }
+
+    val screenshotHideMyInfoFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SCREENSHOT_HIDE_MY_INFO] ?: false
+    }
+
+    suspend fun setScreenshotHideMyInfo(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_SCREENSHOT_HIDE_MY_INFO] = enabled }
+    }
+
+    val screenshotHideSessionInfoFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SCREENSHOT_HIDE_SESSION_INFO] ?: false
+    }
+
+    suspend fun setScreenshotHideSessionInfo(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_SCREENSHOT_HIDE_SESSION_INFO] = enabled }
+    }
+
+    val screenshotHideImagesFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SCREENSHOT_HIDE_IMAGES] ?: false
+    }
+
+    suspend fun setScreenshotHideImages(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_SCREENSHOT_HIDE_IMAGES] = enabled }
     }
 
     // ---- 表情面板：最近使用 ----
