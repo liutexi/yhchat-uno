@@ -285,8 +285,13 @@ class ChatViewModel(
             var incomingId: String? = null
             if (index >= 0) {
                 val old = list[index]
-                // WS / 编辑回包可能不带引用字段，合并时保留本地已有的引用信息，避免引用卡片消失
+                // 编辑推送的 WS 帧可能不带完整发送者信息：直接覆盖会把“自己发的消息”翻成左侧“对方”，
+                // 所以只在推送带了发送者 ID 时才替换发送者与方向，否则沿用本地已有值。
+                val hasSender = message.sender.id.isNotBlank()
                 list[index] = message.copy(
+                    sender = if (hasSender) message.sender else old.sender,
+                    direction = if (hasSender) message.direction else old.direction,
+                    contentType = message.contentType.takeIf { it > 0 } ?: old.contentType,
                     msgSeq = message.msgSeq.takeIf { it > 0 } ?: old.msgSeq,
                     isSending = false,
                     isFailed = false,

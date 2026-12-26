@@ -1315,10 +1315,36 @@ private const val GROUP_WINDOW_MS = 3 * 60 * 1000L
 
 private fun sameGroup(a: ChatMessage, b: ChatMessage): Boolean =
     !a.isRecalled && !b.isRecalled &&
+            a.contentType != MessageType.TIP && b.contentType != MessageType.TIP &&
             a.isOutgoing == b.isOutgoing &&
             a.sender.id == b.sender.id &&
             a.sender.name == b.sender.name &&
             kotlin.math.abs(a.sendTimestampMs - b.sendTimestampMs) <= GROUP_WINDOW_MS
+
+/** 系统提示消息：参照 Murexide 的 TipContent，居中半透明圆角胶囊、小号文字 */
+@Composable
+private fun TipMessageNotice(text: String) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surfaceContainerHigh.copy(alpha = 0.6f),
+            contentColor = colors.onSurface
+        ) {
+            Text(
+                text = text,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
 
 /** 撤回提示：居中的淡色胶囊，头像嵌在胶囊左端成为整体，不割裂。 */
 @Composable
@@ -1420,6 +1446,13 @@ private fun MessageRow(
                 })
             )
         }
+        return
+    }
+
+    // 系统提示消息（群管理操作、进群提示等，contentType=9）：
+    // 对齐 Murexide 的做法，居中显示为半透明小胶囊，不带头像、昵称与操作菜单。
+    if (message.contentType == MessageType.TIP) {
+        TipMessageNotice(text = message.content.text)
         return
     }
 
