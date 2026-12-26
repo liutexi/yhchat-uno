@@ -111,9 +111,11 @@ import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.formatConversationTime
 import com.uno.yhchat.ui.theme.LocalHazeState
-import com.uno.yhchat.ui.theme.materialBlur
-import com.uno.yhchat.ui.theme.materialSource
-import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
+import com.uno.yhchat.ui.theme.liquidglass.glassControl
+import com.kyant.backdrop.backdrops.layerBackdrop
+import androidx.compose.ui.graphics.drawscope.drawRect
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.rememberHazeState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -135,6 +137,11 @@ fun ChatListScreen(
     val viewModel: ChatListViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
+    val topBarBackdrop = if (liquidGlassEnabled) {
+        rememberLayerBackdrop { drawRect(colors.background); drawContent() }
+    } else null
 
     // 置顶会话显示设置
     val settings = remember { UnoApplication.instance.settingsDataStore }
@@ -188,14 +195,6 @@ fun ChatListScreen(
         if (state.sessionExpired) onSessionExpired()
     }
 
-    // 顶部模糊开关（设置 → 会话列表）：开启时顶栏悬浮并透出模糊的列表内容
-    val topBlur by settings.chatListTopBlurFlow.collectAsState(initial = true)
-    val hazeState = LocalHazeState.current ?: rememberHazeState()
-    val blurStyle = HazeMaterials.thin().then {
-        blurRadius(28.dp)
-        noiseFactor(0f)
-    }
-
     Box(modifier = modifier.fillMaxSize().background(pageBackgroundColor())) {
     Column(
         modifier = Modifier
@@ -204,24 +203,9 @@ fun ChatListScreen(
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
-            // 列表内容录制为 haze 源，供悬浮顶栏在其外部采样（避免自引用递归）
-            .then(if (topBlur) Modifier.materialSource(hazeState) else Modifier)
+            .then(if (topBarBackdrop != null) Modifier.layerBackdrop(topBarBackdrop) else Modifier)
     ) {
-        // 顶栏占位（实际顶栏悬浮在列表之上）
-        Spacer(Modifier.height(56.dp))
-
-        // 搜索栏：从顶栏下沿被裁剪着抽出，整条由 searchReveal 单一进度驱动
-        ConversationSearchBar(
-            reveal = searchReveal,
-            query = searchQuery,
-            onQueryChange = { searchQuery = it },
-            onClose = { closeSearch() },
-            onClear = { searchQuery = "" },
-            focusRequester = searchFocusRequester,
-            enabled = isSearchActive
-        )
-
-        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+        // 内容直接延伸到顶部，搜索框使用悬浮覆盖层。
 
         // 下拉刷新失败：列表还在，顶部给一条提示，不打断浏览
         state.error?.let { message ->
@@ -392,61 +376,48 @@ fun ChatListScreen(
         }
     }
 
-    // 悬浮顶栏：开启模糊时采样下方列表内容呈毛玻璃，关闭时为纯色背景
-    Column(
+    // 顶部只保留搜索和添加两个液态玻璃悬浮按钮，不再使用整条遮罩。
+    Row(
         modifier = Modifier
-            .align(Alignment.TopCenter)
-            .fillMaxWidth()
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-            )
-            .zIndex(1f)
-            .then(
-                if (topBlur) {
-                    Modifier
-                        .materialBlur(state = hazeState, style = blurStyle)
-                        .background(colors.background.copy(alpha = 0.42f))
-                } else {
-                    Modifier.background(colors.background)
-                }
-            )
+            .align(Alignment.TopEnd)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
+            .padding(top = 8.dp, end = 8.dp)
+            .zIndex(2f),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        listOf(Icons.Default.Search to "搜索", Icons.Default.Add to "添加会话").forEach { (icon, label) ->
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .glassControl(
+                        shape = CircleShape,
+                        liquidBackdrop = topBarBackdrop,
+                        hazeState = hazeState,
+                        useGlassBar = liquidGlassEnabled,
+                        isInteractive = true,
+                        surfaceAlpha = 0.42f
+                    )
+                    .clickable(enabled = label != "搜索" || !isSearchActive) {
+                        if (label == "搜索") isSearchActive = true else onAddConversation()
+                    },
+                contentAlignment = Alignment.Center
+            ) { Icon(icon, contentDescription = label, tint = colors.onSurface) }
+        }
+    }
+    if (isSearchActive) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(start = 20.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(top = 8.dp, start = 16.dp, end = 112.dp)
+                .zIndex(3f)
         ) {
-            val barAlpha = (1f - searchReveal.value).coerceIn(0f, 1f)
-            Row(
-                modifier = Modifier.alpha(barAlpha).weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "消息",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onBackground
-                )
-                Spacer(Modifier.weight(1f))
-                // 搜索会话
-                IconButton(onClick = { isSearchActive = true }, enabled = !isSearchActive) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "搜索",
-                        tint = colors.onSurfaceVariant
-                    )
-                }
-                // 添加会话：按用户/群聊/机器人 ID 查资料后直接打开聊天
-                IconButton(onClick = onAddConversation) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "添加会话",
-                        tint = colors.onSurfaceVariant
-                    )
-                }
-            }
+            ConversationSearchBar(
+                reveal = searchReveal, query = searchQuery,
+                onQueryChange = { searchQuery = it }, onClose = { closeSearch() },
+                onClear = { searchQuery = "" }, focusRequester = searchFocusRequester, enabled = true
+            )
         }
     }
     }
