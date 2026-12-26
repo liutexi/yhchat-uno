@@ -21,8 +21,12 @@ name: Build Uno & Notify Yhchat
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   # 手动触发也走同一套流程
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -79,8 +83,13 @@ jobs:
         run: |
           BASE_VERSION=$(grep -E '^\s*versionName\s*=\s*"' app/build.gradle.kts | head -1 | sed 's/.*"\([^"]*\)".*/\1/')
           COMMIT_HASH=$(git rev-parse --short HEAD)
-          # 安装包版本名：基础版本号 + 提交哈希（如 0.0.2-a1b2c3d），便于区分每次构建
-          FINAL_VERSION="${BASE_VERSION}-${COMMIT_HASH}"
+          # 正式版（v* 标签）直接使用基础版本号（如 0.0.2）；
+          # main 分支日常构建仍拼接提交哈希（如 0.0.2-a1b2c3d），便于区分每次构建
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == v* ]]; then
+            FINAL_VERSION="${BASE_VERSION}"
+          else
+            FINAL_VERSION="${BASE_VERSION}-${COMMIT_HASH}"
+          fi
           echo "base_version=$BASE_VERSION"   >> "$GITHUB_OUTPUT"
           echo "commit_hash=$COMMIT_HASH"     >> "$GITHUB_OUTPUT"
           echo "final_version=$FINAL_VERSION" >> "$GITHUB_OUTPUT"
@@ -168,6 +177,29 @@ jobs:
           name: uno-release-${{ steps.version.outputs.final_version }}
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      # ---------- 8.5 正式版标签自动创建 GitHub Release ----------
+      - name: 发布 GitHub Release（仅 v* 标签）
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${{ steps.version.outputs.final_version }}"
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::未找到构建产物 APK"
+            exit 1
+          fi
+          cp "$APK" "Uno-v${VERSION}.apk"
+          NOTES_FILE=".github/release-notes/${VERSION}.md"
+          if [ ! -f "$NOTES_FILE" ]; then
+            printf '# Uno v%s\n\n正式版本。\n' "$VERSION" > /tmp/release-notes.md
+            NOTES_FILE=/tmp/release-notes.md
+          fi
+          gh release create "$TAG" "Uno-v${VERSION}.apk" \
+            --title "Uno v${VERSION}" \
+            --notes-file "$NOTES_FILE"
 
       # ---------- 9. 准备发往云湖的构建消息（Markdown） ----------
       - name: 生成构建通知正文
