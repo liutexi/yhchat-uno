@@ -312,7 +312,9 @@ fun ChatListScreen(
                     } else {
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            // 顶部为悬浮搜索栏让位，底部为悬浮底栏让位；滚动时内容仍会从玻璃按钮下方穿过
+                            contentPadding = PaddingValues(top = 64.dp, bottom = 88.dp)
                         ) {
                             items(filteredItems, key = { it.chatId }) { conversation ->
                                 ConversationRow(
@@ -332,7 +334,9 @@ fun ChatListScreen(
 
                     ListPhase.Content -> LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        // 顶部为液态玻璃悬浮按钮让位，底部为悬浮底栏让位；滚动后内容仍会藏在按钮下方供玻璃采样
+                        contentPadding = PaddingValues(top = 56.dp, bottom = 88.dp)
                     ) {
                         // 置顶会话区：三种布局（单行横滑 / 平铺 / 列表），点击打开对应会话
                         if (showSticky && state.stickyItems.isNotEmpty()) {
