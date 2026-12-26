@@ -133,3 +133,24 @@ message StreamMessage {
     }
   }
 }
+
+// 机器人看板实时更新推送（cmd = "bot_board_message"）
+message BotBoardMessage {
+  Info info = 1;
+  BotBoardData data = 2;
+
+  message BotBoardData {
+    string any = 1;
+    BotBoardContent board = 2;
+
+    message BotBoardContent {
+      string bot_id = 1;
+      string chat_id = 2;
+      int32 chat_type = 3;
+      string content = 4;
+      int32 content_type = 5;
+      int64 last_update_time = 6;
+      string bot_name = 7;
+    }
+  }
+}

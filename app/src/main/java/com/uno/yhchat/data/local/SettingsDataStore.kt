@@ -63,6 +63,10 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_SWIPE_QUOTE = booleanPreferencesKey("swipe_quote")
         // 会话列表顶部模糊（滚动时透出模糊的列表内容）
         private val KEY_CHAT_LIST_TOP_BLUR = booleanPreferencesKey("chat_list_top_blur")
+        // 分块传输：大文件自动分块上传 / 分块大小（MiB）/ 触发阈值（MB）
+        private val KEY_SPLIT_UPLOAD_ENABLED = booleanPreferencesKey("split_upload_enabled")
+        private val KEY_SPLIT_CHUNK_MIB = floatPreferencesKey("split_chunk_mib")
+        private val KEY_SPLIT_THRESHOLD_MB = floatPreferencesKey("split_threshold_mb")
         // 指纹解锁：启动时需指纹验证（默认关闭）
         private val KEY_FINGERPRINT_UNLOCK = booleanPreferencesKey("fingerprint_unlock")
         // NFC 卡片解锁：启动时贴已登记卡片解锁（默认关闭）
@@ -213,6 +217,33 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setChatListTopBlur(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_CHAT_LIST_TOP_BLUR] = enabled }
+    }
+
+    /** 大文件自动分块上传：默认开启 */
+    val splitUploadEnabledFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SPLIT_UPLOAD_ENABLED] ?: true
+    }
+
+    suspend fun setSplitUploadEnabled(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_SPLIT_UPLOAD_ENABLED] = enabled }
+    }
+
+    /** 分块大小（MiB），默认 32 */
+    val splitChunkMibFlow: Flow<Float> = context.settingsStore.data.map {
+        (it[KEY_SPLIT_CHUNK_MIB] ?: 32f).coerceIn(1f, 64f)
+    }
+
+    suspend fun setSplitChunkMib(mib: Float) {
+        context.settingsStore.edit { it[KEY_SPLIT_CHUNK_MIB] = mib.coerceIn(1f, 64f) }
+    }
+
+    /** 自动分块触发阈值（MB），默认 40 */
+    val splitThresholdMbFlow: Flow<Float> = context.settingsStore.data.map {
+        (it[KEY_SPLIT_THRESHOLD_MB] ?: 40f).coerceIn(5f, 200f)
+    }
+
+    suspend fun setSplitThresholdMb(mb: Float) {
+        context.settingsStore.edit { it[KEY_SPLIT_THRESHOLD_MB] = mb.coerceIn(5f, 200f) }
     }
 
     /** 指纹解锁：默认关闭 */

@@ -11,12 +11,15 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uno.yhchat.data.local.TokenDataStore
+import com.uno.yhchat.data.model.BoardItem
+import com.uno.yhchat.data.model.BoardPanelState
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.ContactGroup
 import com.uno.yhchat.data.model.EditRecordRequest
 import com.uno.yhchat.data.model.MessageContent
 import com.uno.yhchat.data.model.Sender
 import com.uno.yhchat.data.network.ApiClient
+import com.uno.yhchat.data.network.BoardRepository
 import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.QiniuUploader
 import com.uno.yhchat.data.network.SessionExpiredException
@@ -81,7 +84,9 @@ class ChatViewModel(
         /** 我在当前群的权限等级：0 普通 / 2 管理员 / 100 群主；决定能否撤回他人消息 */
         val myRole: Int = 0,
         /** 群成员数量（仅群聊加载，0 表示尚未获取到） */
-        val groupMemberCount: Long = 0L
+        val groupMemberCount: Long = 0L,
+        /** 群 / 机器人看板面板状态（顶栏展开箭头 + BoardPanel） */
+        val boardPanel: BoardPanelState = BoardPanelState()
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -96,6 +101,66 @@ class ChatViewModel(
         if (chatType == 2) {
             loadMyRole()
             loadGroupMemberCount()
+        }
+        if (chatType == 2 || chatType == 3) {
+            loadBoard()
+        }
+    }
+
+    /** 加载群 / 机器人看板（GET 语义的 POST /v1/bot/board），失败静默忽略 */
+    private fun loadBoard() {
+        _uiState.update { it.copy(boardPanel = it.boardPanel.copy(isLoading = true)) }
+        viewModelScope.launch {
+            val token = tokenDataStore.tokenFlow.firstOrNull()
+            if (token.isNullOrBlank()) {
+                _uiState.update { it.copy(boardPanel = it.boardPanel.copy(isLoaded = true, isLoading = false)) }
+                return@launch
+            }
+            BoardRepository.getBoard(token, chatId, chatType)
+                .onSuccess { boards ->
+                    _uiState.update {
+                        it.copy(
+                            boardPanel = it.boardPanel.copy(
+                                boards = boards,
+                                isLoaded = true,
+                                isLoading = false
+                            )
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update {
+                        it.copy(boardPanel = it.boardPanel.copy(isLoaded = true, isLoading = false))
+                    }
+                }
+        }
+    }
+
+    /** 看板 WS 实时更新：按 botId 覆盖或追加，按更新时间倒序 */
+    private fun applyBoardUpdate(event: WebSocketManager.WsEvent.BoardUpdate) {
+        if (event.chatId.isNotBlank() && event.chatId != chatId) return
+        _uiState.update { state ->
+            val item = BoardItem(
+                botId = event.botId,
+                botName = event.botName,
+                content = event.content,
+                contentType = event.contentType,
+                lastUpdateTime = event.lastUpdateTime
+            )
+            val updated = if (state.boardPanel.boards.any { it.botId == event.botId }) {
+                state.boardPanel.boards.map { if (it.botId == event.botId) item else it }
+            } else {
+                state.boardPanel.boards + item
+            }.filter { it.content.isNotBlank() }
+                .sortedByDescending { it.lastUpdateTime }
+            state.copy(boardPanel = state.boardPanel.copy(boards = updated, isLoaded = true))
+        }
+    }
+
+    /** 顶栏展开 / 收起看板 */
+    fun toggleBoard() {
+        _uiState.update {
+            it.copy(boardPanel = it.boardPanel.copy(isExpanded = !it.boardPanel.isExpanded))
         }
     }
 
@@ -203,6 +268,8 @@ class ChatViewModel(
 
                     is WebSocketManager.WsEvent.MessageRecalled ->
                         if (event.chatId == chatId) markRecalled(event.msgId)
+
+                    is WebSocketManager.WsEvent.BoardUpdate -> applyBoardUpdate(event)
 
                     else -> Unit
                 }
@@ -673,8 +740,39 @@ class ChatViewModel(
                 val token = tokenDataStore.tokenFlow.firstOrNull()
                 if (token.isNullOrBlank()) throw SessionExpiredException()
 
-                val result = QiniuUploader.uploadFile(context.applicationContext, uri, token) { p ->
-                    _uiState.update { it.copy(uploadProgress = p) }
+                val settings = com.uno.yhchat.UnoApplication.instance.settingsDataStore
+                val splitEnabled = settings.splitUploadEnabledFlow.firstOrNull() ?: true
+                val chunkMib = settings.splitChunkMibFlow.firstOrNull() ?: 32f
+                val thresholdMb = settings.splitThresholdMbFlow.firstOrNull() ?: 40f
+                val appCtx = context.applicationContext
+                val fileSize = QiniuUploader.fileSize(appCtx, uri)
+                // 超过阈值且开启分块上传 → 走分块协议，发出 `.splitfiles` 清单文件
+                val useSplit = splitEnabled && fileSize > (thresholdMb * 1024 * 1024).toLong()
+                val fileName: String
+                val fileKey: String
+                val fileUrl: String
+                val sizeForMessage: Long
+                if (useSplit) {
+                    val split = com.uno.yhchat.data.network.splitfile.SplitFileUploader.uploadSplit(
+                        context = appCtx,
+                        uri = uri,
+                        userToken = token,
+                        chunkSize = (chunkMib * 1024 * 1024).toLong()
+                    ) { p ->
+                        _uiState.update { it.copy(uploadProgress = p.fraction) }
+                    }
+                    fileName = split.manifestFileName
+                    fileKey = split.manifestKey
+                    fileUrl = split.manifestUrl
+                    sizeForMessage = QiniuUploader.fileSize(appCtx, uri)
+                } else {
+                    val result = QiniuUploader.uploadFile(appCtx, uri, token) { p ->
+                        _uiState.update { it.copy(uploadProgress = p) }
+                    }
+                    fileName = result.fileName
+                    fileKey = result.key
+                    fileUrl = result.url
+                    sizeForMessage = result.size
                 }
                 val msgId = UUID.randomUUID().toString().replace("-", "")
                 val pending = ChatMessage(
@@ -684,9 +782,9 @@ class ChatViewModel(
                     direction = "right",
                     contentType = CONTENT_TYPE_FILE,
                     content = MessageContent(
-                        fileName = result.fileName,
-                        fileUrl = result.url,
-                        fileSize = result.size
+                        fileName = fileName,
+                        fileUrl = fileUrl,
+                        fileSize = sizeForMessage
                     ),
                     sendTimestampMs = System.currentTimeMillis(),
                     msgSeq = Long.MAX_VALUE,
@@ -700,7 +798,7 @@ class ChatViewModel(
                         lastSentMsgId = msgId
                     )
                 }
-                dispatchFile(msgId, result.key, result.fileName, result.size)
+                dispatchFile(msgId, fileKey, fileName, sizeForMessage)
             } catch (e: SessionExpiredException) {
                 _uiState.update {
                     it.copy(isUploadingImage = false, uploadProgress = 0f, toast = "登录已过期")

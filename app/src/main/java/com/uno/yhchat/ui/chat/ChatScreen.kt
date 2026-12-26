@@ -87,6 +87,7 @@ import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
@@ -529,24 +530,8 @@ fun ChatScreen(
                 }
             }
 
-            // 非悬浮：顶栏照常占 Column 顶部一行（顶部安全区由这里补，内容已 edge-to-edge）
-            if (!floatingTopBarActive) {
-                Box(modifier = Modifier.statusBarsPadding()) {
-                    ChatTopBar(
-                        name = conversation.name,
-                        avatarUrl = conversation.avatarUrl,
-                        isGroup = isGroup,
-                        memberCount = state.groupMemberCount,
-                        floating = false,
-                        liquidBackdrop = liquidBackdrop,
-                        hazeState = hazeState,
-                        onBack = onBack,
-                        onMoreClick = onMoreClick
-                    )
-                }
-            }
-
-            // 消息区容器：悬浮顶栏会作为覆盖层盖在它上面
+            // 消息区容器：顶栏（悬浮玻璃 / 普通毛玻璃）都会作为覆盖层盖在它上面，
+            // 这样顶栏才能采样到下方延伸进状态栏的壁纸与消息内容。
             Box(modifier = Modifier.weight(1f)) {
                 // 录制层：壁纸 + 列表专供 backdrop / haze 采样；玻璃顶栏在其外部，避免自引用递归
                 Box(
@@ -600,7 +585,7 @@ fun ChatScreen(
                             jumpToMsgId = state.jumpToMsgId,
                             highlightMsgId = state.highlightMsgId,
                             onJumpConsumed = { viewModel.consumeJump() },
-                            topSpacing = if (floatingTopBarActive) 96.dp else 6.dp,
+                            topSpacing = 6.dp,
                             bottomSpacing = 78.dp,
                             onOpenPost = onOpenPost
                         )
@@ -620,26 +605,54 @@ fun ChatScreen(
                     }
                 }
 
-                // 悬浮顶栏覆盖层：盖在消息之上，玻璃胶囊直接采样下方的壁纸+消息
-                if (floatingTopBarActive) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .zIndex(2f)
+                // 顶栏覆盖层：液态玻璃开→玻璃胶囊（自带状态栏避让），关闭→通栏毛玻璃（含状态栏区域模糊）
+                // 下方叠加看板面板（Murexide BoardPanel），展开时透出下方消息采样毛玻璃
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .then(if (floatingTopBarActive) Modifier.statusBarsPadding() else Modifier)
+                        .zIndex(2f)
+                ) {
+                    ChatTopBar(
+                        name = conversation.name,
+                        avatarUrl = conversation.avatarUrl,
+                        isGroup = isGroup,
+                        memberCount = state.groupMemberCount,
+                        floating = floatingTopBarActive,
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        hasBoard = state.boardPanel.boards.isNotEmpty(),
+                        boardExpanded = state.boardPanel.isExpanded,
+                        onToggleBoard = viewModel::toggleBoard,
+                        onBack = onBack,
+                        onMoreClick = onMoreClick
+                    )
+
+                    val boardUriHandler = LocalUriHandler.current
+                    AnimatedVisibility(
+                        visible = state.boardPanel.isExpanded && state.boardPanel.boards.isNotEmpty(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
                     ) {
-                        ChatTopBar(
-                            name = conversation.name,
-                            avatarUrl = conversation.avatarUrl,
-                            isGroup = isGroup,
-                            memberCount = state.groupMemberCount,
-                            floating = true,
-                            liquidBackdrop = liquidBackdrop,
-                            hazeState = hazeState,
-                            onBack = onBack,
-                            onMoreClick = onMoreClick
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .glassControl(
+                                    shape = RoundedCornerShape(20.dp),
+                                    liquidBackdrop = liquidBackdrop,
+                                    hazeState = hazeState,
+                                    useGlassBar = liquidGlassEnabled,
+                                    isInteractive = false
+                                )
+                        ) {
+                            BoardPanel(
+                                boards = state.boardPanel.boards,
+                                onImageClick = { viewerUrl = it },
+                                onUriClick = { url -> runCatching { boardUriHandler.openUri(url) } }
+                            )
+                        }
                     }
                 }
             }
@@ -753,6 +766,9 @@ private fun ChatTopBar(
     floating: Boolean,
     liquidBackdrop: Backdrop?,
     hazeState: HazeState,
+    hasBoard: Boolean = false,
+    boardExpanded: Boolean = false,
+    onToggleBoard: () -> Unit = {},
     onBack: () -> Unit,
     onMoreClick: () -> Unit
 ) {
@@ -764,82 +780,137 @@ private fun ChatTopBar(
             memberCount = memberCount,
             liquidBackdrop = liquidBackdrop,
             hazeState = hazeState,
+            hasBoard = hasBoard,
+            boardExpanded = boardExpanded,
+            onToggleBoard = onToggleBoard,
             onBack = onBack,
             onMoreClick = onMoreClick
         )
         return
     }
 
-    // ---- 普通顶栏：渐变描边环头像 + 双行标题 + 圆形按钮 ----
+    // ---- 普通顶栏（关闭液态玻璃）：通栏毛玻璃，下沿柔和淡出，裸白色图标 + 大字群名 + 人像图标人数 ----
     val colors = MaterialTheme.colorScheme
+    val isLightTheme = colors.background.luminance() > 0.5f
+    // 标题区接近不透明，彻底盖住下方滚动的消息文字；只在最下沿淡出过渡
+    val baseColor = if (isLightTheme) Color(0xFFFAFAFA) else Color(0xFF141416)
+    val fadeBrush = Brush.verticalGradient(
+        0f to baseColor.copy(alpha = 0.97f),
+        0.82f to baseColor.copy(alpha = 0.93f),
+        1f to Color.Transparent
+    )
+    val blurStyle = HazeMaterials.thin().then {
+        blurRadius(32.dp)
+        noiseFactor(0f)
+        // 模糊同样只在最下沿淡出，保证标题区不会被下方文字透出干扰
+        mask(
+            Brush.verticalGradient(
+                0f to Color.White,
+                0.82f to Color.White,
+                1f to Color.Transparent
+            )
+        )
+    }
+    val subtitle = when {
+        isGroup && memberCount > 0 -> "$memberCount"
+        isGroup -> "群聊"
+        else -> "私聊"
+    }
+    // 模糊与渐变背景铺满含状态栏的整个顶栏，避免状态栏区域露出下方文字；
+    // 状态栏避让交给内层 Row，只影响内容位置不影响背景覆盖范围。
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .materialBlur(state = hazeState, style = blurStyle)
+            .background(fadeBrush)
+    ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .padding(start = 6.dp, end = 8.dp),
+            .statusBarsPadding()
+            .heightIn(min = 78.dp)
+            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TopBarCircleButton(onClick = onBack) {
+        // 返回：裸白色箭头
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center
+        ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "返回",
                 tint = colors.onSurface,
-                modifier = Modifier.size(21.dp)
-            )
-        }
-
-        Spacer(Modifier.width(10.dp))
-
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .background(
-                    brush = Brush.sweepGradient(
-                        listOf(colors.primary, colors.tertiary, colors.secondary, colors.primary)
-                    ),
-                    shape = CircleShape
-                )
-                .padding(1.5.dp)
-        ) {
-            RemoteAvatar(
-                url = avatarUrl,
-                size = 37.dp,
-                contentDescription = name.takeIf { it.isNotBlank() }
-            )
-        }
-
-        Spacer(Modifier.width(11.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name.ifBlank { "会话" },
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp
-                ),
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = chatSubtitle(isGroup, memberCount),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier.size(26.dp)
             )
         }
 
         Spacer(Modifier.width(8.dp))
 
-        TopBarCircleButton(onClick = onMoreClick) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name.ifBlank { "会话" },
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Normal),
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = null,
+                    tint = colors.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                    color = colors.onSurface.copy(alpha = 0.6f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // 看板展开 / 收起箭头（有看板时显示）
+        if (hasBoard) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggleBoard),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (boardExpanded) "收起看板" else "展开看板",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+
+        // 更多：裸白色三点
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onMoreClick),
+            contentAlignment = Alignment.Center
+        ) {
             Icon(
                 imageVector = Icons.Default.MoreVert,
                 contentDescription = "更多",
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(21.dp)
+                tint = colors.onSurface,
+                modifier = Modifier.size(24.dp)
             )
         }
+    }
     }
 }
 
@@ -856,6 +927,9 @@ private fun FloatingChatTopBar(
     memberCount: Long,
     liquidBackdrop: Backdrop,
     hazeState: HazeState,
+    hasBoard: Boolean,
+    boardExpanded: Boolean,
+    onToggleBoard: () -> Unit,
     onBack: () -> Unit,
     onMoreClick: () -> Unit
 ) {
@@ -937,6 +1011,32 @@ private fun FloatingChatTopBar(
             }
 
             Spacer(Modifier.width(4.dp))
+
+            // 看板展开 / 收起：圆形玻璃按钮
+            if (hasBoard) {
+                Box(
+                    modifier = Modifier
+                        .size(controlSize)
+                        .glassControl(
+                            shape = CircleShape,
+                            liquidBackdrop = liquidBackdrop,
+                            hazeState = hazeState,
+                            useGlassBar = true,
+                            surfaceAlpha = 0.28f,
+                            staticHighlightAlpha = 0.55f
+                        )
+                        .clickable(onClick = onToggleBoard),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (boardExpanded) "收起看板" else "展开看板",
+                        tint = colors.onSurface,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            }
 
             // 更多：圆形玻璃按钮
             Box(
@@ -1532,6 +1632,8 @@ private fun MessageBubble(
     var showMenu by remember(message.msgId) { mutableStateOf(false) }
     // 文件下载安全提示：点文件气泡的下载按钮后确认再下载
     var showDownloadWarning by remember(message.msgId) { mutableStateOf(false) }
+    val downloadScope = rememberCoroutineScope()
+    var downloadStatus by remember(message.msgId) { mutableStateOf<String?>(null) }
     // 两种风格的核心差异：经典用淡紫容器色，Uno 原创用实心主色气泡
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
 
@@ -1638,7 +1740,16 @@ private fun MessageBubble(
                         onDismiss = { showDownloadWarning = false },
                         onConfirm = {
                             showDownloadWarning = false
-                            startFileDownload(context, message.content.fileUrl, fileName)
+                            downloadScope.launch {
+                                val handled = com.uno.yhchat.data.network.splitfile.SplitFileController
+                                    .handleDownloadWithToast(context, fileName, message.content.fileUrl) { status ->
+                                        downloadStatus = status
+                                    }
+                                if (!handled) {
+                                    startFileDownload(context, message.content.fileUrl, fileName)
+                                }
+                                downloadStatus = null
+                            }
                         }
                     )
                 }
@@ -1731,6 +1842,14 @@ private fun MessageBubble(
                         accentColor = if (outgoing) textColor else colors.primary,
                         onDownloadClick = { showDownloadWarning = true }
                     )
+                    downloadStatus?.let { status ->
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                        )
+                    }
                 } else if (isA2ui) {
                     BotInstructionBubble(
                         raw = message.content.text.ifBlank { message.content.buttons },

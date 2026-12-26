@@ -18,6 +18,7 @@ import com.uno.yhchat.BuildConfig
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.MessageContent
 import com.uno.yhchat.data.model.Sender
+import com.uno.yhchat.proto.ws.BotBoardMessage
 import com.uno.yhchat.proto.ws.EditMessage
 import com.uno.yhchat.proto.ws.HeartbeatAck
 import com.uno.yhchat.proto.ws.PushMessage
@@ -332,6 +333,25 @@ class WebSocketManager private constructor() {
                     )
                 }
             }
+
+            "bot_board_message" -> {
+                val board = runCatching {
+                    BotBoardMessage.parseFrom(bytes).data?.board
+                }.getOrNull()
+                if (board != null) {
+                    _events.tryEmit(
+                        WsEvent.BoardUpdate(
+                            chatId = board.chatId,
+                            chatType = board.chatType,
+                            botId = board.botId,
+                            botName = board.botName,
+                            content = board.content,
+                            contentType = board.contentType,
+                            lastUpdateTime = board.lastUpdateTime
+                        )
+                    )
+                }
+            }
         }
     }
 
@@ -418,6 +438,17 @@ class WebSocketManager private constructor() {
             val chatId: String,
             val msgId: String,
             val content: String
+        ) : WsEvent
+
+        /** 机器人看板实时更新（bot_board_message） */
+        data class BoardUpdate(
+            val chatId: String,
+            val chatType: Int,
+            val botId: String,
+            val botName: String,
+            val content: String,
+            val contentType: Int,
+            val lastUpdateTime: Long
         ) : WsEvent
     }
 

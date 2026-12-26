@@ -410,3 +410,25 @@ message GroupInfoResponse {
     string ban_reason = 34;
   }
 }
+
+// ---------------- 群 / 机器人看板（POST /v1/bot/board） ----------------
+// 字段名与编号对齐官方 bot.proto 的 board_send / board
+message BoardSendRequest {
+  string chat_id = 3;
+  int64 chat_type = 4;
+}
+
+message BoardResponse {
+  ResponseHeader status = 1;
+  repeated BoardItem board = 2;
+
+  message BoardItem {
+    string bot_id = 1;
+    string chat_id = 2;
+    int32 chat_type = 3;
+    string content = 4;
+    int32 content_type = 5;     // 1-文本 2-markdown 3-html
+    int64 last_update_time = 6;
+    string bot_name = 7;
+  }
+}

@@ -318,6 +318,9 @@ fun SettingsScreen(
     val stickyAlign by settings.stickyAlignmentFlow.collectAsState(initial = "center")
     val stickyCollapse by settings.showStickyCollapseToggleFlow.collectAsState(initial = true)
     val chatListTopBlur by settings.chatListTopBlurFlow.collectAsState(initial = true)
+    val splitUploadEnabled by settings.splitUploadEnabledFlow.collectAsState(initial = true)
+    val splitChunkMib by settings.splitChunkMibFlow.collectAsState(initial = 32f)
+    val splitThresholdMb by settings.splitThresholdMbFlow.collectAsState(initial = 40f)
 
     // 消息操作菜单设置
     val menuTrigger by settings.menuTriggerFlow.collectAsState(initial = "long_press")
@@ -526,7 +529,13 @@ fun SettingsScreen(
                         nfcUnlock = nfcUnlock,
                         nfcSupported = nfcSupported,
                         nfcCardCount = nfcCards.size,
-                        onOpenNfcCards = { page = PAGE_NFC_CARDS }
+                        onOpenNfcCards = { page = PAGE_NFC_CARDS },
+                        splitUploadEnabled = splitUploadEnabled,
+                        splitChunkMib = splitChunkMib,
+                        splitThresholdMb = splitThresholdMb,
+                        onSplitUploadToggle = { scope.launch { settings.setSplitUploadEnabled(it) } },
+                        onChunkMibChange = { scope.launch { settings.setSplitChunkMib(it) } },
+                        onThresholdMbChange = { scope.launch { settings.setSplitThresholdMb(it) } }
                     )
                 }
 
@@ -1515,7 +1524,13 @@ private fun MessageContent(
     nfcUnlock: Boolean = false,
     nfcSupported: Boolean = true,
     nfcCardCount: Int = 0,
-    onOpenNfcCards: () -> Unit = {}
+    onOpenNfcCards: () -> Unit = {},
+    splitUploadEnabled: Boolean = true,
+    splitChunkMib: Float = 32f,
+    splitThresholdMb: Float = 40f,
+    onSplitUploadToggle: (Boolean) -> Unit = {},
+    onChunkMibChange: (Float) -> Unit = {},
+    onThresholdMbChange: (Float) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     MxGroupHeader("安全")
@@ -1627,6 +1642,71 @@ private fun MessageContent(
                 isTop = isTop, isBottom = isBottom,
                 onClick = onMenuCustom, showArrow = true
             )
+        }
+    }
+
+    MxGroupHeader("传输")
+    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "大文件自动分块",
+                subtitle = if (splitUploadEnabled) {
+                    "超过 ${splitThresholdMb.roundToInt()} MB 自动切块上传并发送 .splitfiles 清单"
+                } else {
+                    "关闭（始终整文件上传）"
+                },
+                icon = Icons.Default.Storage,
+                iconTint = if (splitUploadEnabled) colors.primary else colors.onSurfaceVariant,
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = splitUploadEnabled) },
+                onClick = { onSplitUploadToggle(!splitUploadEnabled) }
+            )
+            1 -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(settingsItemShape(isTop, isBottom))
+                    .background(colors.surfaceContainerHigh)
+                    .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), settingsItemShape(isTop, isBottom))
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                Text("分块大小", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                Text(
+                    text = "每块 ${splitChunkMib.roundToInt()} MiB（1–64 MiB）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Slider(
+                    value = splitChunkMib,
+                    onValueChange = onChunkMibChange,
+                    valueRange = 1f..64f,
+                    steps = 0
+                )
+            }
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(settingsItemShape(isTop, isBottom))
+                    .background(colors.surfaceContainerHigh)
+                    .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), settingsItemShape(isTop, isBottom))
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                Text("自动分块阈值", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                Text(
+                    text = "文件大于 ${splitThresholdMb.roundToInt()} MB 时启用分块（5–200 MB）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Slider(
+                    value = splitThresholdMb,
+                    onValueChange = onThresholdMbChange,
+                    valueRange = 5f..200f,
+                    steps = 0
+                )
+            }
         }
     }
 }

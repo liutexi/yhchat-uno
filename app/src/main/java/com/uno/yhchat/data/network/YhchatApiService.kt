@@ -381,4 +381,11 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: CoinRecordRequest
     ): Response<ApiResponse<CoinRecordData>>
+
+    /** 获取群 / 机器人看板：body 为 BoardSendRequest 序列化字节 */
+    @POST("v1/bot/board")
+    suspend fun getBoard(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
 }

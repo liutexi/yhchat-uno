@@ -55,6 +55,33 @@ object QiniuUploader {
     /** 上传结果：key 是七牛对象 key，url 是可直接显示的完整地址 */
     data class UploadResult(val key: String, val url: String, val fileName: String = "", val size: Long = 0L)
 
+    /** 读取 Uri 对应的文件字节数 */
+    fun fileSize(context: Context, uri: Uri): Long {
+        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.SIZE)
+                if (idx >= 0) {
+                    val size = c.getLong(idx)
+                    if (size > 0) return size
+                }
+            }
+        }
+        return context.contentResolver.openInputStream(uri)?.use { input ->
+            var total = 0L
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                total += n
+            }
+            total
+        } ?: 0L
+    }
+
+    /** 由七牛 key 拼文件展示地址 */
+    fun fileUrl(key: String): String =
+        if (key.startsWith("http", true)) key else "$FILE_BASE_URL/${key.trimStart('/')}"
+
     /** 从 Uri 读取原始文件名（用于文件消息展示） */
     fun displayFileName(context: Context, uri: Uri): String {
         var name: String? = null
@@ -233,6 +260,44 @@ object QiniuUploader {
 
         val url = if (key.startsWith("http")) key else "$FILE_BASE_URL/$key"
         UploadResult(key = key, url = url, fileName = fileName, size = bytes.size.toLong())
+    }
+
+    /** 上传任意字节分块到七牛文件桶，返回 key 与 hash（ETag）。供分块上传协议复用。 */
+    suspend fun uploadFileBytes(
+        bytes: ByteArray,
+        userToken: String,
+        key: String,
+        onProgress: (Float) -> Unit = {}
+    ): Pair<String, String> = withContext(Dispatchers.IO) {
+        if (userToken.isBlank()) throw IOException("登录凭证为空")
+        if (bytes.isEmpty()) throw IOException("分块内容为空")
+
+        val uploadToken = getUploadToken(userToken, FILE_TOKEN_URL)
+        val host = queryUploadHost(uploadToken, FILE_DEFAULT_HOST, FILE_BUCKET)
+        onProgress(0.1f)
+
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("token", uploadToken)
+            .addFormDataPart("key", key)
+            .addFormDataPart(
+                "file",
+                key.substringAfterLast('/'),
+                bytes.toRequestBody("application/octet-stream".toMediaTypeOrNull())
+            )
+            .build()
+
+        val uploadResp = post("https://$host", body)
+        val finalResp = if (!uploadResp.first && uploadResp.second.contains("no such domain", true)) {
+            post("https://$FILE_DEFAULT_HOST", body)
+        } else uploadResp
+        if (!finalResp.first) throw IOException("分块上传失败: ${finalResp.second.take(200)}")
+        onProgress(1f)
+
+        val hash = runCatching {
+            json.parseToJsonElement(finalResp.second).jsonObject["hash"]?.jsonPrimitive?.content.orEmpty()
+        }.getOrDefault("")
+        key to hash
     }
 
     private fun inferVideoExtension(context: Context, uri: Uri): String {
