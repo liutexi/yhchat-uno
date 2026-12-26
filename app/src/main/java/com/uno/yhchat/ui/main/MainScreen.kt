@@ -501,13 +501,29 @@ private fun MainTabs(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = rememberSaveableStateHolder()
 
-    val navItems = listOf(
+    // 页面索引固定（0=会话 1=通讯录 2=社区 3=发现 4=我），与显示位置解耦
+    val pageItems = listOf(
         Triple(Icons.Default.Email, "会话", 0),
         Triple(Icons.Default.Person, "通讯录", 1),
         Triple(Icons.Default.Edit, "社区", 2),
         Triple(Icons.Default.Star, "发现", 3),
         Triple(Icons.Default.Face, "我", 4)
     )
+    // 自定义底栏 Tab 与页面顺序：逗号分隔的页面索引，缺省/非法项按默认顺序补齐
+    val tabOrderRaw by UnoApplication.instance.settingsDataStore.bottomTabOrderFlow
+        .collectAsState(initial = "")
+    val orderedPages = remember(tabOrderRaw) {
+        val parsed = tabOrderRaw.split(',').mapNotNull { it.trim().toIntOrNull() }
+            .distinct().filter { it in pageItems.indices }
+        val missing = pageItems.indices.filter { it !in parsed }
+        parsed + missing
+    }
+    // 底栏用「显示位置」索引（0..4），点击后再映射回页面索引
+    val navItems = orderedPages.mapIndexed { pos, pageIdx ->
+        Triple(pageItems[pageIdx].first, pageItems[pageIdx].second, pos)
+    }
+    val selectedPos = orderedPages.indexOf(selectedTab).coerceAtLeast(0)
+    val onSelectPos: (Int) -> Unit = { pos -> selectedTab = orderedPages[pos] }
 
     // 悬浮底栏开关：关闭后改用标准 Material3 底部导航，保证仍能切 Tab
     val floatingNavEnabled by UnoApplication.instance.settingsDataStore.floatingNavEnabledFlow
@@ -540,8 +556,8 @@ private fun MainTabs(
                 )
                 navItems.forEach { (icon, label, index) ->
                     NavigationRailItem(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
+                        selected = selectedPos == index,
+                        onClick = { onSelectPos(index) },
                         icon = { Icon(icon, contentDescription = null) },
                         label = { Text(label) },
                         colors = railColors
@@ -561,8 +577,8 @@ private fun MainTabs(
                     if (!isLargeScreen && !floatingNavEnabled) {
                         StandardNavBar(
                             items = navItems,
-                            selectedTab = selectedTab,
-                            onSelect = { selectedTab = it }
+                            selectedTab = selectedPos,
+                            onSelect = onSelectPos
                         )
                     } else {
                         Spacer(Modifier.height(0.dp))
@@ -581,9 +597,9 @@ private fun MainTabs(
                     AnimatedContent(
                         targetState = selectedTab,
                         transitionSpec = {
-                            // 目标 tab 索引变大 → 向左推进；变小 → 向右回退。
+                            // 目标 tab 显示位置变大 → 向左推进；变小 → 向右回退。
                             // 用 Tab 专用快速补间：短位移、无淡入混合，重型列表不长时间重叠绘制。
-                            val forward = targetState > initialState
+                            val forward = orderedPages.indexOf(targetState) > orderedPages.indexOf(initialState)
                             Motion.tabSwitchIn(forward, tabSlidePx, motionConfig) togetherWith
                                 Motion.tabSwitchOut(forward, tabSlidePx, motionConfig)
                         },
@@ -623,8 +639,8 @@ private fun MainTabs(
             if (!isLargeScreen && floatingNavEnabled) {
                 if (glassEnabled && navBackdrop != null) {
                     LiquidBottomTabs(
-                        selectedTabIndex = selectedTab,
-                        onTabSelected = { selectedTab = it },
+                        selectedTabIndex = selectedPos,
+                        onTabSelected = onSelectPos,
                         backdrop = navBackdrop,
                         tabsCount = navItems.size,
                         modifier = Modifier
@@ -644,8 +660,8 @@ private fun MainTabs(
                 } else {
                     FloatingNavBar(
                         items = navItems,
-                        selectedTab = selectedTab,
-                        onSelect = { selectedTab = it },
+                        selectedTab = selectedPos,
+                        onSelect = onSelectPos,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 16.dp)

@@ -199,6 +199,7 @@ private const val PAGE_THEME_PREVIEW = 11
 private const val PAGE_THEME_COLOR = 13
 private const val PAGE_LOADING_STYLE = 14
 private const val PAGE_NFC_CARDS = 15
+private const val PAGE_BOTTOM_TABS = 16
 
 /** 设置页顶栏是否用液态悬浮玻璃按钮（子页内部读取，避免逐层传参） */
 private val LocalSettingsFloatingTopBar = compositionLocalOf { false }
@@ -208,7 +209,7 @@ private val LocalSettingsLiquidGlass = compositionLocalOf { false }
 private fun pageDepth(page: Int): Int = when (page) {
     PAGE_HOME -> 0
     PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW, PAGE_THEME_PREVIEW,
-    PAGE_THEME_COLOR, PAGE_LOADING_STYLE, PAGE_NFC_CARDS -> 2
+    PAGE_THEME_COLOR, PAGE_LOADING_STYLE, PAGE_NFC_CARDS, PAGE_BOTTOM_TABS -> 2
     else -> 1
 }
 
@@ -319,6 +320,7 @@ fun SettingsScreen(
     val stickyAlign by settings.stickyAlignmentFlow.collectAsState(initial = "center")
     val stickyCollapse by settings.showStickyCollapseToggleFlow.collectAsState(initial = true)
     val chatListTopBlur by settings.chatListTopBlurFlow.collectAsState(initial = true)
+    val bottomTabOrder by settings.bottomTabOrderFlow.collectAsState(initial = "")
     val splitUploadEnabled by settings.splitUploadEnabledFlow.collectAsState(initial = true)
     val splitChunkMib by settings.splitChunkMibFlow.collectAsState(initial = 32f)
     val splitThresholdMb by settings.splitThresholdMbFlow.collectAsState(initial = 40f)
@@ -424,7 +426,18 @@ fun SettingsScreen(
                         onMotionIntensity = { value ->
                             scope.launch { settings.setMotionIntensity(value) }
                         },
-                        onGlassPreview = { page = PAGE_GLASS_PREVIEW }
+                        onGlassPreview = { page = PAGE_GLASS_PREVIEW },
+                        onBottomTabOrder = { page = PAGE_BOTTOM_TABS }
+                    )
+                }
+
+                PAGE_BOTTOM_TABS -> SettingsSubPage(
+                    title = "底栏与页面顺序",
+                    onBack = { page = PAGE_APPEARANCE }
+                ) {
+                    BottomTabOrderContent(
+                        order = bottomTabOrder,
+                        onOrderChange = { scope.launch { settings.setBottomTabOrder(it) } }
                     )
                 }
 
@@ -1425,7 +1438,8 @@ private fun AppearanceContent(
     onBackground: () -> Unit,
     onLargeScreen: (Boolean) -> Unit,
     onMotionIntensity: (Float) -> Unit,
-    onGlassPreview: () -> Unit
+    onGlassPreview: () -> Unit,
+    onBottomTabOrder: () -> Unit = {}
 ) {
     MxGroupHeader("显示")
     MxSettingsGroup(count = 6) { index, isTop, isBottom ->
@@ -1489,14 +1503,22 @@ private fun AppearanceContent(
     }
 
     MxGroupHeader("布局")
-    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
-        MxSettingsItem(
-            title = "大屏模式",
-            subtitle = if (largeScreenMode == "auto") "宽屏设备自动使用侧边导航栏" else "始终使用手机底部导航栏",
-            isTop = isTop, isBottom = isBottom,
-            trailing = { MxSwitch(checked = largeScreenMode == "auto") },
-            onClick = { onLargeScreen(largeScreenMode != "auto") }
-        )
+    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "大屏模式",
+                subtitle = if (largeScreenMode == "auto") "宽屏设备自动使用侧边导航栏" else "始终使用手机底部导航栏",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = largeScreenMode == "auto") },
+                onClick = { onLargeScreen(largeScreenMode != "auto") }
+            )
+            else -> MxSettingsItem(
+                title = "底栏与页面顺序",
+                subtitle = "自定义底栏 Tab 与对应页面的排列顺序",
+                isTop = isTop, isBottom = isBottom,
+                onClick = onBottomTabOrder, showArrow = true
+            )
+        }
     }
     MxGroupHeader("聊天")
     MxSettingsGroup(count = 1) { _, isTop, isBottom ->
@@ -1713,6 +1735,96 @@ private fun MessageContent(
 }
 
 private fun menuTriggerLabel(v: String): String = if (v == "single_click") "单击气泡" else "长按气泡"
+
+// ------------------------------------------------------------
+// 外观子页：底栏与页面顺序（上下箭头调整 Tab 与对应页面顺序）
+// ------------------------------------------------------------
+private val BOTTOM_TAB_META = listOf(
+    0 to "会话",
+    1 to "通讯录",
+    2 to "社区",
+    3 to "发现",
+    4 to "我"
+)
+
+@Composable
+private fun BottomTabOrderContent(
+    order: String,
+    onOrderChange: (String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val ordered = remember(order) {
+        val parsed = order.split(',').mapNotNull { it.trim().toIntOrNull() }
+            .distinct().filter { (0..4).contains(it) }
+        (parsed + BOTTOM_TAB_META.map { it.first }.filter { it !in parsed })
+    }
+
+    MxGroupHeader("排列顺序（点击上下箭头调整）")
+    MxSettingsGroup(count = ordered.size) { index, isTop, isBottom ->
+        val key = ordered[index]
+        val label = BOTTOM_TAB_META.firstOrNull { it.first == key }?.second ?: "页面 $key"
+        MxSettingsItem(
+            title = label,
+            subtitle = "第 ${index + 1} 个 Tab",
+            isTop = isTop, isBottom = isBottom,
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.KeyboardArrowUp, "上移",
+                        tint = if (index > 0) colors.primary else colors.outlineVariant,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = index > 0) {
+                                val swapped = ordered.toMutableList().apply {
+                                    val t = this[index - 1]
+                                    this[index - 1] = this[index]
+                                    this[index] = t
+                                }
+                                onOrderChange(swapped.joinToString(","))
+                            }
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Default.KeyboardArrowDown, "下移",
+                        tint = if (index < ordered.lastIndex) colors.primary else colors.outlineVariant,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = index < ordered.lastIndex) {
+                                val swapped = ordered.toMutableList().apply {
+                                    val t = this[index + 1]
+                                    this[index + 1] = this[index]
+                                    this[index] = t
+                                }
+                                onOrderChange(swapped.joinToString(","))
+                            }
+                    )
+                }
+            },
+            onClick = {}
+        )
+    }
+
+    if (order.isNotBlank()) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "顺序修改后即时生效，底栏图标与对应页面会一起调整",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+            MxSettingsItem(
+                title = "恢复默认顺序",
+                subtitle = "会话 · 通讯录 · 社区 · 发现 · 我",
+                isTop = isTop, isBottom = isBottom,
+                onClick = { onOrderChange("") }
+            )
+        }
+    }
+}
 
 // ------------------------------------------------------------
 // 安全子页：NFC 卡片解锁（录入可信卡片 UID 后贴卡解锁）

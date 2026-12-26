@@ -66,6 +66,8 @@ class SettingsDataStore(private val context: Context) {
         // 聊天背景应用范围：chats=仅聊天页 / all=所有页面（会话列表、社区、我的等）
         private val KEY_BACKGROUND_SCOPE = stringPreferencesKey("background_scope")
         private val KEY_APP_BACKGROUND_URL = stringPreferencesKey("app_background_url")
+        // 底栏 Tab 顺序：逗号分隔的页面索引，空表示默认 0,1,2,3,4
+        private val KEY_BOTTOM_TAB_ORDER = stringPreferencesKey("bottom_tab_order")
         // 分块传输：大文件自动分块上传 / 分块大小（MiB）/ 触发阈值（MB）
         private val KEY_SPLIT_UPLOAD_ENABLED = booleanPreferencesKey("split_upload_enabled")
         private val KEY_SPLIT_CHUNK_MIB = floatPreferencesKey("split_chunk_mib")
@@ -240,6 +242,18 @@ class SettingsDataStore(private val context: Context) {
         context.settingsStore.edit { prefs ->
             if (url.isBlank()) prefs.remove(KEY_APP_BACKGROUND_URL)
             else prefs[KEY_APP_BACKGROUND_URL] = url
+        }
+    }
+
+    /** 底栏 Tab 与页面顺序：逗号分隔的页面索引，空表示默认 0,1,2,3,4 */
+    val bottomTabOrderFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_BOTTOM_TAB_ORDER] ?: ""
+    }
+
+    suspend fun setBottomTabOrder(order: String) {
+        context.settingsStore.edit { prefs ->
+            if (order.isBlank()) prefs.remove(KEY_BOTTOM_TAB_ORDER)
+            else prefs[KEY_BOTTOM_TAB_ORDER] = order
         }
     }
 
