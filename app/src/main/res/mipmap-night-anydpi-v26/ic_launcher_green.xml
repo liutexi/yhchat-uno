@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 深色模式桌面图标：深色背景 + 白色气泡，避免白底在深色桌面刺眼 -->
+<!-- 深色桌面图标：保留 Uno 配色，使用高亮前景与深色底，避免单色图层丢失品牌辨识度 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background_night"/>
-    <foreground android:drawable="@mipmap/ic_launcher_monochrome"/>
+    <foreground android:drawable="@mipmap/ic_launcher_green_foreground"/>
     <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>
 </adaptive-icon>
