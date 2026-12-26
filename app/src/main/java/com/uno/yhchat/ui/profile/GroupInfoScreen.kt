@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,7 +43,14 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +61,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.items
+import android.widget.Toast
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,13 +72,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.UnoApplication
+import com.uno.yhchat.data.model.Contact
+import com.uno.yhchat.data.model.ContactGroup
+import com.uno.yhchat.data.model.InviteGroupRequest
 import com.uno.yhchat.data.network.ApiClient
+import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.SessionExpiredException
+import com.uno.yhchat.proto.AddressBookListRequest
 import com.uno.yhchat.proto.GroupInfoRequest
 import com.uno.yhchat.proto.GroupInfoResponse
 import com.uno.yhchat.ui.common.AppLoadingIndicator
@@ -72,9 +93,11 @@ import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.settingsSquircleShape
 import com.uno.yhchat.ui.common.squircleShape
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupInfoScreen(
     groupId: String,
@@ -93,6 +116,7 @@ fun GroupInfoScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var showExitDialog by remember { mutableStateOf(false) }
+    var showInviteSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(groupId) {
         loading = true
@@ -178,6 +202,7 @@ fun GroupInfoScreen(
                         onApplied = onApplied,
                         onSessionExpired = onSessionExpired,
                         onBack = onBack,
+                        onInvite = { showInviteSheet = true },
                         onExit = { showExitDialog = true }
                     )
                 }
@@ -200,6 +225,122 @@ fun GroupInfoScreen(
             shape = squircleShape(28.dp)
         )
     }
+
+    if (showInviteSheet) {
+        InviteGroupSheet(
+            groupId = groupId,
+            groupName = name,
+            onDismiss = { showInviteSheet = false },
+            onSessionExpired = onSessionExpired
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InviteGroupSheet(
+    groupId: String,
+    groupName: String,
+    onDismiss: () -> Unit,
+    onSessionExpired: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var invitingId by remember { mutableStateOf<String?>(null) }
+    var contacts by remember { mutableStateOf<List<Contact>>(emptyList()) }
+    var invitedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    fun loadContacts() {
+        scope.launch {
+            loading = true; error = null
+            try {
+                val token = UnoApplication.instance.tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+                val body = AddressBookListRequest.newBuilder().build().toByteArray()
+                    .toRequestBody("application/x-protobuf".toMediaType())
+                val response = ApiClient.apiService.getAddressBookList(token, body)
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code()}")
+                val bytes = response.body()?.bytes() ?: throw IllegalStateException("响应为空")
+                val groups = ProtoDecoder.decodeAddressBook(bytes).getOrThrow()
+                contacts = groups.flatMap { group ->
+                    group.contacts.filter { it.chatType == 1 || it.chatType == 3 }
+                }.distinctBy { it.chatType to it.chatId }
+            } catch (e: SessionExpiredException) { onSessionExpired(); onDismiss() }
+            catch (e: Exception) { error = e.message ?: "获取联系人失败" }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(Unit) { loadContacts() }
+    val filtered = contacts.filter {
+        query.isBlank() || it.name.contains(query, true) || it.chatId.contains(query, true)
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeight(0.9f).navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("邀请进群", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text(groupName, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("搜索好友或机器人") }, leadingIcon = { Icon(Icons.Default.Search, null) },
+                singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
+            )
+            Spacer(Modifier.height(10.dp))
+            when {
+                loading -> Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { CircularProgressIndicator() }
+                error != null -> Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { Text(error.orEmpty(), color = colors.error, textAlign = TextAlign.Center) }
+                filtered.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { Text("没有可邀请的好友或机器人", color = colors.onSurfaceVariant) }
+                else -> androidx.compose.foundation.lazy.LazyColumn(
+                    Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filtered, key = { "${it.chatType}:${it.chatId}" }) { contact ->
+                        val invited = contact.chatId in invitedIds
+                        Row(
+                            Modifier.fillMaxWidth().clip(squircleShape(18.dp))
+                                .background(colors.surfaceContainerHigh.copy(alpha = 0.7f))
+                                .clickable(enabled = !invited && invitingId == null) {
+                                    invitingId = contact.chatId
+                                    scope.launch {
+                                        try {
+                                            val token = UnoApplication.instance.tokenDataStore.tokenFlow.firstOrNull()
+                                            if (token.isNullOrBlank()) throw SessionExpiredException()
+                                            val resp = ApiClient.apiService.inviteToGroup(token, InviteGroupRequest(contact.chatId, contact.chatType, groupId))
+                                            if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
+                                            if (!resp.isSuccessful || resp.body()?.isSuccess != true) throw IllegalStateException(resp.body()?.msg ?: "邀请失败")
+                                            invitedIds = invitedIds + contact.chatId
+                                            Toast.makeText(context, "已邀请${contact.name.ifBlank { contact.chatId }}", Toast.LENGTH_SHORT).show()
+                                        } catch (e: SessionExpiredException) { onSessionExpired(); onDismiss() }
+                                        catch (e: Exception) { Toast.makeText(context, e.message ?: "邀请失败", Toast.LENGTH_SHORT).show() }
+                                        finally { invitingId = null }
+                                    }
+                                }
+                                .padding(12.dp), verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RemoteAvatar(url = contact.avatarUrl, size = 44.dp, contentDescription = contact.name)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(contact.name.ifBlank { contact.chatId }, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                                Text(if (contact.chatType == 3) "机器人 · ${contact.chatId}" else "用户 · ${contact.chatId}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (invitingId == contact.chatId) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            else Text(if (invited) "已邀请" else "邀请", color = if (invited) colors.onSurfaceVariant else colors.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -213,6 +354,7 @@ private fun GroupInfoContent(
     onApplied: () -> Unit,
     onSessionExpired: () -> Unit,
     onBack: () -> Unit,
+    onInvite: () -> Unit,
     onExit: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -268,7 +410,8 @@ private fun GroupInfoContent(
         val groupCode = info?.groupCode.orEmpty()
         val noDisturb = info?.doNotDisturb == 1
         Column {
-            InfoRow(Icons.Default.People, "群成员", "$member 人", true, false)
+            InfoRow(Icons.Default.PersonAdd, "邀请进群", "邀请好友或机器人", true, false, onClick = onInvite)
+            InfoRow(Icons.Default.People, "群成员", "$member 人", false, false)
             if (owner.isNotBlank()) {
                 InfoRow(Icons.Default.Person, "群主", owner, false, false)
             }

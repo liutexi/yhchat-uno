@@ -19,6 +19,7 @@ import com.uno.yhchat.data.model.EditAvatarRequest
 import com.uno.yhchat.data.model.EditNicknameRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
 import com.uno.yhchat.data.model.FriendApplyRequest
+import com.uno.yhchat.data.model.InviteGroupRequest
 import com.uno.yhchat.data.model.ExpressionListData
 import com.uno.yhchat.data.model.ExpressionUrlRequest
 import com.uno.yhchat.data.model.LoginData
@@ -301,6 +302,13 @@ interface YhchatApiService {
     suspend fun applyFriend(
         @Header("token") token: String,
         @Body request: FriendApplyRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 邀请用户或机器人加入群聊（JSON 接口） */
+    @POST("v1/group/invite")
+    suspend fun inviteToGroup(
+        @Header("token") token: String,
+        @Body request: InviteGroupRequest
     ): Response<ApiResponse<Unit>>
 
     /** 获取通讯录（好友/群聊/机器人分组）：body 为 AddressBookListRequest 序列化字节 */

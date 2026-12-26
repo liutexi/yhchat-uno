@@ -82,6 +82,14 @@ data class FriendApplyRequest(
     @SerialName("remark") val remark: String = ""
 )
 
+/** 邀请用户或机器人加入群聊：POST /v1/group/invite */
+@Serializable
+data class InviteGroupRequest(
+    @SerialName("chatId") val chatId: String,
+    @SerialName("chatType") val chatType: Int,
+    @SerialName("groupId") val groupId: String
+)
+
 /** 一条编辑历史记录：contentOld 是被覆盖前的消息内容（转义 JSON 字符串） */
 @Serializable
 data class EditRecordItem(
