@@ -76,6 +76,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Edit
@@ -262,6 +263,10 @@ private object MessageType {
      * Markdown(3) 需要富文本渲染，本客户端不做半成品解析，统一交给「暂不支持」气泡。
      */
     fun isTextual(type: Int): Boolean = type == TEXT || type == TIP
+
+    /** 可编辑的消息类型：文本、Markdown、HTML（对齐 Murexide 的编辑能力） */
+    fun isEditable(type: Int): Boolean =
+        type == TEXT || type == TIP || type == MARKDOWN || type == HTML
 }
 
 /**
@@ -360,6 +365,8 @@ fun ChatScreen(
     )
 
     var input by rememberSaveable { mutableStateOf("") }
+    // 当前发送格式：普通文本 / Markdown / HTML（长按发送按钮可切换，对齐 Murexide）
+    var inputContentType by rememberSaveable { mutableStateOf(MessageType.TEXT) }
     // 表情选择面板开关
     var showExpressionPicker by remember { mutableStateOf(false) }
     // 点开的图片地址（null = 没在看图）
@@ -417,6 +424,11 @@ fun ChatScreen(
             input = msg.content.text
             editingMsg = msg
             quoteTarget = null
+            inputContentType = when (msg.contentType) {
+                MessageType.MARKDOWN -> MessageType.MARKDOWN
+                MessageType.HTML -> MessageType.HTML
+                else -> MessageType.TEXT
+            }
         },
         onRecall = { msg -> viewModel.recallMessage(msg.msgId) }
     )
@@ -445,14 +457,16 @@ fun ChatScreen(
         val text = input
         input = ""
         val editing = editingMsg
+        val contentType = inputContentType
         if (editing != null) {
-            viewModel.editMessage(editing.msgId, text)
+            viewModel.editMessage(editing.msgId, text, contentType)
             editingMsg = null
             quoteTarget = null
         } else {
-            viewModel.sendText(text, quoteTarget)
+            viewModel.sendText(text, quoteTarget, contentType)
             quoteTarget = null
         }
+        inputContentType = MessageType.TEXT
         Unit
     }
 
@@ -691,7 +705,12 @@ fun ChatScreen(
                 quote = quoteTarget,
                 onCancelQuote = { quoteTarget = null },
                 editingTarget = editingMsg?.content?.text,
-                onCancelEdit = { editingMsg = null },
+                onCancelEdit = {
+                    editingMsg = null
+                    inputContentType = MessageType.TEXT
+                },
+                contentType = inputContentType,
+                onContentTypeChange = { inputContentType = it },
                 isUploading = state.isUploadingImage,
                 uploadProgress = state.uploadProgress,
                 isLargeScreen = isLargeScreen,
@@ -2769,6 +2788,7 @@ private fun MessageButtonChip(
 // 输入栏：无边框文本区 + 36dp 圆按钮
 // ------------------------------------------------------------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatInputBar(
     modifier: Modifier = Modifier,
@@ -2783,6 +2803,8 @@ private fun ChatInputBar(
     onCancelQuote: () -> Unit = {},
     editingTarget: String? = null,
     onCancelEdit: () -> Unit = {},
+    contentType: Int = 1,
+    onContentTypeChange: (Int) -> Unit = {},
     isUploading: Boolean,
     uploadProgress: Float,
     isLargeScreen: Boolean = false,
@@ -2797,6 +2819,8 @@ private fun ChatInputBar(
     val glassEnabled = LocalLiquidGlassEnabled.current
     // 无输入时点加号弹出媒体选择菜单（图片 / 视频）
     var showMediaMenu by remember { mutableStateOf(false) }
+    // 长按发送按钮弹出格式菜单（文本 / Markdown / HTML）
+    var showFormatMenu by remember { mutableStateOf(false) }
 
     // 整体悬浮胶囊 + 引用/编辑提示条共用同一块液态玻璃与统一圆角弧度，
     // 避免提示条是不透明色块、与下方玻璃输入框割裂。
@@ -2922,21 +2946,42 @@ private fun ChatInputBar(
             )
         }
 
+        // 当前富文本格式提示：Markdown / HTML 时显示可点按的格式胶囊，点一下回到文本
+        if (contentType != MessageType.TEXT) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 4.dp, bottom = 6.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.primaryContainer)
+                    .clickable { onContentTypeChange(MessageType.TEXT) }
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (contentType == MessageType.HTML) "HTML" else "MD",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onPrimaryContainer
+                )
+            }
+        }
+
         Spacer(Modifier.size(4.dp))
 
-        // 发送 / 加号按钮：未输入时为加号（弹出图片/视频选择），输入后高亮为发送
+        // 发送 / 加号按钮：未输入时为加号（弹出图片/视频选择），输入后高亮为发送；
+        // 长按发送按钮选择发送格式（文本 / Markdown / HTML），对齐 Murexide 的做法。
         Box(
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
                 .background(if (hasText) colors.primary else colors.surfaceContainerHigh)
-                .clickable(enabled = hasText || !isUploading) {
-                    if (hasText) {
-                        onSend()
-                    } else {
-                        showMediaMenu = true
-                    }
-                },
+                .combinedClickable(
+                    enabled = hasText || !isUploading,
+                    onClick = {
+                        if (hasText) onSend() else showMediaMenu = true
+                    },
+                    onLongClick = { if (hasText) showFormatMenu = true }
+                ),
             contentAlignment = Alignment.Center
         ) {
             when {
@@ -2958,6 +3003,36 @@ private fun ChatInputBar(
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
                 )
+            }
+
+            // 发送格式选择：长按发送按钮弹出（文本 / Markdown / HTML）
+            DropdownMenu(
+                expanded = showFormatMenu,
+                onDismissRequest = { showFormatMenu = false },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.background(colors.surfaceContainerHigh)
+            ) {
+                listOf(
+                    MessageType.TEXT to "文本",
+                    MessageType.MARKDOWN to "Markdown",
+                    MessageType.HTML to "HTML"
+                ).forEach { (type, label) ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                label,
+                                color = if (contentType == type) colors.primary else colors.onSurface
+                            )
+                        },
+                        trailingIcon = if (contentType == type) {
+                            { Icon(Icons.Default.Check, null, tint = colors.primary, modifier = Modifier.size(18.dp)) }
+                        } else null,
+                        onClick = {
+                            onContentTypeChange(type)
+                            showFormatMenu = false
+                        }
+                    )
+                }
             }
 
             DropdownMenu(
@@ -3061,8 +3136,8 @@ private fun messageActions(
     if (message.content.text.isNotBlank()) {
         actions += MenuAction("copy", Icons.Default.Create, "复制", onClick = c.onCopy)
     }
-    // 编辑仅支持自己的文本消息（协议只按发送者编辑，管理员不能改他人消息）
-    if (message.isOutgoing && MessageType.isTextual(message.contentType)) {
+    // 编辑仅支持自己的文本 / Markdown / HTML 消息（管理员不能改他人消息）
+    if (message.isOutgoing && MessageType.isEditable(message.contentType)) {
         actions += MenuAction("edit", Icons.Default.Edit, "编辑", onClick = c.onEdit)
     }
     // 撤回：自己的消息始终可撤；群管理员/群主还能撤回成员与机器人的消息

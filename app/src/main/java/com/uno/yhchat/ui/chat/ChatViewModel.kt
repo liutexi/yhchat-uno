@@ -504,7 +504,7 @@ class ChatViewModel(
      * 发送文本消息；quote 非空时作为引用消息发出（parent_id = 被引用消息 id）。
      * 纯空格消息也允许发送：只拦截真正的空串，普通文本仍去掉首尾空白。
      */
-    fun sendText(text: String, quote: QuoteTarget? = null) {
+    fun sendText(text: String, quote: QuoteTarget? = null, contentType: Int = CONTENT_TYPE_TEXT) {
         if (text.isEmpty()) return
         val body = if (text.isBlank()) text else text.trim()
 
@@ -514,7 +514,7 @@ class ChatViewModel(
             chatId = chatId,
             sender = Sender(type = 1, avatarUrl = _uiState.value.myAvatarUrl),
             direction = "right",
-            contentType = CONTENT_TYPE_TEXT,
+            contentType = contentType,
             content = MessageContent(text = body),
             quoteMsgId = quote?.msgId.orEmpty(),
             quoteMsgText = quote?.preview.orEmpty(),
@@ -528,7 +528,7 @@ class ChatViewModel(
         _uiState.update {
             it.copy(messages = it.messages + pending, lastSentMsgId = msgId)
         }
-        dispatch(msgId, body, quote?.msgId, quote?.preview, quote?.imageUrl)
+        dispatch(msgId, body, quote?.msgId, quote?.preview, quote?.imageUrl, contentType)
     }
 
     // ------------------------------------------------------------
@@ -539,7 +539,7 @@ class ChatViewModel(
      * 编辑自己发出的文本消息：复用 MsgSendRequest，msg_id 填原消息 id。
      * 乐观更新本地文本与 edit 时间；失败回滚到原文。
      */
-    fun editMessage(msgId: String, newText: String) {
+    fun editMessage(msgId: String, newText: String, contentType: Int? = null) {
         if (newText.isEmpty()) return
         val body = if (newText.isBlank()) newText else newText.trim()
         viewModelScope.launch {
@@ -549,6 +549,7 @@ class ChatViewModel(
             updateMessage(msgId) {
                 it.copy(
                     content = it.content.copy(text = body),
+                    contentType = contentType ?: it.contentType,
                     editTimestampMs = System.currentTimeMillis()
                 )
             }
@@ -560,7 +561,7 @@ class ChatViewModel(
                     .setMsgId(msgId)
                     .setChatId(chatId)
                     .setChatTypeValue(chatType)
-                    .setContentTypeValue(original.contentType)
+                    .setContentTypeValue(contentType ?: original.contentType)
                     .setContent(Content.newBuilder().setText(body).build())
                     .build()
 
@@ -574,12 +575,20 @@ class ChatViewModel(
                 ProtoDecoder.decodeCommonResponse(bytes).getOrThrow()
             } catch (e: SessionExpiredException) {
                 updateMessage(msgId) {
-                    it.copy(content = original.content, editTimestampMs = original.editTimestampMs)
+                    it.copy(
+                        content = original.content,
+                        contentType = original.contentType,
+                        editTimestampMs = original.editTimestampMs
+                    )
                 }
                 handleSessionExpired()
             } catch (e: Exception) {
                 updateMessage(msgId) {
-                    it.copy(content = original.content, editTimestampMs = original.editTimestampMs)
+                    it.copy(
+                        content = original.content,
+                        contentType = original.contentType,
+                        editTimestampMs = original.editTimestampMs
+                    )
                 }
                 _uiState.update { it.copy(toast = "编辑失败：${e.message ?: "未知错误"}") }
             }
@@ -867,7 +876,7 @@ class ChatViewModel(
     fun resend(message: ChatMessage) {
         if (message.isSending) return
         updateMessage(message.msgId) { it.copy(isSending = true, isFailed = false) }
-        dispatch(message.msgId, message.content.text)
+        dispatch(message.msgId, message.content.text, contentType = message.contentType)
     }
 
     private fun dispatch(
@@ -875,7 +884,8 @@ class ChatViewModel(
         text: String,
         quoteMsgId: String? = null,
         quoteText: String? = null,
-        quoteImageUrl: String? = null
+        quoteImageUrl: String? = null,
+        contentType: Int = CONTENT_TYPE_TEXT
     ) {
         viewModelScope.launch {
             try {
@@ -892,7 +902,7 @@ class ChatViewModel(
                     .setMsgId(msgId)
                     .setChatId(chatId)
                     .setChatTypeValue(chatType)
-                    .setContentTypeValue(CONTENT_TYPE_TEXT)
+                    .setContentTypeValue(contentType)
                     .setContent(contentBuilder.build())
                 if (!quoteMsgId.isNullOrBlank()) builder.setParentId(quoteMsgId)
                 val payload = builder.build()

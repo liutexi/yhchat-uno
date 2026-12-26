@@ -114,7 +114,6 @@ import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import com.kyant.backdrop.backdrops.layerBackdrop
-import androidx.compose.ui.graphics.drawscope.drawRect
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.rememberHazeState
 
