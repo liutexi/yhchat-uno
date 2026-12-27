@@ -302,7 +302,10 @@ fun UnoTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         else -> true
     }
-    val targetScheme = themeColorScheme(themeColor, dark)
+    // 注意：自定义主题色每次调用 themeColorScheme 都会 new 一个 ColorScheme；
+    // 若 key 不稳定，animateColorScheme 的 LaunchedEffect(target) 会在每帧重组时重启动画，
+    // 造成整棵界面树无限动画/消息抽搐。这里按主题色 + 深浅模式缓存目标配色，保证引用稳定。
+    val targetScheme = remember(themeColor, dark) { themeColorScheme(themeColor, dark) }
     // 深/浅色切换时对整套配色做插值，柔和过渡而非瞬间跳变
     val colorScheme = animateColorScheme(targetScheme, themeTransitionMs)
     // 普通材质毛玻璃（haze）在 API<31 的降级截图缓存，按主题生命周期保持
