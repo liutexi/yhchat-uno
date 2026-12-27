@@ -379,7 +379,8 @@ data class PostItem(
     @SerialName("likeNum") var likeNum: Int = 0,
     @SerialName("commentNum") var commentNum: Int = 0,
     @SerialName("collectNum") val collectNum: Int = 0,
-    @SerialName("isLiked") @Serializable(with = IntOrStringSerializer::class) val isLiked: Int = 0,
+    @SerialName("isLiked") @Serializable(with = IntOrStringSerializer::class) var isLiked: Int = 0,
+    @SerialName("isCollected") @Serializable(with = IntOrStringSerializer::class) var isCollected: Int = 0,
     @SerialName("isVip") val isVip: Int = 0
 )
 
@@ -403,6 +404,77 @@ data class PostListRequest(
     @SerialName("baId") val baId: Long = 41,
     val size: Int = 20,
     val page: Int = 1
+)
+
+@Serializable
+data class BaListRequest(
+    val typ: Int = 2,
+    val size: Int = 50,
+    val page: Int = 1
+)
+
+@Serializable
+data class MyPostListRequest(
+    val size: Int = 20,
+    val page: Int = 1
+)
+
+@Serializable
+data class BaItem(
+    val id: Long = 0L,
+    val name: String = "",
+    val avatar: String = "",
+    @SerialName("memberNum") val memberNum: Int = 0,
+    @SerialName("postNum") val postNum: Int = 0,
+    @SerialName("groupNum") val groupNum: Int = 0,
+    @SerialName("isFollowed") @Serializable(with = IntOrStringSerializer::class) val isFollowed: Int = 0
+)
+
+@Serializable
+data class BaListData(
+    val ba: List<BaItem> = emptyList()
+)
+
+@Serializable
+data class BoardsByCreateRequest(val userId: String = "")
+
+@Serializable
+data class FollowBaRequest(val baId: Long = 0L, val followSource: Int = 2)
+
+@Serializable
+data class UnfollowBaRequest(val baId: Long = 0L)
+
+@Serializable
+data class CollectPostListRequest(val size: Int = 20, val page: Int = 1)
+
+private object StringOrNumberSerializer : KSerializer<String> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("StringOrNumber", PrimitiveKind.STRING)
+    override fun deserialize(decoder: Decoder): String {
+        val jsonDecoder = decoder as? JsonDecoder ?: return decoder.decodeString()
+        return when (val el = jsonDecoder.decodeJsonElement()) {
+            is JsonPrimitive -> el.content
+            else -> ""
+        }
+    }
+    override fun serialize(encoder: Encoder, value: String) = encoder.encodeString(value)
+}
+
+@Serializable
+data class PostDraft(
+    @SerialName("id") @Serializable(with = StringOrNumberSerializer::class) val id: String = "",
+    @SerialName("baId") val baId: Int = 0,
+    @SerialName("baName") val baName: String = "",
+    val title: String = "",
+    val content: String = "",
+    @SerialName("contentType") val contentType: Int = 1,
+    @SerialName("updateTime") val updateTime: Long = 0L
+)
+
+@Serializable
+data class DraftListData(
+    val drafts: List<PostDraft> = emptyList(),
+    val total: Int = 0
 )
 
 @Serializable

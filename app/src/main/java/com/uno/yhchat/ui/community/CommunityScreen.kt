@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -24,19 +26,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -47,6 +53,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +65,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.UnoApplication
+import com.uno.yhchat.data.model.BaItem
 import com.uno.yhchat.data.model.PostItem
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
@@ -93,35 +102,33 @@ fun CommunityScreen(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
     ) {
-        // 标题
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Text(
-                text = "社区",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                color = colors.onBackground
-            )
-            Text(
-                text = "发现云湖的精彩文章",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
-            )
-        }
-
-        // 推荐 / 最新 Tab
-        TabRow(
-            selectedTabIndex = state.tab,
-            containerColor = pageBackgroundColor(),
-            contentColor = colors.primary
-        ) {
-            Tab(
-                selected = state.tab == CommunityViewModel.TAB_RECOMMEND,
-                onClick = { viewModel.switchTab(CommunityViewModel.TAB_RECOMMEND) },
-                text = { Text("推荐") }
-            )
-            Tab(
-                selected = state.tab == CommunityViewModel.TAB_LATEST,
-                onClick = { viewModel.switchTab(CommunityViewModel.TAB_LATEST) },
-                text = { Text("最新") }
+        if (state.openBoard != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable { viewModel.closeBoard() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                        tint = colors.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        } else {
+            CommunityTabBar(
+                selected = state.tab,
+                onSelect = { viewModel.switchTab(it) }
             )
         }
 
@@ -153,14 +160,21 @@ fun CommunityScreen(
                 }
             }
         ) {
+            val showBoards = state.openBoard == null &&
+                (state.tab == CommunityViewModel.TAB_BOARDS || state.tab == CommunityViewModel.TAB_FOLLOWING)
+            val showMine = state.openBoard == null && state.tab == CommunityViewModel.TAB_MINE
+            val isEmpty = if (showBoards) state.boards.isEmpty()
+            else if (showMine) state.mine.createdBoards.isEmpty() &&
+                state.mine.collectedPosts.isEmpty() && state.mine.drafts.isEmpty()
+            else state.posts.isEmpty()
             when {
-                state.isLoading && state.posts.isEmpty() -> {
+                state.isLoading && isEmpty -> {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
                         AppLoadingIndicator(modifier = Modifier.size(44.dp), color = colors.primary)
                     }
                 }
 
-                state.error != null && state.posts.isEmpty() -> {
+                state.error != null && isEmpty -> {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
@@ -172,6 +186,41 @@ fun CommunityScreen(
                             TextButton(onClick = viewModel::refresh) { Text("重试") }
                         }
                     }
+                }
+
+                showBoards && state.boards.isEmpty() -> {
+                    Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        Text(
+                            if (state.tab == CommunityViewModel.TAB_FOLLOWING) "还没有关注的板块" else "暂无板块",
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+
+                showBoards -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)
+                    ) {
+                        items(state.boards, key = { it.id }) { board ->
+                            BoardCard(
+                                board = board,
+                                onClick = { viewModel.openBoard(board) },
+                                onFollowClick = { viewModel.toggleFollow(board) }
+                            )
+                        }
+                    }
+                }
+
+                showMine -> {
+                    MineContent(
+                        mine = state.mine,
+                        onOpenBoard = viewModel::openBoard,
+                        onOpenPost = onOpenPost,
+                        onFollowBoard = viewModel::toggleFollow,
+                        onLikePost = viewModel::togglePostLike
+                    )
                 }
 
                 state.posts.isEmpty() -> {
@@ -187,8 +236,20 @@ fun CommunityScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)
                     ) {
+                        if (state.openBoard != null) {
+                            item(key = "board_header") {
+                                BoardHeader(
+                                    board = state.openBoard!!,
+                                    onFollowClick = { viewModel.toggleFollow(state.openBoard!!) }
+                                )
+                            }
+                        }
                         itemsIndexed(state.posts, key = { _, post -> post.id }) { index, post ->
-                            PostCard(post = post, onClick = { onOpenPost(post.id) })
+                            PostCard(
+                                post = post,
+                                onClick = { onOpenPost(post.id) },
+                                onLikeClick = { viewModel.togglePostLike(post) }
+                            )
                             if (index < state.posts.lastIndex) {
                                 HorizontalDivider(
                                     color = colors.outlineVariant.copy(alpha = 0.4f),
@@ -222,20 +283,296 @@ fun CommunityScreen(
 }
 
 @Composable
-private fun PostCard(post: PostItem, onClick: () -> Unit) {
+private fun CommunityTabBar(
+    selected: Int,
+    onSelect: (Int) -> Unit
+) {
+    PillTabRow(
+        labels = listOf("推荐", "最新", "板块", "关注", "我的"),
+        selected = selected,
+        onSelect = onSelect,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
+private fun PillTabRow(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val colors = MaterialTheme.colorScheme
-    val liked = post.isLiked == 1
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.surfaceContainerHigh)
+            .padding(4.dp)
+    ) {
+        val tabWidth = maxWidth / labels.size.coerceAtLeast(1)
+        val indicatorOffset by animateDpAsState(
+            targetValue = tabWidth * selected,
+            animationSpec = androidx.compose.animation.core.tween(240),
+            label = "pill_tab_indicator"
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = indicatorOffset)
+                .width(tabWidth)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.primaryContainer)
+        )
+        Row(modifier = Modifier.fillMaxWidth()) {
+            labels.forEachIndexed { index, label ->
+                val active = selected == index
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onSelect(index) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MineContent(
+    mine: CommunityViewModel.MineData,
+    onOpenBoard: (BaItem) -> Unit,
+    onOpenPost: (Long) -> Unit,
+    onFollowBoard: (BaItem) -> Unit,
+    onLikePost: (PostItem) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    var subTab by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val subLabels = listOf("我创建的板块", "收藏的文章", "文章草稿")
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        PillTabRow(
+            labels = subLabels,
+            selected = subTab,
+            onSelect = { subTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+        )
+        val emptyText = when (subTab) {
+            0 -> "还没有创建的板块"
+            1 -> "还没有收藏的文章"
+            else -> "还没有草稿"
+        }
+        val isEmpty = when (subTab) {
+            0 -> mine.createdBoards.isEmpty()
+            1 -> mine.collectedPosts.isEmpty()
+            else -> mine.drafts.isEmpty()
+        }
+        if (isEmpty) {
+            Box(Modifier.fillMaxSize(), Alignment.Center) {
+                Text(emptyText, color = colors.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)
+            ) {
+                when (subTab) {
+                    0 -> items(mine.createdBoards, key = { "cb-${it.id}" }) { board ->
+                        BoardCard(
+                            board = board,
+                            onClick = { onOpenBoard(board) },
+                            onFollowClick = { onFollowBoard(board) }
+                        )
+                    }
+                    1 -> items(mine.collectedPosts, key = { "cp-${it.id}" }) { post ->
+                        PostCard(
+                            post = post,
+                            onClick = { onOpenPost(post.id) },
+                            onLikeClick = { onLikePost(post) }
+                        )
+                    }
+                    else -> items(mine.drafts, key = { "d-${it.id}" }) { draft ->
+                        DraftCard(draft = draft)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DraftCard(draft: com.uno.yhchat.data.model.PostDraft) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        tonalElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = colors.tertiaryContainer, shape = CircleShape) {
+                    Text(
+                        "草稿",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onTertiaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+                if (draft.baName.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(draft.baName, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = draft.title.ifBlank { "(无标题)" },
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (draft.content.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = draft.content,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FollowPill(followed: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = if (followed) colors.surfaceContainerHigh else colors.primaryContainer,
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text = if (followed) "已关注" else "关注",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = if (followed) colors.onSurfaceVariant else colors.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+        )
+    }
+}
+
+@Composable
+private fun BoardHeader(board: BaItem, onFollowClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RemoteAvatar(url = board.avatar, size = 60.dp, contentDescription = board.name)
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = board.name.ifBlank { "板块" },
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "${board.memberNum} 关注 · ${board.postNum} 文章",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            FollowPill(
+                followed = board.isFollowed == 1,
+                onClick = onFollowClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoardCard(
+    board: BaItem,
+    onClick: () -> Unit,
+    onFollowClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clickable(onClick = onClick),
         color = colors.surfaceContainerLow,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(20.dp),
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RemoteAvatar(url = board.avatar, size = 52.dp, contentDescription = board.name)
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = board.name.ifBlank { "板块" },
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${board.memberNum} 关注 · ${board.postNum} 文章",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            FollowPill(followed = board.isFollowed == 1, onClick = onFollowClick)
+        }
+    }
+}
+
+@Composable
+private fun PostCard(
+    post: PostItem,
+    onClick: () -> Unit,
+    onLikeClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val liked = post.isLiked == 1
+    val collected = post.isCollected == 1
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clickable(onClick = onClick),
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
         tonalElevation = 1.dp
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // 作者行
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RemoteAvatar(url = post.senderAvatar, size = 36.dp, contentDescription = post.senderNickname)
                 Spacer(Modifier.width(10.dp))
@@ -243,7 +580,7 @@ private fun PostCard(post: PostItem, onClick: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = post.senderNickname.ifBlank { "匿名作者" },
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                             color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -266,21 +603,23 @@ private fun PostCard(post: PostItem, onClick: () -> Unit) {
                         color = colors.onSurfaceVariant
                     )
                 }
-                if (post.contentType == 2) {
-                    Surface(color = colors.primaryContainer, shape = CircleShape) {
-                        Text(
-                            "MD", style = MaterialTheme.typography.labelSmall,
-                            color = colors.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
-                        )
-                    }
+                val typeLabel = if (post.contentType == 2) "MD" else "文本"
+                Surface(
+                    color = if (post.contentType == 2) colors.primaryContainer else colors.surfaceContainerHigh,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        typeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (post.contentType == 2) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
-            // 标题
             Text(
                 text = post.title.ifBlank { "(无标题)" },
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -296,32 +635,50 @@ private fun PostCard(post: PostItem, onClick: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(12.dp))
-            // 统计胶囊
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(color = colors.surfaceContainerHigh, shape = CircleShape) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Default.Favorite, null,
-                            tint = if (liked) colors.error else colors.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("${post.likeNum}", style = MaterialTheme.typography.labelSmall,
-                            color = if (liked) colors.error else colors.onSurfaceVariant)
-                    }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onLikeClick)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                        null,
+                        tint = if (liked) colors.primary else colors.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "${post.likeNum}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (liked) colors.primary else colors.onSurfaceVariant
+                    )
                 }
-                Surface(color = colors.surfaceContainerHigh, shape = CircleShape) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Forum, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("${post.commentNum}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Comment,
+                        null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("${post.commentNum}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Star,
+                        null,
+                        tint = if (collected) colors.primary else colors.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "${post.collectNum}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (collected) colors.primary else colors.onSurfaceVariant
+                    )
                 }
             }
         }

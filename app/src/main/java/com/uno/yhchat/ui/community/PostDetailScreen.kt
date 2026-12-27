@@ -11,6 +11,7 @@ package com.uno.yhchat.ui.community
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -36,16 +36,19 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -85,6 +89,11 @@ import com.uno.yhchat.ui.common.CoilImageTransformer
 import com.uno.yhchat.ui.common.LatexMarkdown
 import com.uno.yhchat.ui.common.GlassPageScaffold
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.theme.LocalHazeState
+import com.uno.yhchat.ui.theme.LocalLiquidGlassBackdrop
+import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
+import com.uno.yhchat.ui.theme.liquidglass.glassControl
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
@@ -97,6 +106,7 @@ fun PostDetailScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     var post by remember { mutableStateOf<PostItem?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -104,11 +114,15 @@ fun PostDetailScreen(
     var liked by remember { mutableStateOf(false) }
     var likeNum by remember { mutableStateOf(0) }
     var likeBusy by remember { mutableStateOf(false) }
+    var collected by remember { mutableStateOf(false) }
+    var collectNum by remember { mutableStateOf(0) }
+    var collectBusy by remember { mutableStateOf(false) }
 
     val comments = remember { mutableStateListOf<CommentItem>() }
     var commentsLoading by remember { mutableStateOf(false) }
     var commentText by remember { mutableStateOf("") }
     var sendingComment by remember { mutableStateOf(false) }
+    val listState = remember { androidx.compose.foundation.lazy.LazyListState() }
 
     suspend fun requireToken(): String {
         val token = UnoApplication.instance.tokenDataStore.tokenFlow.firstOrNull()
@@ -132,6 +146,8 @@ fun PostDetailScreen(
             post = p
             liked = p.isLiked == 1
             likeNum = p.likeNum
+            collected = p.isCollected == 1
+            collectNum = p.collectNum
         } catch (e: SessionExpiredException) {
             onBack()
             onSessionExpired()
@@ -196,6 +212,36 @@ fun PostDetailScreen(
         }
     }
 
+    fun toggleCollect() {
+        if (collectBusy) return
+        scope.launch {
+            collectBusy = true
+            val prevCollected = collected
+            val prevNum = collectNum
+            collected = !prevCollected
+            collectNum = if (prevCollected) (prevNum - 1).coerceAtLeast(0) else prevNum + 1
+            try {
+                val token = requireToken()
+                val resp = ApiClient.apiService.collectPost(token, PostIdRequest(id = postId))
+                if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
+                val body = resp.body()
+                if (!resp.isSuccessful || body == null || body.code != 1) {
+                    throw IllegalStateException(body?.msg ?: "操作失败")
+                }
+            } catch (e: SessionExpiredException) {
+                collected = prevCollected
+                collectNum = prevNum
+                onBack()
+                onSessionExpired()
+            } catch (e: Exception) {
+                collected = prevCollected
+                collectNum = prevNum
+            } finally {
+                collectBusy = false
+            }
+        }
+    }
+
     fun toggleCommentLike(comment: CommentItem) {
         scope.launch {
             val prevLiked = comment.isLiked == 1
@@ -254,7 +300,38 @@ fun PostDetailScreen(
         title = "文章",
         onBack = onBack,
         applyBottomInset = false,
-        modifier = modifier
+        modifier = modifier,
+        bottomBar = if (post != null) {
+            {
+                PostActionBar(
+                    liked = liked,
+                    likeNum = likeNum,
+                    commentNum = post!!.commentNum,
+                    collected = collected,
+                    collectNum = collectNum,
+                    commentText = commentText,
+                    onCommentTextChange = { commentText = it },
+                    onSendComment = ::sendComment,
+                    sendingComment = sendingComment,
+                    onLikeClick = ::togglePostLike,
+                    onCommentClick = {
+                        scope.launch { listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1) }
+                    },
+                    onCollectClick = ::toggleCollect,
+                    onShareClick = {
+                        val shareText = buildString {
+                            append(post!!.title.ifBlank { "云湖社区文章" })
+                            append("\nhttps://www.yhchat.com/c/p/${post!!.id}")
+                        }
+                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                        }
+                        runCatching { context.startActivity(android.content.Intent.createChooser(intent, "分享文章")) }
+                    }
+                )
+            }
+        } else null
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             when {
@@ -272,35 +349,11 @@ fun PostDetailScreen(
 
             post != null -> {
                 // 正文 + 评论区（同一滚动容器）
-                LazyColumn(modifier = Modifier.weight(1f)) {
+                LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                     item { ArticleHeader(post!!, colors) }
                     item {
                         ArticleBody(post!!, colors)
                         Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (liked) {
-                                Button(onClick = ::togglePostLike, enabled = !likeBusy) {
-                                    Icon(Icons.Default.Favorite, null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("$likeNum")
-                                }
-                            } else {
-                                OutlinedButton(onClick = ::togglePostLike, enabled = !likeBusy) {
-                                    Icon(Icons.Default.Favorite, null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("$likeNum")
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Forum, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("${post!!.commentNum} 条评论", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                            }
-                        }
                     }
                     item {
                         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
@@ -336,50 +389,167 @@ fun PostDetailScreen(
                             CommentRow(comment = comment, onLike = { toggleCommentLike(comment) })
                         }
                     }
-                    item { Spacer(Modifier.height(16.dp)) }
+                    item { Spacer(Modifier.height(88.dp)) }
                 }
+            }
+        }
+        }
+    }
+}
 
-                // 底部评论输入
-                Surface(
-                    color = colors.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth().imePadding()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+@Composable
+private fun PostActionBar(
+    liked: Boolean,
+    likeNum: Int,
+    commentNum: Int,
+    collected: Boolean,
+    collectNum: Int,
+    commentText: String,
+    onCommentTextChange: (String) -> Unit,
+    onSendComment: () -> Unit,
+    sendingComment: Boolean,
+    onLikeClick: () -> Unit,
+    onCommentClick: () -> Unit,
+    onCollectClick: () -> Unit,
+    onShareClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val liquidEnabled = LocalLiquidGlassEnabled.current
+    val liquidBackdrop = LocalLiquidGlassBackdrop.current
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
+    val glassActive = liquidEnabled && liquidBackdrop != null
+    val pillShape = RoundedCornerShape(26.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .imePadding()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp)
+                    .glassControl(
+                        shape = pillShape,
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        useGlassBar = glassActive,
+                        isInteractive = false,
+                        surfaceAlpha = 0.72f,
+                        staticHighlightAlpha = 0.5f
+                    )
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (commentText.isEmpty()) {
+                        Text("写评论…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
+                    BasicTextField(
+                        value = commentText,
+                        onValueChange = onCommentTextChange,
+                        textStyle = TextStyle(fontSize = 15.sp, color = colors.onSurface),
+                        cursorBrush = SolidColor(colors.primary),
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (commentText.isNotBlank()) {
+                    IconButton(
+                        onClick = onSendComment,
+                        enabled = !sendingComment,
+                        modifier = Modifier.size(32.dp)
                     ) {
-                        Surface(
-                            color = colors.surfaceContainerHigh,
-                            shape = RoundedCornerShape(22.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                if (commentText.isEmpty()) {
-                                    Text("写下你的评论…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                }
-                                BasicTextField(
-                                    value = commentText,
-                                    onValueChange = { commentText = it },
-                                    textStyle = TextStyle(fontSize = 15.sp, color = colors.onSurface),
-                                    cursorBrush = SolidColor(colors.primary),
-                                    maxLines = 3,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        IconButton(onClick = ::sendComment, enabled = commentText.isNotBlank() && !sendingComment) {
-                            if (sendingComment) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.primary)
-                            } else {
-                                Icon(Icons.AutoMirrored.Filled.Send, "发送", tint = colors.primary)
-                            }
+                        if (sendingComment) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.primary)
+                        } else {
+                            Icon(Icons.AutoMirrored.Filled.Send, "发送", tint = colors.primary, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
             }
+            Spacer(Modifier.width(8.dp))
+            Row(
+                modifier = Modifier
+                    .height(52.dp)
+                    .glassControl(
+                        shape = pillShape,
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        useGlassBar = glassActive,
+                        isInteractive = false,
+                        surfaceAlpha = 0.72f,
+                        staticHighlightAlpha = 0.5f
+                    )
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ActionButton(
+                    icon = if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                    count = likeNum,
+                    tint = if (liked) colors.primary else colors.onSurfaceVariant,
+                    onClick = onLikeClick
+                )
+                ActionButton(
+                    icon = Icons.Default.ChatBubbleOutline,
+                    count = commentNum,
+                    tint = colors.onSurfaceVariant,
+                    onClick = onCommentClick
+                )
+                ActionButton(
+                    icon = if (collected) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                    count = collectNum,
+                    tint = if (collected) colors.primary else colors.onSurfaceVariant,
+                    onClick = onCollectClick
+                )
+                ActionButton(
+                    icon = Icons.Default.Share,
+                    count = null,
+                    tint = colors.onSurfaceVariant,
+                    onClick = onShareClick
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun ActionButton(
+    icon: ImageVector,
+    count: Int?,
+    tint: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(46.dp)
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        if (count != null) {
+            Text(
+                text = if (count >= 10000) "${count / 10000}w" else "$count",
+                style = MaterialTheme.typography.labelSmall,
+                color = tint,
+                maxLines = 1
+            )
         }
     }
 }

@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +41,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.theme.LocalHazeState
+import com.uno.yhchat.ui.theme.LocalLiquidGlassBackdrop
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import com.uno.yhchat.ui.theme.materialSource
@@ -59,6 +61,7 @@ fun GlassPageScaffold(
     backEnabled: Boolean = true,
     applyBottomInset: Boolean = true,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    bottomBar: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -85,31 +88,42 @@ fun GlassPageScaffold(
             backEnabled = backEnabled,
             actions = actions
         )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .then(
-                    if (liquidBackdrop != null) {
-                        Modifier.layerBackdrop(liquidBackdrop).materialSource(hazeState)
-                    } else {
-                        Modifier
-                    }
-                )
-        ) {
-            val contentInsetSides = if (applyBottomInset) {
-                WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-            } else {
-                WindowInsetsSides.Horizontal
-            }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(contentInsetSides)
+                    .then(
+                        if (liquidBackdrop != null) {
+                            Modifier.layerBackdrop(liquidBackdrop).materialSource(hazeState)
+                        } else {
+                            Modifier
+                        }
                     )
             ) {
-                content()
+                val contentInsetSides = if (applyBottomInset) {
+                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                } else {
+                    WindowInsetsSides.Horizontal
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(contentInsetSides)
+                        )
+                ) {
+                    content()
+                }
+            }
+            if (bottomBar != null) {
+                Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    CompositionLocalProvider(
+                        LocalLiquidGlassBackdrop provides liquidBackdrop,
+                        LocalHazeState provides hazeState
+                    ) {
+                        bottomBar()
+                    }
+                }
             }
         }
     }

@@ -6,6 +6,15 @@
 package com.uno.yhchat.data.network
 
 import com.uno.yhchat.data.model.ApiResponse
+import com.uno.yhchat.data.model.BaItem
+import com.uno.yhchat.data.model.BaListData
+import com.uno.yhchat.data.model.BaListRequest
+import com.uno.yhchat.data.model.BoardsByCreateRequest
+import com.uno.yhchat.data.model.CollectPostListRequest
+import com.uno.yhchat.data.model.DraftListData
+import com.uno.yhchat.data.model.FollowBaRequest
+import com.uno.yhchat.data.model.MyPostListRequest
+import com.uno.yhchat.data.model.UnfollowBaRequest
 import com.uno.yhchat.data.model.DiscoverGroupRecommendRequest
 import com.uno.yhchat.data.model.DiscoverGroupRecommendData
 import com.uno.yhchat.data.model.DiscoverGroupCategoryData
@@ -398,6 +407,53 @@ interface YhchatApiService {
         @Body request: PostListRequest
     ): Response<ApiResponse<PostListData>>
 
+    /** 我的文章列表 */
+    @POST("v1/community/posts/my-post-list")
+    suspend fun getMyPostList(
+        @Header("token") token: String,
+        @Body request: MyPostListRequest
+    ): Response<ApiResponse<PostListData>>
+
+    /** 板块列表（typ=1 关注 / typ=2 官方 / typ=4 用户创建） */
+    @POST("v1/community/ba/following-ba-list")
+    suspend fun getBaList(
+        @Header("token") token: String,
+        @Body request: BaListRequest
+    ): Response<ApiResponse<BaListData>>
+
+    /** 我创建的板块 */
+    @POST("v1/community/ba/list-by-create")
+    suspend fun getBoardsByCreate(
+        @Header("token") token: String,
+        @Body request: BoardsByCreateRequest
+    ): Response<ApiResponse<BaListData>>
+
+    /** 关注 / 取消关注板块 */
+    @POST("v1/community/ba/user-follow-ba")
+    suspend fun followBa(
+        @Header("token") token: String,
+        @Body request: FollowBaRequest
+    ): Response<ApiResponse<Unit>>
+
+    @POST("v1/community/ba/user-unfollow-ba")
+    suspend fun unfollowBa(
+        @Header("token") token: String,
+        @Body request: UnfollowBaRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 我收藏的文章 */
+    @POST("v1/community/posts/post-collect-list")
+    suspend fun getCollectPostList(
+        @Header("token") token: String,
+        @Body request: CollectPostListRequest
+    ): Response<ApiResponse<PostListData>>
+
+    /** 文章草稿 */
+    @GET("v1/community/drafts")
+    suspend fun getDraftList(
+        @Header("token") token: String
+    ): Response<ApiResponse<DraftListData>>
+
     /** 文章详情 */
     @POST("v1/community/posts/post-detail")
     suspend fun getPostDetail(
@@ -408,6 +464,13 @@ interface YhchatApiService {
     /** 点赞 / 取消点赞文章 */
     @POST("v1/community/posts/post-like")
     suspend fun likePost(
+        @Header("token") token: String,
+        @Body request: PostIdRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 收藏 / 取消收藏文章 */
+    @POST("v1/community/posts/post-collect")
+    suspend fun collectPost(
         @Header("token") token: String,
         @Body request: PostIdRequest
     ): Response<ApiResponse<Unit>>
