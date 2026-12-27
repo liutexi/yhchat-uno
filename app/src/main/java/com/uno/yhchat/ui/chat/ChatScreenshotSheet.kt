@@ -121,6 +121,7 @@ fun ChatScreenshotSheet(
     bubbleOpacity: Float,
     isDay: Boolean,
     myAvatarUrl: String,
+    backgroundUrl: String? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -308,7 +309,8 @@ fun ChatScreenshotSheet(
                                             isUno = isUno,
                                             bubbleOpacity = bubbleOpacity,
                                             isDay = isDay,
-                                            myAvatarUrl = myAvatarUrl
+                                            myAvatarUrl = myAvatarUrl,
+                                            backgroundUrl = backgroundUrl
                                         )
                                     }
                                 }
@@ -371,11 +373,13 @@ private fun ScreenshotContent(
     isUno: Boolean,
     bubbleOpacity: Float,
     isDay: Boolean,
-    myAvatarUrl: String
+    myAvatarUrl: String,
+    backgroundUrl: String? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val anonymousCache = remember { mutableMapOf<String, String>() }
     val anonymousCounter = remember { intArrayOf(0) }
+    val localImageLoader = LocalImageLoader.current
 
     fun displayName(message: ChatMessage): String {
         if (message.isOutgoing) return "我"
@@ -392,6 +396,17 @@ private fun ScreenshotContent(
         color = colors.surfaceContainer,
         shape = RoundedCornerShape(20.dp)
     ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (!backgroundUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = backgroundUrl,
+                    contentDescription = null,
+                    imageLoader = localImageLoader,
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.28f,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
         Column(
             modifier = Modifier.padding(vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -450,7 +465,7 @@ private fun ScreenshotContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.surface)
+                    .background(if (backgroundUrl.isNullOrBlank()) colors.surface else colors.surface.copy(alpha = 0.42f))
                     .padding(vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -482,6 +497,7 @@ private fun ScreenshotContent(
                     color = colors.onSurface.copy(alpha = 0.45f)
                 )
             }
+        }
         }
     }
 }

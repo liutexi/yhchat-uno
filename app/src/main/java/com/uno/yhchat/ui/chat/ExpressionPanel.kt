@@ -35,6 +35,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.kyant.backdrop.Backdrop
+import dev.chrisbanes.haze.HazeState
+import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
@@ -87,7 +90,10 @@ fun ExpressionPanel(
     onSendSticker: SendSticker,
     onToast: (String) -> Unit,
     onOpenManager: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    liquidBackdrop: Backdrop? = null,
+    hazeState: HazeState? = null,
+    liquidGlassEnabled: Boolean = false
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val repo = remember { UnoApplication.instance.stickerRepository }
@@ -129,12 +135,25 @@ fun ExpressionPanel(
     }
     LaunchedEffect(Unit) { reloadCloud() }
 
+    val panelShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 340.dp)
-            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
+            .then(
+                if (hazeState != null) {
+                    Modifier.glassControl(
+                        shape = panelShape,
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        useGlassBar = liquidGlassEnabled,
+                        isInteractive = false
+                    )
+                } else {
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
+                }
+            )
+            .clip(panelShape)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // 顶部图标 Tab + 下划线指示

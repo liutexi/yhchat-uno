@@ -358,6 +358,8 @@ fun ChatScreen(
     // 液态悬浮会话顶栏开关（Murexide 风格）
     val floatingTopBar by UnoApplication.instance.settingsDataStore.floatingTopBarFlow
         .collectAsState(initial = false)
+    val appBackgroundUrl by UnoApplication.instance.settingsDataStore.appBackgroundUrlFlow
+        .collectAsState(initial = "")
     // 气泡外观设置（移植自 Murexide）：圆角 / 不透明度 / 头像配色 / 我的头像 / 用户标签
     val bubbleCornerRadius by UnoApplication.instance.settingsDataStore.bubbleCornerRadiusFlow
         .collectAsState(initial = 18f)
@@ -633,14 +635,12 @@ fun ChatScreen(
                             highlightMsgId = state.highlightMsgId,
                             onJumpConsumed = { viewModel.consumeJump() },
                             topSpacing = 6.dp,
-                            // 实测底部栏高度 + 12dp 间距：输入框多行/引用条/表情面板变化时自动适配，
-                            // 顶推动画结束位置始终在输入框上方，不会钻到输入框下面。
                             bottomSpacing = if (bottomBarHeightPx > 0) {
-                                bottomBarHeightDp + 12.dp
+                                bottomBarHeightDp + 18.dp
                             } else if (selectionMode) {
-                                92.dp
+                                98.dp
                             } else {
-                                78.dp
+                                84.dp
                             },
                             groupOwnerId = state.groupOwnerId,
                             groupAdminIds = state.groupAdminIds,
@@ -686,26 +686,65 @@ fun ChatScreen(
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .background(colors.surface.copy(alpha = 0.96f))
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
                             .zIndex(3f),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = {
-                            selectionMode = false
-                            selectedMessageIds = emptySet()
-                        }) { Text("取消") }
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .glassControl(
+                                    shape = CircleShape,
+                                    liquidBackdrop = liquidBackdrop,
+                                    hazeState = hazeState,
+                                    useGlassBar = liquidGlassEnabled,
+                                    surfaceAlpha = 0.28f,
+                                    staticHighlightAlpha = 0.55f
+                                )
+                                .clip(CircleShape)
+                                .clickable {
+                                    selectionMode = false
+                                    selectedMessageIds = emptySet()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Close, "取消",
+                                tint = colors.onSurface, modifier = Modifier.size(21.dp)
+                            )
+                        }
                         Text(
                             text = "已选 ${selectedMessageIds.size} 条",
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.onSurface
                         )
-                        TextButton(onClick = {
-                            selectedMessageIds = if (allSelected) emptySet() else selectableIds
-                        }) { Text(if (allSelected) "取消全选" else "全选") }
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .glassControl(
+                                    shape = CircleShape,
+                                    liquidBackdrop = liquidBackdrop,
+                                    hazeState = hazeState,
+                                    useGlassBar = liquidGlassEnabled,
+                                    surfaceAlpha = 0.28f,
+                                    staticHighlightAlpha = 0.45f
+                                )
+                                .clip(CircleShape)
+                                .clickable {
+                                    selectedMessageIds = if (allSelected) emptySet() else selectableIds
+                                }
+                                .padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (allSelected) "取消全选" else "全选",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.onSurface
+                            )
+                        }
                     }
                 } else {
                 // 顶栏覆盖层：液态玻璃开→玻璃胶囊（自带状态栏避让），关闭→通栏毛玻璃（含状态栏区域模糊）
@@ -773,32 +812,44 @@ fun ChatScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .height(54.dp)
                         .glassControl(
-                            shape = RoundedCornerShape(26.dp),
+                            shape = RoundedCornerShape(27.dp),
                             liquidBackdrop = liquidBackdrop,
                             hazeState = hazeState,
                             useGlassBar = liquidGlassEnabled,
-                            isInteractive = false
+                            surfaceAlpha = 0.30f,
+                            staticHighlightAlpha = 0.5f
                         )
-                        .padding(8.dp)
+                        .clip(RoundedCornerShape(27.dp))
+                        .clickable(enabled = selectedMessageIds.isNotEmpty()) {
+                            if (selectedMessageIds.isNotEmpty()) showScreenshotSheet = true
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Button(
-                        onClick = { if (selectedMessageIds.isNotEmpty()) showScreenshotSheet = true },
-                        enabled = selectedMessageIds.isNotEmpty(),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth().height(46.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Default.Image,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (selectedMessageIds.isNotEmpty()) colors.primary else colors.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text("生成截图（${selectedMessageIds.size}）")
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "生成截图（${selectedMessageIds.size}）",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (selectedMessageIds.isNotEmpty()) colors.primary else colors.onSurfaceVariant
+                        )
                     }
                 }
             } else {
-            if (showExpressionPicker) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showExpressionPicker,
+                enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                        expandVertically(tween(300, easing = FastOutSlowInEasing), expandFrom = Alignment.Top),
+                exit = fadeOut(tween(160)) +
+                        shrinkVertically(tween(220, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
+            ) {
                 ExpressionPanel(
                     onPickExpression = { code -> input = input + code },
                     onSendSticker = { key, url ->
@@ -810,7 +861,10 @@ fun ChatScreen(
                         showExpressionPicker = false
                         onOpenStickerManager()
                     },
-                    onDismiss = { showExpressionPicker = false }
+                    onDismiss = { showExpressionPicker = false },
+                    liquidBackdrop = liquidBackdrop,
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled
                 )
             }
             ChatInputBar(
@@ -854,6 +908,9 @@ fun ChatScreen(
                 bubbleOpacity = bubbleOpacity,
                 isDay = colors.background.luminance() > 0.5f,
                 myAvatarUrl = state.myAvatarUrl,
+                backgroundUrl = if (LocalAppBackgroundEnabled.current)
+                    appBackgroundUrl.ifBlank { state.chatBackgroundUrl }
+                else state.chatBackgroundUrl,
                 onDismiss = { showScreenshotSheet = false }
             )
         }
@@ -1333,6 +1390,11 @@ private fun MessageList(
                     listState.animateScrollToItem(index = 0)
                 }
             }
+    }
+
+    LaunchedEffect(lastSentMsgId, lastIncomingMsgId) {
+        if (lastSentMsgId.isNullOrBlank() && lastIncomingMsgId.isNullOrBlank()) return@LaunchedEffect
+        listState.animateScrollToItem(index = 0)
     }
 
     // 点击引用：定位到被引用的消息；消息还没加载时先把更早的历史拉出来再找
