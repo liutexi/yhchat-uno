@@ -78,6 +78,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.uno.yhchat.ui.theme.pageBackgroundColor
+import com.uno.yhchat.ui.common.GlassPageScaffold
 import com.uno.yhchat.ui.common.squircleShape
 
 /**
@@ -135,46 +136,12 @@ fun AddConversationScreen(
         onOpenProfile(chatType, target, remark.trim())
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(pageBackgroundColor())
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .imePadding()
+    GlassPageScaffold(
+        title = "添加会话",
+        onBack = onBack,
+        backEnabled = !loading,
+        modifier = modifier.imePadding()
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 顶栏：圆形返回 + 标题
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(colors.surfaceContainerHigh)
-                        .clickable(enabled = !loading, onClick = onBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        tint = colors.onSurface,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = "添加会话",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onSurface
-                )
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -420,7 +387,6 @@ fun AddConversationScreen(
                 }
             }
         }
-    }
 }
 
 @Composable

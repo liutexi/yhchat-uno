@@ -103,6 +103,7 @@ import com.uno.yhchat.proto.AddressBookListRequest
 import com.uno.yhchat.proto.GroupInfoRequest
 import com.uno.yhchat.proto.GroupInfoResponse
 import com.uno.yhchat.ui.common.AppLoadingIndicator
+import com.uno.yhchat.ui.common.GlassPageScaffold
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.settingsSquircleShape
 import com.uno.yhchat.ui.common.squircleShape
@@ -163,32 +164,13 @@ fun GroupInfoScreen(
     val name = info?.name?.takeIf { it.isNotBlank() } ?: fallbackName.ifBlank { "群聊" }
     val avatar = info?.avatarUrl?.takeIf { it.isNotBlank() } ?: fallbackAvatar
 
-    Box(
+    GlassPageScaffold(
+        title = "群聊详情",
+        onBack = onBack,
         modifier = modifier
-            .fillMaxSize()
-            .background(pageBackgroundColor())
-            .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onBack),
-                    Alignment.Center
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = colors.onSurface,
-                        modifier = Modifier.size(22.dp))
-                }
-                Text(
-                    "群聊详情", fontSize = 17.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                    color = colors.onSurface, modifier = Modifier.padding(start = 6.dp)
-                )
-            }
-
             AnimatedContent(
+                modifier = Modifier.fillMaxSize(),
                 targetState = when {
                     loading -> 0
                     error != null -> 2
@@ -225,7 +207,6 @@ fun GroupInfoScreen(
                     )
                 }
             }
-        }
     }
 
     if (showExitDialog) {

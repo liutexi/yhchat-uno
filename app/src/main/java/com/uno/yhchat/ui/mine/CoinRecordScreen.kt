@@ -57,6 +57,7 @@ import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.CoinRecordItem
 import com.uno.yhchat.ui.common.AppLoadingIndicator
+import com.uno.yhchat.ui.common.GlassPageScaffold
 import com.uno.yhchat.ui.common.squircleShape
 
 /** 金币增减记录页。@param currentCoin 当前金币余额（来自「我的」页） */
@@ -93,44 +94,12 @@ fun CoinRecordScreen(
         }
     }
 
-    Column(
+    GlassPageScaffold(
+        title = "金币记录",
+        onBack = onBack,
         modifier = modifier
-            .fillMaxSize()
-            .background(pageBackgroundColor())
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-            )
     ) {
-        // 顶栏：圆形返回 + 标题
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(64.dp)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHigh)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack, "返回",
-                    tint = colors.onSurface, modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                "金币记录",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface
-            )
-        }
-
+        Column(modifier = Modifier.fillMaxSize()) {
         // 汇总卡
         Surface(
             color = colors.surfaceContainerLow,
@@ -242,6 +211,7 @@ fun CoinRecordScreen(
             ) {
                 AppLoadingIndicator(modifier = Modifier.size(28.dp), color = colors.primary)
             }
+        }
         }
     }
 }

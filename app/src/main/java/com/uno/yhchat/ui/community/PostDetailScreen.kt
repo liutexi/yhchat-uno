@@ -82,6 +82,7 @@ import com.uno.yhchat.data.model.PostItem
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.ui.common.CoilImageTransformer
+import com.uno.yhchat.ui.common.GlassPageScaffold
 import com.uno.yhchat.ui.common.RemoteAvatar
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -248,33 +249,14 @@ fun PostDetailScreen(
         }
     }
 
-    Column(
+    GlassPageScaffold(
+        title = "文章",
+        onBack = onBack,
+        applyBottomInset = false,
         modifier = modifier
-            .fillMaxSize()
-            .background(pageBackgroundColor())
-            // 避让状态栏与左右挖孔，标题/返回键不被系统栏遮挡
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-            )
     ) {
-        // 顶栏
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).background(colors.surfaceContainerHigh)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = colors.onSurface, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Text("文章", style = MaterialTheme.typography.titleLarge, color = colors.onSurface, maxLines = 1)
-        }
-        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-
-        when {
+        Column(modifier = Modifier.fillMaxSize()) {
+            when {
             loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 CircularProgressIndicator(color = colors.primary)
             }
@@ -396,6 +378,7 @@ fun PostDetailScreen(
                     }
                 }
             }
+        }
         }
     }
 }

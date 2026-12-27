@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.uno.yhchat.ui.common.GlassPageScaffold
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.uno.yhchat.ui.theme.pageBackgroundColor
@@ -84,33 +85,11 @@ fun StickerManagerScreen(
     }
     LaunchedEffect(Unit) { reload() }
 
-    Column(
+    GlassPageScaffold(
+        title = "表情包管理",
+        onBack = onBack,
         modifier = modifier
-            .fillMaxSize()
-            .background(pageBackgroundColor())
-            .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // 顶栏：返回 + 标题
-        Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(22.dp))
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack, "返回",
-                    tint = colors.onSurface, modifier = Modifier.size(22.dp)
-                )
-            }
-            Text(
-                "表情包管理", fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface, modifier = Modifier.padding(start = 6.dp)
-            )
-        }
-
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(

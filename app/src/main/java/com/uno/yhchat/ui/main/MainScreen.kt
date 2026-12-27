@@ -83,6 +83,7 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.ui.chat.ChatScreen
 import com.uno.yhchat.ui.chat.StickerManagerScreen
+import com.uno.yhchat.ui.chat.StickerPackDetailScreen
 import com.uno.yhchat.ui.chatlist.ChatListScreen
 import com.uno.yhchat.ui.chatlist.AddConversationScreen
 import com.uno.yhchat.ui.profile.UserProfileScreen
@@ -137,8 +138,10 @@ fun MainScreen(
     var showAddConversation by remember { mutableStateOf(false) }
     // 从「添加会话」进入资料主页时的上下文：(chatType, 申请备注)；普通从聊天进主页时为 null
     var addEntryContext by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    // 文章详情页：文章 ID，null=未打开（社区列表 / 会话链接进入）
+    // 文章详情页：文章 ID，null=未打开（社区列表 / 会话链接 / 神必设置进入）
     var openPostId by remember { mutableStateOf<Long?>(null) }
+    // 表情包详情页：表情包 ID，null=未打开（神必设置 ID 直达进入）
+    var openStickerPackId by remember { mutableStateOf<Long?>(null) }
     // 资料保存成功后递增，通知「我的」页刷新
     var profileRefreshToken by remember { mutableIntStateOf(0) }
     // 背景设置完成后递增，通知会话页重新加载背景
@@ -163,8 +166,9 @@ fun MainScreen(
     val layers = rememberSaveableStateHolder()
 
     // 返回键：先退背景页，再退聊天页/设置页，最后才退出 App
-    BackHandler(enabled = coinRecordBalance != null || openPostId != null || bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || showAddConversation || openedChat != null || showSettings) {
+    BackHandler(enabled = openStickerPackId != null || coinRecordBalance != null || openPostId != null || bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || showAddConversation || openedChat != null || showSettings) {
         when {
+            openStickerPackId != null -> openStickerPackId = null
             coinRecordBalance != null -> coinRecordBalance = null
             openPostId != null -> openPostId = null
             showAddConversation -> showAddConversation = false
@@ -236,7 +240,9 @@ fun MainScreen(
                                 onLogout = {
                                     showSettings = false
                                     onSessionExpired()
-                                }
+                                },
+                                onOpenPost = { openPostId = it },
+                                onOpenStickerPack = { openStickerPackId = it }
                             )
                         }
                     } else {
@@ -473,6 +479,27 @@ fun MainScreen(
                 PostDetailScreen(
                     postId = id,
                     onBack = { openPostId = null },
+                    onSessionExpired = onSessionExpired,
+                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                )
+            }
+        }
+
+        // 表情包详情页：整屏平推覆盖，从「神必设置 → ID 直达」进入
+        androidx.compose.animation.AnimatedContent(
+            targetState = openStickerPackId,
+            transitionSpec = {
+                val forward = targetState != null
+                Motion.tabPushIn(forward, screenSlidePx, motionConfig) togetherWith
+                    Motion.tabPushOut(forward, screenSlidePx, motionConfig)
+            },
+            label = "sticker-pack-detail-layer",
+            modifier = Modifier.fillMaxSize().clipToBounds()
+        ) { id ->
+            if (id != null) {
+                StickerPackDetailScreen(
+                    packId = id,
+                    onBack = { openStickerPackId = null },
                     onSessionExpired = onSessionExpired,
                     modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
                 )

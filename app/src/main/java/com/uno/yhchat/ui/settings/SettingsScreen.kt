@@ -97,6 +97,8 @@ import com.uno.yhchat.ui.common.AppLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
@@ -268,6 +270,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenBackground: (String, String) -> Unit = { _, _ -> },
     onLogout: () -> Unit = {},
+    onOpenPost: (Long) -> Unit = {},
+    onOpenStickerPack: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -638,7 +642,10 @@ fun SettingsScreen(
                     title = "神必设置",
                     onBack = { page = PAGE_HOME }
                 ) {
-                    SecretContent()
+                    SecretContent(
+                        onOpenPost = onOpenPost,
+                        onOpenStickerPack = onOpenStickerPack
+                    )
                 }
 
                 PAGE_FONT -> SettingsSubPage(
@@ -3574,7 +3581,10 @@ private fun FontContent(
 // 神必设置：查看 / 复制 / 提取登录凭证（token、用户 ID、设备 ID）
 // ------------------------------------------------------------
 @Composable
-private fun SecretContent() {
+private fun SecretContent(
+    onOpenPost: (Long) -> Unit = {},
+    onOpenStickerPack: (Long) -> Unit = {}
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
@@ -3584,6 +3594,12 @@ private fun SecretContent() {
     var userId by remember { mutableStateOf("") }
     var deviceId by remember { mutableStateOf("") }
     var reveal by remember { mutableStateOf(false) }
+
+    // ID 直达对话框
+    var showStickerIdDialog by remember { mutableStateOf(false) }
+    var showPostIdDialog by remember { mutableStateOf(false) }
+    var stickerIdInput by remember { mutableStateOf("") }
+    var postIdInput by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         token = tokenStore.tokenFlow.firstOrNull().orEmpty()
@@ -3683,5 +3699,128 @@ private fun SecretContent() {
                 )
             }
         }
+
+        MxGroupHeader("ID 直达")
+        MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+            if (index == 0) {
+                MxSettingsItem(
+                    title = "表情包详情",
+                    subtitle = "输入表情包 ID，直接进入表情包详情页",
+                    isTop = isTop, isBottom = isBottom,
+                    showArrow = true,
+                    onClick = {
+                        stickerIdInput = ""
+                        showStickerIdDialog = true
+                    }
+                )
+            } else {
+                MxSettingsItem(
+                    title = "文章详情",
+                    subtitle = "输入文章 ID，直接进入文章详情页",
+                    isTop = isTop, isBottom = isBottom,
+                    showArrow = true,
+                    onClick = {
+                        postIdInput = ""
+                        showPostIdDialog = true
+                    }
+                )
+            }
+        }
+    }
+
+    if (showStickerIdDialog) {
+        AlertDialog(
+            onDismissRequest = { showStickerIdDialog = false },
+            title = { Text("表情包 ID") },
+            text = {
+                Column {
+                    Text(
+                        text = "输入数字表情包 ID，将打开对应的表情包详情页",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = stickerIdInput,
+                        onValueChange = { value ->
+                            stickerIdInput = value.filter { it.isDigit() }
+                        },
+                        singleLine = true,
+                        label = { Text("表情包 ID") },
+                        placeholder = { Text("例如 12345") },
+                        shape = squircleShape(14.dp),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = stickerIdInput.trim().toLongOrNull()
+                    if (id == null || id <= 0L) {
+                        Toast.makeText(context, "请输入有效的表情包 ID", Toast.LENGTH_SHORT).show()
+                    } else {
+                        showStickerIdDialog = false
+                        onOpenStickerPack(id)
+                    }
+                }) { Text("打开") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStickerIdDialog = false }) { Text("取消") }
+            },
+            containerColor = colors.surfaceContainerHigh,
+            shape = squircleShape(28.dp)
+        )
+    }
+
+    if (showPostIdDialog) {
+        AlertDialog(
+            onDismissRequest = { showPostIdDialog = false },
+            title = { Text("文章 ID") },
+            text = {
+                Column {
+                    Text(
+                        text = "输入数字文章 ID，将打开对应的社区文章详情页",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = postIdInput,
+                        onValueChange = { value ->
+                            postIdInput = value.filter { it.isDigit() }
+                        },
+                        singleLine = true,
+                        label = { Text("文章 ID") },
+                        placeholder = { Text("例如 12345") },
+                        shape = squircleShape(14.dp),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = postIdInput.trim().toLongOrNull()
+                    if (id == null || id <= 0L) {
+                        Toast.makeText(context, "请输入有效的文章 ID", Toast.LENGTH_SHORT).show()
+                    } else {
+                        showPostIdDialog = false
+                        onOpenPost(id)
+                    }
+                }) { Text("打开") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPostIdDialog = false }) { Text("取消") }
+            },
+            containerColor = colors.surfaceContainerHigh,
+            shape = squircleShape(28.dp)
+        )
     }
 }
