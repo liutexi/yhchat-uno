@@ -135,6 +135,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -330,6 +331,11 @@ fun ChatScreen(
     )
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    // 底部输入栏（含引用/编辑条、表情面板、多选操作栏）的实际高度：
+    // 消息列表用它作为底部 contentPadding，让新消息顶推动画精确停在输入框上方。
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+    val bottomBarHeightDp = with(density) { bottomBarHeightPx.toDp() }
     val isGroup = conversation.chatType == 2
     // 群主(100) / 管理员(2) 可撤回群内成员与机器人的消息
     val canModerate = isGroup && (state.myRole == 100 || state.myRole == 2)
@@ -627,7 +633,15 @@ fun ChatScreen(
                             highlightMsgId = state.highlightMsgId,
                             onJumpConsumed = { viewModel.consumeJump() },
                             topSpacing = 6.dp,
-                            bottomSpacing = if (selectionMode) 92.dp else 78.dp,
+                            // 实测底部栏高度 + 12dp 间距：输入框多行/引用条/表情面板变化时自动适配，
+                            // 顶推动画结束位置始终在输入框上方，不会钻到输入框下面。
+                            bottomSpacing = if (bottomBarHeightPx > 0) {
+                                bottomBarHeightDp + 12.dp
+                            } else if (selectionMode) {
+                                92.dp
+                            } else {
+                                78.dp
+                            },
                             groupOwnerId = state.groupOwnerId,
                             groupAdminIds = state.groupAdminIds,
                             selectionMode = selectionMode,
@@ -749,7 +763,11 @@ fun ChatScreen(
         }
 
         // 底部：多选时替换为生成截图操作栏；否则显示表情面板 + 输入栏
-        Column(modifier = Modifier.align(Alignment.BottomCenter)) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { bottomBarHeightPx = it.height }
+        ) {
             if (selectionMode) {
                 Box(
                     modifier = Modifier
