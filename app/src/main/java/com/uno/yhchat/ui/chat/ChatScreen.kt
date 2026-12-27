@@ -212,8 +212,8 @@ import com.uno.yhchat.data.model.SenderTag
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
-import com.uno.yhchat.ui.common.LatexImageTransformer
-import com.uno.yhchat.ui.common.preprocessLatex
+import com.uno.yhchat.ui.common.CoilImageTransformer
+import com.uno.yhchat.ui.common.LatexMarkdown
 import com.uno.yhchat.ui.common.avatarImageUrl
 import com.uno.yhchat.ui.common.videoDisplayUrl
 import com.uno.yhchat.ui.common.AppLoadingIndicator
@@ -2844,11 +2844,11 @@ internal fun MarkdownBubble(
             // 折叠块上下留一点呼吸，避免和其它段落贴死
             if (index > 0) Spacer(Modifier.height(6.dp))
             when (part) {
-                is MdPart.Text -> Markdown(
-                    content = preprocessLatex(part.markdown),
+                is MdPart.Text -> LatexMarkdown(
+                    content = part.markdown,
                     colors = colors,
                     typography = typography,
-                    imageTransformer = LatexImageTransformer
+                    imageTransformer = CoilImageTransformer
                 )
 
                 is MdPart.Details -> MarkdownDetailsBlock(
@@ -3049,11 +3049,11 @@ private fun MarkdownDetailsBlock(
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                     if (body.isNotBlank()) {
-                        Markdown(
-                            content = preprocessLatex(body),
+                        LatexMarkdown(
+                            content = body,
                             colors = colors,
                             typography = typography,
-                            imageTransformer = LatexImageTransformer
+                            imageTransformer = CoilImageTransformer
                         )
                     }
                 }

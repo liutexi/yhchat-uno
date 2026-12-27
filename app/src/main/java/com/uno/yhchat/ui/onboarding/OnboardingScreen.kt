@@ -1,7 +1,7 @@
 // ============================================================
 // Uno — OnboardingScreen.kt
 // 新人引导（移植自 Murexide 新版引导页，按 Uno 品牌/图标/文案适配）：
-// · 4 页 HorizontalPager，每页 Hero 插画按 stagedProgress 分阶段入场动画
+// · 5 页 HorizontalPager（末页为初始偏好），每页 Hero 插画按 stagedProgress 分阶段入场动画
 // · eyebrow / 标题 / 描述 / 特性胶囊逐段淡入上移
 // · 右上角跳过、上一步弹性展开、最后一步「开始使用」胶囊按钮、胶囊翻页指示器
 // · 首次登录成功后展示一次，看完由调用方置 onboardingDone
@@ -27,7 +27,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -51,12 +55,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.uno.yhchat.R
+import com.uno.yhchat.UnoApplication
+import com.uno.yhchat.ui.common.canUseBiometric
+import com.uno.yhchat.ui.common.canUseNfc
+import com.uno.yhchat.ui.theme.ThemeColorOptions
+import com.uno.yhchat.ui.theme.themeColorSeed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Palette
@@ -79,26 +90,32 @@ private val onboardingPages = listOf(
     OnboardingPage(
         eyebrow = "云湖第三方客户端",
         title = "欢迎使用\nUno",
-        description = "克制、流畅、统一的云湖客户端，聊天、社区与发现都焕然一新。",
-        features = listOf("消息", "社区", "发现")
+        description = "液态玻璃、机器人看板、LaTeX 公式与流式回复，把云湖的更多可能装进一屏。",
+        features = listOf("液态玻璃", "机器人看板", "LaTeX 公式")
     ),
     OnboardingPage(
         eyebrow = "聊天",
         title = "消息，一屏掌握",
-        description = "单聊、群聊集中呈现，引用、编辑、撤回、传文件都更顺手。",
-        features = listOf("实时消息", "文件传输", "消息菜单")
+        description = "流式回复、Markdown 与 LaTeX、引用编辑撤回、分块文件与聊天截图，都更顺手。",
+        features = listOf("流式消息", "分块传输", "消息菜单")
     ),
     OnboardingPage(
         eyebrow = "社区与发现",
         title = "发现更多同好",
-        description = "在社区里刷帖、评论和互动，也可以到发现页寻找喜欢的机器人与群组。",
-        features = listOf("社区帖子", "机器人", "发现群组")
+        description = "在社区刷帖、评论和点赞，到发现页找喜欢的机器人与群组，看板信息一屏尽览。",
+        features = listOf("社区帖子", "机器人看板", "发现群组")
     ),
     OnboardingPage(
         eyebrow = "个性化",
         title = "按你的方式使用",
-        description = "主题取色、液态玻璃、自定义背景、应用锁与 NFC 解锁，设置里都能找到。",
-        features = listOf("主题取色", "液态玻璃", "应用锁")
+        description = "主题取色、全局聊天背景、液态玻璃、指纹与 NFC 解锁，设置里都能找到。",
+        features = listOf("主题取色", "全局背景", "应用锁")
+    ),
+    OnboardingPage(
+        eyebrow = "初始偏好",
+        title = "先按你的习惯来",
+        description = "选好常用功能，之后随时可以在设置里调整。",
+        features = emptyList()
     )
 )
 
@@ -142,11 +159,15 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 .fillMaxWidth()
                 .weight(1f)
         ) { page ->
-            OnboardingPageContent(
-                index = page,
-                page = onboardingPages[page],
-                pagerState = pagerState
-            )
+            if (page == onboardingPages.lastIndex) {
+                OnboardingPreferencesContent(pagerState = pagerState)
+            } else {
+                OnboardingPageContent(
+                    index = page,
+                    page = onboardingPages[page],
+                    pagerState = pagerState
+                )
+            }
         }
 
         PageIndicator(
@@ -367,6 +388,298 @@ private fun OnboardingPageContent(
             }
         )
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun OnboardingPreferencesContent(pagerState: PagerState) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings = remember { UnoApplication.instance.settingsDataStore }
+    val pageIndex = onboardingPages.lastIndex
+    val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction).absoluteValue
+    val isNearby = pageOffset < 0.98f
+    val reveal = remember { Animatable(0f) }
+
+    LaunchedEffect(isNearby) {
+        if (isNearby) {
+            reveal.snapTo(0f)
+            reveal.animateTo(1f, animationSpec = tween(900, easing = FastOutSlowInEasing))
+        } else {
+            reveal.snapTo(0f)
+        }
+    }
+    val progress = reveal.value
+
+    val liquidGlass by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
+    val fingerprint by settings.fingerprintUnlockFlow.collectAsState(initial = false)
+    val nfc by settings.nfcUnlockFlow.collectAsState(initial = false)
+    val backgroundScope by settings.backgroundScopeFlow.collectAsState(initial = "chats")
+    val themeColor by settings.themeColorFlow.collectAsState(initial = "default")
+    val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
+    val biometricSupported = remember { canUseBiometric(context) }
+    val nfcSupported = remember { canUseNfc(context) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 28.dp)
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(24.dp))
+        Text(
+            text = onboardingPages[pageIndex].eyebrow,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.graphicsLayer {
+                alpha = elementProgress(progress, 1)
+                translationY = (1f - elementProgress(progress, 1)) * 18.dp.toPx()
+            }
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = onboardingPages[pageIndex].title,
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.graphicsLayer {
+                alpha = elementProgress(progress, 2)
+                translationY = (1f - elementProgress(progress, 2)) * 18.dp.toPx()
+            }
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = onboardingPages[pageIndex].description,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.graphicsLayer {
+                alpha = elementProgress(progress, 3)
+                translationY = (1f - elementProgress(progress, 3)) * 18.dp.toPx()
+            }
+        )
+        Spacer(Modifier.height(24.dp))
+
+        val items = listOf(
+            PreferenceItem(
+                icon = Icons.Default.Palette,
+                title = "液态玻璃",
+                subtitle = if (liquidGlass) "已开启 · 透出壁纸与折射质感" else "关闭 · 使用克制纯色材质",
+                checked = liquidGlass,
+                enabled = true
+            ) { scope.launch { settings.setLiquidGlassEnabled(it) } },
+            PreferenceItem(
+                icon = Icons.Default.Image,
+                title = "全局聊天背景",
+                subtitle = if (backgroundScope == "all") "已开启 · 背景应用到所有页面" else "关闭 · 背景仅用于聊天页",
+                checked = backgroundScope == "all",
+                enabled = true
+            ) { scope.launch { settings.setBackgroundScope(if (it) "all" else "chats") } },
+            PreferenceItem(
+                icon = Icons.Default.Fingerprint,
+                title = "指纹解锁",
+                subtitle = when {
+                    !biometricSupported -> "此设备未录入指纹或不支持生物识别"
+                    fingerprint -> "已开启 · 启动 Uno 时需验证指纹"
+                    else -> "开启后，每次启动需验证指纹"
+                },
+                checked = fingerprint,
+                enabled = biometricSupported
+            ) { scope.launch { settings.setFingerprintUnlock(it) } },
+            PreferenceItem(
+                icon = Icons.Default.Nfc,
+                title = "NFC 卡片解锁",
+                subtitle = when {
+                    !nfcSupported -> "此设备不支持或未开启 NFC"
+                    nfc -> "已开启 · 录入卡片后贴卡即可解锁"
+                    else -> "录入交通卡等卡片，贴卡即可解锁"
+                },
+                checked = nfc,
+                enabled = nfcSupported
+            ) { scope.launch { settings.setNfcUnlock(it) } }
+        )
+
+        Column(
+            modifier = Modifier.fillMaxWidth().graphicsLayer {
+                alpha = elementProgress(progress, 4)
+                translationY = (1f - elementProgress(progress, 4)) * 18.dp.toPx()
+            },
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items.forEach { item ->
+                PreferenceRow(item)
+            }
+            OnboardingThemeColorCard(
+                current = themeColor,
+                onSelect = { scope.launch { settings.setThemeColor(it) } }
+            )
+            OnboardingMotionCard(
+                current = motionIntensity,
+                onSelect = { scope.launch { settings.setMotionIntensity(it) } }
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun OnboardingThemeColorCard(
+    current: String,
+    onSelect: (String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text("主题色", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = ThemeColorOptions.firstOrNull { it.first == current }?.second.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ThemeColorOptions.forEach { (key, label) ->
+                    val selected = key == current
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(themeColorSeed(key))
+                            .border(
+                                width = if (selected) 2.5.dp else 1.dp,
+                                color = if (selected) colors.onSurface else colors.outlineVariant,
+                                shape = CircleShape
+                            )
+                            .clickable { onSelect(key) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = label,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingMotionCard(
+    current: Float,
+    onSelect: (Float) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val options = listOf(0f to "关闭", 0.5f to "舒缓", 1f to "标准", 1.5f to "浓郁")
+    Surface(
+        color = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text("动效强度", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = options.firstOrNull { it.first == current }?.second.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                options.forEach { (value, label) ->
+                    val selected = value == current
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) colors.primary else colors.surfaceContainerHighest)
+                            .clickable { onSelect(value) }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) colors.onPrimary else colors.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class PreferenceItem(
+    val icon: ImageVector,
+    val title: String,
+    val subtitle: String,
+    val checked: Boolean,
+    val enabled: Boolean,
+    val onChange: (Boolean) -> Unit
+)
+
+@Composable
+private fun PreferenceRow(item: PreferenceItem) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = item.enabled) { item.onChange(!item.checked) }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = item.icon,
+                contentDescription = null,
+                tint = if (item.enabled && item.checked) colors.primary else colors.onSurfaceVariant,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (item.enabled) colors.onSurface else colors.onSurfaceVariant
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = item.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Switch(
+                checked = item.checked && item.enabled,
+                onCheckedChange = { if (item.enabled) item.onChange(it) },
+                enabled = item.enabled
+            )
+        }
     }
 }
 

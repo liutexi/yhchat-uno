@@ -7,6 +7,7 @@
 package com.uno.yhchat
 
 import android.os.Bundle
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -40,7 +42,10 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
+    private var startDestination by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen().setKeepOnScreenCondition { startDestination == null }
         super.onCreate(savedInstanceState)
         val store = (application as UnoApplication).tokenDataStore
         val settings = (application as UnoApplication).settingsDataStore
@@ -77,9 +82,6 @@ class MainActivity : FragmentActivity() {
                 themeTransitionMs = themeTransitionMs,
                 themeColor = themeColor
             ) {
-                // null = 还在读本地 Token，先不渲染导航，避免登录页闪一下
-                var startDestination by remember { mutableStateOf<String?>(null) }
-
                 LaunchedEffect(Unit) {
                     val token = store.tokenFlow.firstOrNull()
                     startDestination = when {

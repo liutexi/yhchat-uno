@@ -1,142 +1,249 @@
 // ============================================================
 // Uno — LatexMarkdown.kt
-// Markdown 兼容 LaTeX：把 $...$ / $$...$$ / \(...\) / \[...\] 公式
-// 预处理为 latex:// 图片链接，由 LatexImageTransformer 用 jlatexmath 渲染，
-// 其余图片仍走 CoilImageTransformer。
+// 移植自 Canary 的 LaTeX 分段渲染（io.github.huarangmeng:latex-renderer）：
+// 按 $$...$$ / $...$ 把内容拆成 Markdown / LatexInline / LatexBlock 段，
+// 普通段仍由 mikepenz Markdown 渲染，公式段交给 Latex / LatexAutoWrap。
 // ============================================================
 package com.uno.yhchat.ui.common
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.util.Base64
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mikepenz.markdown.model.ImageData
+import com.hrm.latex.renderer.Latex
+import com.hrm.latex.renderer.LatexAutoWrap
+import com.hrm.latex.renderer.measure.rememberLatexMeasurer
+import com.hrm.latex.renderer.model.LatexConfig
+import com.hrm.latex.renderer.model.LatexTheme
+import com.hrm.latex.renderer.model.LatexThemeColors
+import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.model.ImageTransformer
-import ru.noties.jlatexmath.JLatexMathDrawable
+import com.mikepenz.markdown.model.MarkdownColors
+import com.mikepenz.markdown.model.MarkdownTypography
 
-object LatexImageTransformer : ImageTransformer {
+private sealed interface LatexSegment {
+    data class Markdown(val content: String) : LatexSegment
+    data class LatexInline(val content: String) : LatexSegment
+    data class LatexBlock(val content: String) : LatexSegment
+}
 
-    private val BLOCK_PREFIX = "latex://b/"
-    private val INLINE_PREFIX = "latex://i/"
+private val LATEX_BLOCK = Regex("(?s)(^|\\n)\\$\\$(.+?)\\$\\$(?=\\n|$)")
+private val LATEX_INLINE = Regex("(?<!\\\\)\\$(.+?)(?<!\\\\)\\$")
 
-    @Composable
-    override fun transform(link: String): ImageData {
-        val isBlock = link.startsWith(BLOCK_PREFIX)
-        val isInline = link.startsWith(INLINE_PREFIX)
-        if (!isBlock && !isInline) return CoilImageTransformer.transform(link)
+/** Markdown 渲染入口，兼容 LaTeX；无公式时直接走 mikepenz Markdown。 */
+@Composable
+fun LatexMarkdown(
+    content: String,
+    colors: MarkdownColors,
+    typography: MarkdownTypography,
+    imageTransformer: ImageTransformer,
+    modifier: Modifier = Modifier
+) {
+    val segments = remember(content) { splitLatexSegments(content) }
+    if (segments.size == 1 && segments.first() is LatexSegment.Markdown) {
+        Markdown(
+            content = content,
+            colors = colors,
+            typography = typography,
+            imageTransformer = imageTransformer,
+            modifier = modifier
+        )
+        return
+    }
 
-        val encoded = link.removePrefix(if (isBlock) BLOCK_PREFIX else INLINE_PREFIX)
-        val latex = remember(encoded) { decode(encoded) }
-        val textColor = androidx.compose.material3.LocalContentColor.current
-        val density = androidx.compose.ui.platform.LocalDensity.current
-
-        val painter = remember(latex, isBlock, textColor, density) {
-            renderLatex(latex, isBlock, textColor.toArgb(), density)
-        }
-        return ImageData(
-            painter = painter,
-            contentDescription = latex,
-            contentScale = ContentScale.Fit
+    val latexConfig = remember(colors.text) {
+        LatexConfig(
+            fontSize = 16.sp,
+            theme = LatexTheme.auto(
+                light = LatexThemeColors(color = colors.text),
+                dark = LatexThemeColors(color = colors.text)
+            )
         )
     }
 
-    private fun decode(encoded: String): String = runCatching {
-        String(Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
-    }.getOrDefault(encoded)
-
-    private fun renderLatex(
-        latex: String,
-        isBlock: Boolean,
-        colorArgb: Int,
-        density: Density
-    ): Painter {
-        val sizePx = with(density) { (if (isBlock) 17.sp else 14.sp).toPx() }
-        val padPx = with(density) { (if (isBlock) 4.dp else 2.dp).toPx().toInt() }
-        val bitmap = runCatching {
-            val drawable = JLatexMathDrawable.builder(latex)
-                .textSize(sizePx)
-                .color(colorArgb)
-                .padding(padPx)
-                .build()
-            val w = drawable.intrinsicWidth.coerceAtLeast(1)
-            val h = drawable.intrinsicHeight.coerceAtLeast(1)
-            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { bmp ->
-                drawable.setBounds(0, 0, w, h)
-                drawable.draw(Canvas(bmp))
-            }
-        }.getOrNull() ?: fallbackBitmap(latex, sizePx, colorArgb)
-        return BitmapPainter(bitmap.asImageBitmap())
-    }
-
-    private fun fallbackBitmap(latex: String, sizePx: Float, colorArgb: Int): Bitmap {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = sizePx
-            color = colorArgb
-        }
-        val width = paint.measureText(latex).toInt().coerceAtLeast(1) + 8
-        val height = (sizePx * 1.4f).toInt().coerceAtLeast(1) + 8
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bmp ->
-            Canvas(bmp).drawText(latex, 4f, height - 6f, paint)
-        }
-    }
-
-    fun encode(latex: String, isBlock: Boolean): String {
-        val prefix = if (isBlock) BLOCK_PREFIX else INLINE_PREFIX
-        val safe = Base64.encodeToString(
-            latex.toByteArray(Charsets.UTF_8),
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+    if (segments.none { it is LatexSegment.LatexBlock }) {
+        InlineLatexContent(
+            segments = segments,
+            latexConfig = latexConfig,
+            colors = colors,
+            typography = typography,
+            imageTransformer = imageTransformer,
+            modifier = modifier
         )
-        return "$prefix$safe"
+        return
     }
-}
 
-private val BLOCK_DOLLAR = Regex("""\$\$([\s\S]+?)\$\$""")
-private val BLOCK_BRACKET = Regex("""\\\[([\s\S]+?)\\\]""")
-private val INLINE_DOLLAR = Regex("""(?<!\\)\$(?!\$)([^$\n]+?)\$(?!\$)""")
-private val INLINE_PAREN = Regex("""(?<!\\)\\\(([^)\n]+?)\\\)""")
-private val CODE_FENCE = Regex("""```[\s\S]*?```|`[^`\n]*`""")
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        segments.forEach { segment ->
+            when (segment) {
+                is LatexSegment.Markdown -> if (segment.content.isNotBlank()) {
+                    Markdown(
+                        content = segment.content,
+                        colors = colors,
+                        typography = typography,
+                        imageTransformer = imageTransformer,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
-/** 把 Markdown 中的 LaTeX 公式转成图片语法，代码块内的内容保持原样。 */
-fun preprocessLatex(markdown: String): String {
-    if (markdown.isBlank() || !containsLatex(markdown)) return markdown
-    return buildString {
-        var cursor = 0
-        for (match in CODE_FENCE.findAll(markdown)) {
-            if (match.range.first > cursor) {
-                append(replaceLatex(markdown.substring(cursor, match.range.first)))
+                is LatexSegment.LatexInline -> LatexInlineText(segment.content, latexConfig)
+                is LatexSegment.LatexBlock -> LatexAutoWrap(
+                    latex = segment.content,
+                    modifier = Modifier.fillMaxWidth(),
+                    config = latexConfig
+                )
             }
-            append(match.value)
-            cursor = match.range.last + 1
         }
-        if (cursor < markdown.length) append(replaceLatex(markdown.substring(cursor)))
     }
 }
 
-private fun containsLatex(text: String): Boolean =
-    text.indexOf('$') >= 0 || text.indexOf("\\(") >= 0 || text.indexOf("\\[") >= 0
+@Composable
+private fun InlineLatexContent(
+    segments: List<LatexSegment>,
+    latexConfig: LatexConfig,
+    colors: MarkdownColors,
+    typography: MarkdownTypography,
+    imageTransformer: ImageTransformer,
+    modifier: Modifier = Modifier
+) {
+    val lines = remember(segments) { splitByLine(segments) }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        lines.forEach { line ->
+            if (line.isEmpty()) {
+                Spacer(Modifier.height(20.dp))
+            } else {
+                FlowRow(Modifier.fillMaxWidth()) {
+                    line.forEach { segment ->
+                        when (segment) {
+                            is LatexSegment.Markdown -> if (segment.content.isNotEmpty()) {
+                                Markdown(
+                                    content = segment.content,
+                                    colors = colors,
+                                    typography = typography,
+                                    imageTransformer = imageTransformer,
+                                    modifier = Modifier.wrapContentWidth()
+                                )
+                            }
 
-private fun replaceLatex(text: String): String {
-    var out = BLOCK_DOLLAR.replace(text) { m ->
-        "\n\n![latex](${LatexImageTransformer.encode(m.groupValues[1].trim(), true)})\n\n"
+                            is LatexSegment.LatexInline -> LatexInlineText(segment.content, latexConfig)
+                            is LatexSegment.LatexBlock -> Unit
+                        }
+                    }
+                }
+            }
+        }
     }
-    out = BLOCK_BRACKET.replace(out) { m ->
-        "\n\n![latex](${LatexImageTransformer.encode(m.groupValues[1].trim(), true)})\n\n"
+}
+
+@Composable
+private fun LatexInlineText(latex: String, latexConfig: LatexConfig) {
+    val density = LocalDensity.current
+    val measurer = rememberLatexMeasurer(latexConfig)
+    val dimensions = remember(latex, latexConfig) {
+        runCatching { measurer.measure(latex, latexConfig) }.getOrNull()
     }
-    out = INLINE_DOLLAR.replace(out) { m ->
-        "![latex](${LatexImageTransformer.encode(m.groupValues[1].trim(), false)})"
+    if (dimensions == null) {
+        Latex(latex = latex, config = latexConfig)
+        return
     }
-    out = INLINE_PAREN.replace(out) { m ->
-        "![latex](${LatexImageTransformer.encode(m.groupValues[1].trim(), false)})"
+    val id = remember(latex) { "latex_inline_$latex" }
+    val annotated = remember(id) { buildAnnotatedString { appendInlineContent(id, "[latex]") } }
+    val inlineContent = remember(id, dimensions, latex, latexConfig, density) {
+        mapOf(
+            id to InlineTextContent(
+                Placeholder(
+                    width = with(density) { dimensions.widthPx.toDp().toSp() },
+                    height = with(density) { dimensions.heightPx.toDp().toSp() },
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                )
+            ) {
+                Latex(latex = latex, config = latexConfig)
+            }
+        )
     }
-    return out
+    BasicText(text = annotated, inlineContent = inlineContent)
+}
+
+private fun splitByLine(segments: List<LatexSegment>): List<List<LatexSegment>> {
+    if (segments.isEmpty()) return emptyList()
+    val lines = mutableListOf<MutableList<LatexSegment>>()
+    var current = mutableListOf<LatexSegment>()
+    fun flush() {
+        lines += current
+        current = mutableListOf()
+    }
+    segments.forEach { segment ->
+        when (segment) {
+            is LatexSegment.Markdown -> {
+                val parts = segment.content.split('\n')
+                parts.forEachIndexed { index, part ->
+                    val normalized = part.removeSuffix("  ")
+                    if (normalized.isNotEmpty()) current += LatexSegment.Markdown(normalized)
+                    if (index != parts.lastIndex) flush()
+                }
+            }
+
+            is LatexSegment.LatexInline, is LatexSegment.LatexBlock -> current += segment
+        }
+    }
+    lines += current
+    return lines
+}
+
+private fun splitLatexSegments(content: String): List<LatexSegment> {
+    if (!content.contains('$')) return listOf(LatexSegment.Markdown(content))
+    val segments = mutableListOf<LatexSegment>()
+    var current = 0
+    LATEX_BLOCK.findAll(content).forEach { match ->
+        val prefixLen = match.groups[1]?.value?.length ?: 0
+        val start = match.range.first + prefixLen
+        if (start > current) appendInline(content.substring(current, start), segments)
+        val latex = match.groups[2]?.value?.trim().orEmpty()
+        if (latex.isNotBlank()) segments += LatexSegment.LatexBlock(latex)
+        current = match.range.last + 1
+    }
+    if (current < content.length) appendInline(content.substring(current), segments)
+    return segments.ifEmpty { listOf(LatexSegment.Markdown(content)) }
+}
+
+private fun appendInline(content: String, segments: MutableList<LatexSegment>) {
+    if (content.isEmpty()) return
+    if (!content.contains('$')) {
+        segments += LatexSegment.Markdown(content)
+        return
+    }
+    var current = 0
+    LATEX_INLINE.findAll(content).forEach { match ->
+        if (match.range.first > current) {
+            segments += LatexSegment.Markdown(content.substring(current, match.range.first))
+        }
+        val latex = match.groups[1]?.value?.trim().orEmpty()
+        segments += if (latex.isNotBlank()) LatexSegment.LatexInline(latex)
+        else LatexSegment.Markdown(match.value)
+        current = match.range.last + 1
+    }
+    if (current < content.length) {
+        segments += LatexSegment.Markdown(content.substring(current))
+    }
 }

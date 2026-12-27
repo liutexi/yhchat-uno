@@ -42,8 +42,8 @@ import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.uno.yhchat.data.model.BoardItem
 import com.uno.yhchat.ui.chat.htmltext.HtmlTextMessage
-import com.uno.yhchat.ui.common.LatexImageTransformer
-import com.uno.yhchat.ui.common.preprocessLatex
+import com.uno.yhchat.ui.common.CoilImageTransformer
+import com.uno.yhchat.ui.common.LatexMarkdown
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -176,11 +176,11 @@ private fun BoardContent(
 
         SelectionContainer {
             when (board.contentType) {
-                BoardItem.CONTENT_TYPE_MARKDOWN -> Markdown(
-                    content = preprocessLatex(board.content),
+                BoardItem.CONTENT_TYPE_MARKDOWN -> LatexMarkdown(
+                    content = board.content,
                     colors = mdColors,
                     typography = mdTypography,
-                    imageTransformer = LatexImageTransformer
+                    imageTransformer = CoilImageTransformer
                 )
 
                 BoardItem.CONTENT_TYPE_HTML -> HtmlTextMessage(

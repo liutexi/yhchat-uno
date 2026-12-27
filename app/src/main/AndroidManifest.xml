@@ -54,7 +54,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="Uno"
-            android:theme="@style/Theme.Uno"
+            android:theme="@style/Theme.Uno.Starting"
             android:windowSoftInputMode="adjustResize" />
 
         <!-- 后台视频播放：MediaSessionService 承载 ExoPlayer，退出全屏后继续播放并显示媒体通知 -->
