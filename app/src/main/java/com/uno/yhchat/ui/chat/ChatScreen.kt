@@ -13,6 +13,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -637,6 +639,7 @@ fun ChatScreen(
                                     selectedMessageIds + msg.msgId
                                 }
                             },
+                            consumeFreshMessage = { msgId -> viewModel.consumeFreshMessage(msgId) },
                             onOpenPost = onOpenPost
                         )
 
@@ -1262,6 +1265,7 @@ private fun MessageList(
     selectionMode: Boolean = false,
     selectedIds: Set<String> = emptySet(),
     onToggleSelection: (ChatMessage) -> Unit = {},
+    consumeFreshMessage: (String) -> Boolean = { false },
     onOpenPost: (Long) -> Unit = {}
 ) {
     // 悬浮输入栏占据底部空间，列表内容需要让出这段距离，避免最后一条被遮挡
@@ -1292,20 +1296,25 @@ private fun MessageList(
         }
     }
 
-    // 自己发送消息后：即时滚动到最新消息（reverseLayout 下 index 0 = 视觉底部）。
-    // 用 scrollToItem 而非 animate：新消息插入会重排列表 + 入场动画，滚动动画与之竞争会
-    // 出现"新消息不顶上来/卡顿"。即时定位更稳，消息自身的入场动画负责视觉过渡。
-    LaunchedEffect(lastSentMsgId) {
-        if (!lastSentMsgId.isNullOrBlank()) {
-            listState.scrollToItem(index = 0)
-        }
-    }
-
-    // 对方发来新消息：仅当用户已在底部附近（未在翻历史）时，即时把消息顶上去
-    LaunchedEffect(lastIncomingMsgId) {
-        if (!lastIncomingMsgId.isNullOrBlank() && !showJumpToBottom) {
-            listState.scrollToItem(index = 0)
-        }
+    // 对齐 Murexide：监听最新一条消息的变化；在底部且未滚动时用 animateScrollToItem
+    // 平滑把旧消息顶上去，再配合每个 item 的 animateItem 位移补间，形成连贯的发送动画。
+    val latestMessages by rememberUpdatedState(messages)
+    LaunchedEffect(Unit) {
+        var lastMsgId: String? = null
+        snapshotFlow { latestMessages.lastOrNull()?.msgId }
+            .collect { msgId ->
+                if (msgId.isNullOrBlank()) return@collect
+                if (lastMsgId == null) {
+                    lastMsgId = msgId
+                    return@collect
+                }
+                if (msgId == lastMsgId) return@collect
+                lastMsgId = msgId
+                val isAtBottom = !listState.canScrollBackward
+                if (isAtBottom && !listState.isScrollInProgress) {
+                    listState.animateScrollToItem(index = 0)
+                }
+            }
     }
 
     // 点击引用：定位到被引用的消息；消息还没加载时先把更早的历史拉出来再找
@@ -1346,13 +1355,19 @@ private fun MessageList(
                 // 组内最后一条（时间最新、视觉最下）：气泡在此收尾并长出朝向头像的小尾巴
                 val isGroupBottom = newer == null || !sameGroup(newer, message)
 
+                val animateEnter = remember(message.msgId) { consumeFreshMessage(message.msgId) }
                 MessageRow(
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = null,
+                        placementSpec = tween(220, easing = FastOutSlowInEasing),
+                        fadeOutSpec = tween(120)
+                    ),
                     message = message,
                     isGroupTop = isGroupTop,
                     isGroupBottom = isGroupBottom,
                     showSenderName = isGroup && !message.isOutgoing && isGroupTop,
                     myAvatarUrl = myAvatarUrl,
-                    animateEntry = message.msgId == lastSentMsgId,
+                    animateEntry = animateEnter,
                     highlighted = message.msgId == highlightMsgId,
                     onResend = { onResend(message) },
                     onImageClick = onImageClick,
@@ -1524,6 +1539,7 @@ private fun RecalledNotice(
 
 @Composable
 private fun MessageRow(
+    modifier: Modifier = Modifier,
     message: ChatMessage,
     isGroupTop: Boolean,
     isGroupBottom: Boolean,
@@ -1592,20 +1608,20 @@ private fun MessageRow(
         return
     }
 
-    // 自己刚发出的消息：Material 3 Expressive 弹簧入场——从下方上滑 + 缩放回弹 + 淡入。
-    // 用 mutableFloatStateOf + animateFloatAsState：目标值从 0→1 触发一次动画，
-    // 且 animateFloatAsState 返回 State，动画推进会重组，graphicsLayer 能正确刷新。
-    // 每条消息的 msgId 唯一，状态随 LazyColumn 的 key 销毁重建，只播一次。
-    var entryTarget by remember(message.msgId) { mutableFloatStateOf(if (animateEntry) 0f else 1f) }
-    LaunchedEffect(animateEntry) {
-        if (animateEntry) entryTarget = 1f
+    // 对齐 Murexide：新消息入场用 220ms FastOutSlowIn 补间，从下方 10dp 淡入；
+    // 只播放一次（fresh 标记被消费），重开会话或主题重组都不会重播抖动。
+    val enterProgress = remember(message.msgId) {
+        Animatable(if (animateEntry) 0f else 1f)
     }
-    val motionConfig = LocalMotionConfig.current
-    val entry by animateFloatAsState(
-        targetValue = entryTarget,
-        animationSpec = Motion.springBouncy(motionConfig),
-        label = "message-entry"
-    )
+    LaunchedEffect(message.msgId) {
+        if (enterProgress.value < 1f) {
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+    val enterSlidePx = with(LocalDensity.current) { 10.dp.toPx() }
     // 引用跳转命中后的高亮闪烁：淡入后由 VM 定时清除
     val highlightAlpha by animateFloatAsState(
         targetValue = if (highlighted) 1f else 0f,
@@ -1626,17 +1642,14 @@ private fun MessageRow(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(top = if (isGroupTop) 8.dp else 2.dp)
             .graphicsLayer {
+                val progress = enterProgress.value
                 translationX = swipeOffsetX.value
-                alpha = entry
-                translationY = (1f - entry) * 24f
-                val scale = 0.88f + 0.12f * entry
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin(0.5f, 1f)   // 从底部气泡尖端弹出
+                alpha = progress
+                translationY = (1f - progress) * enterSlidePx
             }
             .clip(RoundedCornerShape(12.dp))
             .background(colors.primary.copy(alpha = 0.16f * highlightAlpha)),

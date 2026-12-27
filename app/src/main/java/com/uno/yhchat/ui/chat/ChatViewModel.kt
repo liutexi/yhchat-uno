@@ -99,6 +99,12 @@ class ChatViewModel(
     /** 防止滚动到顶时重复触发加载更多 */
     private val loadingMoreGuard = AtomicBoolean(false)
 
+    /** 新到达/新发送、尚未播放入场动画的消息 ID（对齐 Murexide freshMessageIds） */
+    private val freshMessageIds = mutableSetOf<String>()
+
+    /** 消息气泡组合时消费一次入场动画标记 */
+    fun consumeFreshMessage(msgId: String): Boolean = freshMessageIds.remove(msgId)
+
     init {
         observeRealtime()
         loadMyAvatar()
@@ -312,6 +318,7 @@ class ChatViewModel(
                 )
             } else {
                 list.add(message)
+                freshMessageIds.add(message.msgId)
                 // 仅对方发来的新消息才顶上去，自己的消息由 lastSentMsgId 处理
                 if (!message.isOutgoing) incomingId = message.msgId
             }
@@ -361,6 +368,8 @@ class ChatViewModel(
 
     /** 拉最近一页消息（msg_start = 0，服务端返回最新的一批） */
     fun loadMessages() {
+        // 重新进入会话时清掉残留的新消息标记，避免打开会话重播入场动画（抽搐）
+        freshMessageIds.clear()
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
@@ -541,6 +550,7 @@ class ChatViewModel(
             isSending = true
         )
 
+        freshMessageIds.add(msgId)
         _uiState.update {
             it.copy(messages = it.messages + pending, lastSentMsgId = msgId)
         }
@@ -731,6 +741,7 @@ class ChatViewModel(
                     msgSeq = Long.MAX_VALUE,
                     isSending = true
                 )
+                freshMessageIds.add(msgId)
                 _uiState.update {
                     it.copy(
                         isUploadingImage = false,
@@ -815,6 +826,7 @@ class ChatViewModel(
                     msgSeq = Long.MAX_VALUE,
                     isSending = true
                 )
+                freshMessageIds.add(msgId)
                 _uiState.update {
                     it.copy(
                         isUploadingImage = false,
@@ -877,6 +889,7 @@ class ChatViewModel(
             msgSeq = Long.MAX_VALUE,
             isSending = true
         )
+        freshMessageIds.add(msgId)
         _uiState.update {
             it.copy(messages = it.messages + pending, lastSentMsgId = msgId)
         }
