@@ -1371,8 +1371,6 @@ private fun MessageList(
         }
     }
 
-    // 对齐 Murexide：监听最新一条消息的变化；在底部且未滚动时用 animateScrollToItem
-    // 平滑把旧消息顶上去，再配合每个 item 的 animateItem 位移补间，形成连贯的发送动画。
     val latestMessages by rememberUpdatedState(messages)
     LaunchedEffect(Unit) {
         var lastMsgId: String? = null
@@ -1385,16 +1383,8 @@ private fun MessageList(
                 }
                 if (msgId == lastMsgId) return@collect
                 lastMsgId = msgId
-                val isAtBottom = !listState.canScrollBackward
-                if (isAtBottom && !listState.isScrollInProgress) {
-                    listState.animateScrollToItem(index = 0)
-                }
+                listState.animateScrollToItem(index = 0)
             }
-    }
-
-    LaunchedEffect(lastSentMsgId, lastIncomingMsgId) {
-        if (lastSentMsgId.isNullOrBlank() && lastIncomingMsgId.isNullOrBlank()) return@LaunchedEffect
-        listState.animateScrollToItem(index = 0)
     }
 
     // 点击引用：定位到被引用的消息；消息还没加载时先把更早的历史拉出来再找
