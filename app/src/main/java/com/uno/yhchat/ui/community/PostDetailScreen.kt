@@ -81,7 +81,8 @@ import com.uno.yhchat.data.model.PostIdRequest
 import com.uno.yhchat.data.model.PostItem
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.SessionExpiredException
-import com.uno.yhchat.ui.common.CoilImageTransformer
+import com.uno.yhchat.ui.common.LatexImageTransformer
+import com.uno.yhchat.ui.common.preprocessLatex
 import com.uno.yhchat.ui.common.GlassPageScaffold
 import com.uno.yhchat.ui.common.RemoteAvatar
 import kotlinx.coroutines.flow.firstOrNull
@@ -444,10 +445,10 @@ private fun ArticleBody(post: PostItem, colors: androidx.compose.material3.Color
     )
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
         Markdown(
-            content = post.content,
+            content = preprocessLatex(post.content),
             colors = mdColors,
             typography = typography,
-            imageTransformer = CoilImageTransformer
+            imageTransformer = LatexImageTransformer
         )
     }
 }

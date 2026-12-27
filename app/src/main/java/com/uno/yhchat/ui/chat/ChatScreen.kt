@@ -212,7 +212,8 @@ import com.uno.yhchat.data.model.SenderTag
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.RemoteAvatar
-import com.uno.yhchat.ui.common.CoilImageTransformer
+import com.uno.yhchat.ui.common.LatexImageTransformer
+import com.uno.yhchat.ui.common.preprocessLatex
 import com.uno.yhchat.ui.common.avatarImageUrl
 import com.uno.yhchat.ui.common.videoDisplayUrl
 import com.uno.yhchat.ui.common.AppLoadingIndicator
@@ -1374,17 +1375,21 @@ private fun MessageList(
     val latestMessages by rememberUpdatedState(messages)
     LaunchedEffect(Unit) {
         var lastMsgId: String? = null
-        snapshotFlow { latestMessages.lastOrNull()?.msgId }
-            .collect { msgId ->
-                if (msgId.isNullOrBlank()) return@collect
-                if (lastMsgId == null) {
-                    lastMsgId = msgId
-                    return@collect
-                }
-                if (msgId == lastMsgId) return@collect
-                lastMsgId = msgId
+        var lastTextLength = 0
+        snapshotFlow {
+            val last = latestMessages.lastOrNull()
+            last?.msgId to (last?.content?.text?.length ?: 0)
+        }.collect { (msgId, textLength) ->
+            if (msgId.isNullOrBlank()) return@collect
+            val isNew = msgId != lastMsgId
+            val grew = !isNew && textLength > lastTextLength
+            val first = lastMsgId == null
+            lastMsgId = msgId
+            lastTextLength = textLength
+            if (!first && (isNew || (grew && !listState.canScrollBackward))) {
                 listState.animateScrollToItem(index = 0)
             }
+        }
     }
 
     // 点击引用：定位到被引用的消息；消息还没加载时先把更早的历史拉出来再找
@@ -2840,10 +2845,10 @@ internal fun MarkdownBubble(
             if (index > 0) Spacer(Modifier.height(6.dp))
             when (part) {
                 is MdPart.Text -> Markdown(
-                    content = part.markdown,
+                    content = preprocessLatex(part.markdown),
                     colors = colors,
                     typography = typography,
-                    imageTransformer = CoilImageTransformer
+                    imageTransformer = LatexImageTransformer
                 )
 
                 is MdPart.Details -> MarkdownDetailsBlock(
@@ -3045,10 +3050,10 @@ private fun MarkdownDetailsBlock(
                     )
                     if (body.isNotBlank()) {
                         Markdown(
-                            content = body,
+                            content = preprocessLatex(body),
                             colors = colors,
                             typography = typography,
-                            imageTransformer = CoilImageTransformer
+                            imageTransformer = LatexImageTransformer
                         )
                     }
                 }

@@ -281,7 +281,9 @@ class ChatViewModel(
                         if (event.message.chatId == chatId) upsert(event.message)
 
                     is WebSocketManager.WsEvent.StreamContent ->
-                        if (event.chatId == chatId) appendStream(event.msgId, event.content)
+                        if (event.chatId.isBlank() || event.chatId == chatId) {
+                            appendStream(event.msgId, event.content)
+                        }
 
                     is WebSocketManager.WsEvent.MessageRecalled ->
                         if (event.chatId == chatId) markRecalled(event.msgId)
@@ -337,12 +339,26 @@ class ChatViewModel(
     }
 
     private fun appendStream(msgId: String, content: String) {
+        if (content.isEmpty()) return
         _uiState.update { state ->
-            state.copy(
-                messages = state.messages.map {
-                    if (it.msgId == msgId) it.copy(content = it.content.copy(text = content)) else it
+            val index = state.messages.indexOfFirst { it.msgId == msgId }
+            val messages = if (index >= 0) {
+                state.messages.mapIndexed { i, msg ->
+                    if (i == index) msg.copy(content = msg.content.copy(text = msg.content.text + content))
+                    else msg
                 }
-            )
+            } else {
+                state.messages + ChatMessage(
+                    msgId = msgId,
+                    chatId = chatId,
+                    direction = "left",
+                    contentType = 1,
+                    content = MessageContent(text = content),
+                    sendTimestampMs = System.currentTimeMillis(),
+                    msgSeq = Long.MAX_VALUE
+                )
+            }
+            state.copy(messages = messages)
         }
     }
 

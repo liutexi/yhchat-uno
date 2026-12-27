@@ -44,6 +44,7 @@ class UnoApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        ru.noties.jlatexmath.JLatexMathAndroid.init(this)
         realtimeController.start()
     }
 

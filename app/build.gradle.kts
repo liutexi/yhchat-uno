@@ -216,6 +216,7 @@ dependencies {
 
     // ---- Markdown 渲染：富文本消息（m3 主题，0.46.0 匹配 Kotlin 2.4.21）----
     implementation(libs.markdown.renderer.m3)
+    implementation(libs.jlatexmath.android)
 
     // ---- 视频播放：media3 ExoPlayer（全屏播放视频消息）----
     implementation(libs.media3.exoplayer)
