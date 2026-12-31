@@ -78,6 +78,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -158,6 +159,7 @@ import com.uno.yhchat.ui.common.NfcCardTag
 import com.uno.yhchat.ui.common.canUseBiometric
 import com.uno.yhchat.ui.common.canUseNfc
 import com.uno.yhchat.ui.common.listenNfcCards
+import com.uno.yhchat.ui.common.playNfcSuccessSound
 import com.uno.yhchat.ui.common.LoadingStyleOptions
 import com.uno.yhchat.ui.common.LoadingStyle
 import com.uno.yhchat.ui.common.squircleShape
@@ -287,6 +289,7 @@ fun SettingsScreen(
     val biometricSupported = remember { canUseBiometric(context) }
     val nfcUnlock by settings.nfcUnlockFlow.collectAsState(initial = false)
     val nfcCards by settings.nfcCardsFlow.collectAsState(initial = emptyList())
+    val nfcSuccessSoundUri by settings.nfcSuccessSoundUriFlow.collectAsState(initial = null)
     val nfcSupported = remember { canUseNfc(context) }
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
     val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
@@ -653,6 +656,10 @@ fun SettingsScreen(
                         },
                         onRemove = { uid ->
                             scope.launch { settings.removeNfcCard(uid) }
+                        },
+                        successSoundUri = nfcSuccessSoundUri,
+                        onSoundUriChange = { uri ->
+                            scope.launch { settings.setNfcSuccessSoundUri(uri) }
                         }
                     )
                 }
@@ -2204,7 +2211,9 @@ private fun NfcCardsContent(
     onToggle: (Boolean) -> Unit,
     onCardScanned: (NfcCardTag) -> Unit,
     onRename: (String, String) -> Unit,
-    onRemove: (String) -> Unit
+    onRemove: (String) -> Unit,
+    successSoundUri: String? = null,
+    onSoundUriChange: (String?) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -2213,8 +2222,21 @@ private fun NfcCardsContent(
     var statusText by remember { mutableStateOf<String?>(null) }
     var renameTarget by remember { mutableStateOf<NfcCard?>(null) }
     var renameText by remember { mutableStateOf("") }
+    var showSoundDialog by remember { mutableStateOf(false) }
+    val soundPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onSoundUriChange(uri.toString())
+        }
+    }
 
-    DisposableEffect(enrolling, activity) {
+    DisposableEffect(enrolling, activity, successSoundUri) {
         if (!enrolling || activity == null) {
             onDispose { }
         } else {
@@ -2222,6 +2244,7 @@ private fun NfcCardsContent(
                 activity = activity,
                 onCard = { card ->
                     enrolling = false
+                    playNfcSuccessSound(context, successSoundUri)
                     statusText = "已录入卡片 ${card.uid}"
                     onCardScanned(card)
                 },
@@ -2285,6 +2308,31 @@ private fun NfcCardsContent(
                     }
                 }
             }
+        )
+    }
+
+    MxGroupHeader("刷卡音效")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSettingsItem(
+            title = "刷卡成功音效",
+            subtitle = if (successSoundUri.isNullOrBlank()) {
+                "默认：刷卡成功"
+            } else {
+                "自定义音频（点击可切换）"
+            },
+            icon = Icons.Default.PlayArrow,
+            iconTint = if (!successSoundUri.isNullOrBlank()) colors.primary else colors.onSurfaceVariant,
+            isTop = isTop, isBottom = isBottom,
+            trailing = {
+                IconButton(onClick = { playNfcSuccessSound(context, successSoundUri) }) {
+                    Icon(
+                        Icons.Default.PlayArrow,
+                        contentDescription = "试听",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            },
+            onClick = { showSoundDialog = true }
         )
     }
 
@@ -2364,6 +2412,32 @@ private fun NfcCardsContent(
             },
             dismissButton = {
                 TextButton(onClick = { renameTarget = null }) { Text("取消") }
+            }
+        )
+    }
+
+    if (showSoundDialog) {
+        AlertDialog(
+            onDismissRequest = { showSoundDialog = false },
+            title = { Text("刷卡成功音效") },
+            text = {
+                Column {
+                    TextButton(
+                        onClick = {
+                            onSoundUriChange(null)
+                            showSoundDialog = false
+                        }
+                    ) { Text("默认：刷卡成功") }
+                    TextButton(
+                        onClick = {
+                            showSoundDialog = false
+                            soundPicker.launch(arrayOf("audio/*"))
+                        }
+                    ) { Text("选择本地音频…") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSoundDialog = false }) { Text("关闭") }
             }
         )
     }

@@ -141,10 +141,12 @@ class MainActivity : FragmentActivity() {
                         val fpEnabled by settings.fingerprintUnlockFlow.collectAsState(initial = false)
                         val nfcEnabled by settings.nfcUnlockFlow.collectAsState(initial = false)
                         val nfcCards by settings.nfcCardsFlow.collectAsState(initial = emptyList())
+                        val nfcSuccessSoundUri by settings.nfcSuccessSoundUriFlow.collectAsState(initial = null)
                         UnoUnlockScreen(
                             fingerprintEnabled = fpEnabled && canUseBiometric(this@MainActivity),
                             nfcEnabled = nfcEnabled,
                             registeredCards = nfcCards,
+                            successSoundUri = nfcSuccessSoundUri,
                             onUnlocked = {
                                 navController.navigate("chats") {
                                     popUpTo("unlock") { inclusive = true }

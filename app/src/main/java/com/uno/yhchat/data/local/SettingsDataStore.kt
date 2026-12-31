@@ -82,6 +82,7 @@ class SettingsDataStore(private val context: Context) {
         // NFC 卡片解锁：启动时贴已登记卡片解锁（默认关闭）
         private val KEY_NFC_UNLOCK = booleanPreferencesKey("nfc_unlock")
         private val KEY_NFC_CARDS = stringPreferencesKey("nfc_cards")
+        private val KEY_NFC_SUCCESS_SOUND_URI = stringPreferencesKey("nfc_success_sound_uri")
         private const val NFC_CARD_SEP = "\u0001"
         private const val NFC_LIST_SEP = "\u0002"
         const val MAX_NFC_CARDS = 20
@@ -369,6 +370,18 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setNfcUnlock(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_NFC_UNLOCK] = enabled }
+    }
+
+    /** 刷卡成功音效：null / 空 = 默认播报「刷卡成功」，否则为用户选择的音频 Uri */
+    val nfcSuccessSoundUriFlow: Flow<String?> = context.settingsStore.data.map {
+        it[KEY_NFC_SUCCESS_SOUND_URI]?.takeIf { uri -> uri.isNotBlank() }
+    }
+
+    suspend fun setNfcSuccessSoundUri(uri: String?) {
+        context.settingsStore.edit { prefs ->
+            if (uri.isNullOrBlank()) prefs.remove(KEY_NFC_SUCCESS_SOUND_URI)
+            else prefs[KEY_NFC_SUCCESS_SOUND_URI] = uri
+        }
     }
 
     /** 已登记的 NFC 卡片列表 */

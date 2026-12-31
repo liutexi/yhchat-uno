@@ -178,6 +178,7 @@ fun UnoUnlockScreen(
     fingerprintEnabled: Boolean,
     nfcEnabled: Boolean,
     registeredCards: List<NfcCard>,
+    successSoundUri: String? = null,
     onUnlocked: () -> Unit,
     onFallback: () -> Unit,
     modifier: Modifier = Modifier
@@ -245,7 +246,7 @@ fun UnoUnlockScreen(
         }
     }
 
-    DisposableEffect(activity, nfcEnabled, registeredCards) {
+    DisposableEffect(activity, nfcEnabled, registeredCards, successSoundUri) {
         if (activity == null || !nfcEnabled || registeredCards.isEmpty()) {
             onDispose { }
         } else {
@@ -257,6 +258,7 @@ fun UnoUnlockScreen(
                         it.uid.equals(card.uid, ignoreCase = true)
                     }
                     if (matched != null && unlockedOnce.compareAndSet(false, true)) {
+                        playNfcSuccessSound(context, successSoundUri)
                         message = "已识别「${matched.name}」，正在解锁…"
                         onUnlocked()
                     } else if (matched == null) {
