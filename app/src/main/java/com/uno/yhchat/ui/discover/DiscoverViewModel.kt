@@ -1,6 +1,6 @@
 // ============================================================
 // Uno — DiscoverViewModel.kt
-// 发现页：机器人广场（轮播 + 机器人列表）与群聊推荐（分类 + 搜索）。
+// 发现页：机器人广场（轮播 + 机器人列表）、群聊推荐（分类 + 搜索）与表情广场。
 // 接口参照 Murexide 的 DiscoverRepository。
 // ============================================================
 package com.uno.yhchat.ui.discover
@@ -31,6 +31,7 @@ class DiscoverViewModel(
     companion object {
         const val TAB_BOTS = 0
         const val TAB_GROUPS = 1
+        const val TAB_STICKERS = 2
     }
 
     data class UiState(

@@ -1,6 +1,6 @@
 // ============================================================
 // Uno — DiscoverScreen.kt
-// 发现页：机器人广场（轮播 + 机器人列表）与群聊推荐（分类 + 搜索）。
+// 发现页：机器人广场（轮播 + 机器人列表）、群聊推荐（分类 + 搜索）与表情广场（第三方目录）。
 // 视觉沿用 MD3e 圆角卡片 + 语义色，交互参照 Murexide DiscoverScreen。
 // ============================================================
 package com.uno.yhchat.ui.discover
@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +72,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -78,6 +81,7 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.DiscoverBanner
 import com.uno.yhchat.data.model.DiscoverBotItem
 import com.uno.yhchat.data.model.DiscoverGroupItem
+import com.uno.yhchat.ui.chat.StickerMarketPage
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.squircleShape
@@ -104,6 +108,7 @@ fun DiscoverScreen(
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
 
     LaunchedEffect(state.sessionExpired) {
         if (state.sessionExpired) onSessionExpired()
@@ -131,7 +136,7 @@ fun DiscoverScreen(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "发现值得一试的机器人与群聊",
+                text = "发现值得一试的机器人、群聊与表情包",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant
             )
@@ -167,7 +172,7 @@ fun DiscoverScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            else -> GroupsTab(
+            DiscoverViewModel.TAB_GROUPS -> GroupsTab(
                 state = state,
                 onKeywordChange = viewModel::onKeywordChange,
                 onClearKeyword = viewModel::clearKeyword,
@@ -184,6 +189,10 @@ fun DiscoverScreen(
                     }
                 },
                 modifier = Modifier.fillMaxSize()
+            )
+
+            DiscoverViewModel.TAB_STICKERS -> StickerMarketPage(
+                toast = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
             )
         }
     }
@@ -203,52 +212,56 @@ private fun DiscoverTabSwitcher(
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        listOf(DiscoverViewModel.TAB_BOTS to "机器人广场", DiscoverViewModel.TAB_GROUPS to "群聊推荐")
-            .forEach { (tab, label) ->
-                val isSelected = selected == tab
-                val bg by animateColorAsState(
-                    targetValue = if (isSelected) colors.primaryContainer else Color.Transparent,
-                    animationSpec = tween(180),
-                    label = "discover-tab-bg"
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                    animationSpec = tween(180),
-                    label = "discover-tab-fg"
-                )
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(squircleShape(16.dp))
-                        .background(bg)
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.Tab,
-                            onClick = { onSelect(tab) }
-                        )
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (tab == DiscoverViewModel.TAB_BOTS) {
-                            Icons.Default.SmartToy
-                        } else {
-                            Icons.Default.People
-                        },
-                        contentDescription = null,
-                        tint = fg,
-                        modifier = Modifier.size(17.dp)
+        listOf(
+            DiscoverViewModel.TAB_BOTS to "机器人广场",
+            DiscoverViewModel.TAB_GROUPS to "群聊推荐",
+            DiscoverViewModel.TAB_STICKERS to "表情广场"
+        ).forEach { (tab, label) ->
+            val isSelected = selected == tab
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) colors.primaryContainer else Color.Transparent,
+                animationSpec = tween(180),
+                label = "discover-tab-bg"
+            )
+            val fg by animateColorAsState(
+                targetValue = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                animationSpec = tween(180),
+                label = "discover-tab-fg"
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(squircleShape(16.dp))
+                    .background(bg)
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.Tab,
+                        onClick = { onSelect(tab) }
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = fg
-                    )
-                }
+                    .padding(vertical = 10.dp, horizontal = 2.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = when (tab) {
+                        DiscoverViewModel.TAB_BOTS -> Icons.Default.SmartToy
+                        DiscoverViewModel.TAB_GROUPS -> Icons.Default.People
+                        else -> Icons.Default.Storefront
+                    },
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = fg,
+                    maxLines = 1
+                )
             }
+        }
     }
 }
 

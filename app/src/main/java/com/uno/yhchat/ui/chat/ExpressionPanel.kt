@@ -2,11 +2,11 @@
 // Uno — ExpressionPanel.kt
 // 内联表情面板（canary 新版风格）：
 // · 嵌在输入栏上方展开，半透明背景透出聊天壁纸，不是 Dialog 遮罩。
-// · 顶部图标 Tab：设置(齿轮) / 表情(笑脸) / 收藏(爱心) / 市场(商店)，
+// · 顶部图标 Tab：设置(齿轮) / 表情(笑脸) / 收藏(爱心)，
 //   选中项下方一条短下划线指示。
 // · 表情页：assets/fengtwemoji 的 SVG 表情——最近使用 + 全部（一行 8 个），
 //   点击追加 [.表情名] 代码到输入框（云湖表情体系，非系统 emoji）。
-// · 收藏页：云湖个人收藏 + 表情包；市场页：第三方目录；设置：表情包管理。
+// · 收藏页：云湖个人收藏 + 表情包；设置：表情包管理。
 // ============================================================
 package com.uno.yhchat.ui.chat
 
@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,7 +73,7 @@ import com.uno.yhchat.data.model.ExpressionItemData
 import com.uno.yhchat.data.model.StickerPackData
 import kotlinx.coroutines.launch
 
-private enum class EmojiTab { EMOJI, FAVORITE, MARKET }
+private enum class EmojiTab { EMOJI, FAVORITE }
 
 /** 一个内置 SVG 表情 */
 private data class SvgExpression(val code: String, val fileName: String)
@@ -190,12 +189,6 @@ fun ExpressionPanel(
                 selected = tab == EmojiTab.FAVORITE,
                 onClick = { tab = EmojiTab.FAVORITE }
             )
-            EmojiTabChip(
-                icon = Icons.Default.Storefront,
-                label = "市场",
-                selected = tab == EmojiTab.MARKET,
-                onClick = { tab = EmojiTab.MARKET }
-            )
             Spacer(Modifier.weight(1f))
             Text(
                 "收起", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
@@ -243,11 +236,6 @@ fun ExpressionPanel(
                             reloadCloud()
                         }
                     }
-                )
-
-                EmojiTab.MARKET -> StickerMarketPage(
-                    sendSticker = onSendSticker,
-                    toast = onToast
                 )
             }
         }

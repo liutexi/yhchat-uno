@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,8 +88,9 @@ fun StickerPackData.toGridItems(): List<StickerGridItem> =
 fun StickerImageGrid(
     items: List<StickerGridItem>,
     emptyText: String,
-    sendSticker: SendSticker,
+    sendSticker: SendSticker? = null,
     onLongItem: ((StickerGridItem) -> Unit)? = null,
+    onItemClick: ((StickerGridItem) -> Unit)? = null,
     showName: Boolean = false
 ) {
     if (items.isEmpty()) {
@@ -109,7 +112,11 @@ fun StickerImageGrid(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.combinedClickable(
-                    onClick = { if (url != null) sendSticker(stickerImageKey(url), url) },
+                    onClick = {
+                        if (url == null) return@combinedClickable
+                        if (sendSticker != null) sendSticker(stickerImageKey(url), url)
+                        else onItemClick?.invoke(item)
+                    },
                     onLongClick = { onLongItem?.invoke(item) }
                 )
             ) {
@@ -149,9 +156,10 @@ fun StickerImageGrid(
 
 @Composable
 fun StickerMarketPage(
-    sendSticker: SendSticker,
-    toast: (String) -> Unit
+    sendSticker: SendSticker? = null,
+    toast: (String) -> Unit = {}
 ) {
+    var previewUrl by remember { mutableStateOf<String?>(null) }
     val repo = remember { UnoApplication.instance.stickerRepository }
     val scope = rememberCoroutineScope()
 
@@ -274,7 +282,8 @@ fun StickerMarketPage(
                         StickerGridItem(it.id, it.url, it.name)
                     },
                     emptyText = "该表情包暂无可预览的表情",
-                    sendSticker = sendSticker
+                    sendSticker = sendSticker,
+                    onItemClick = { previewUrl = it.url }
                 )
             }
 
@@ -317,6 +326,26 @@ fun StickerMarketPage(
                         }
                     }
                 }
+            }
+        }
+    }
+    previewUrl?.let { url ->
+        Dialog(onDismissRequest = { previewUrl = null }) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { previewUrl = null },
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.sizeIn(maxWidth = 280.dp, maxHeight = 280.dp)
+                )
             }
         }
     }
