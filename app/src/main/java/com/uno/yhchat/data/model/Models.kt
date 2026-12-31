@@ -478,6 +478,35 @@ data class DraftListData(
 )
 
 @Serializable
+data class ShareInfoRequest(val key: String = "", val ts: String = "")
+
+@Serializable
+data class ShareInfoData(
+    val share: ShareInfo? = null
+)
+
+@Serializable
+data class ShareInfo(
+    @SerialName("chat_id") val chatId: String = "",
+    @SerialName("chat_type") val chatType: Int = 0,
+    @SerialName("chat_name") val chatName: String = "",
+    @SerialName("imageUrl") val imageUrl: String = ""
+)
+
+@Serializable
+data class ForwardReceiveRequest(
+    val chatId: String = "",
+    val chatType: Int = 0
+)
+
+@Serializable
+data class ForwardMessageRequest(
+    val msgId: String = "",
+    val chatType: Int = 0,
+    val receive: List<ForwardReceiveRequest> = emptyList()
+)
+
+@Serializable
 data class PostIdRequest(
     val id: Long
 )

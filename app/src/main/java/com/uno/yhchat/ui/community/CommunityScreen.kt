@@ -5,10 +5,17 @@
 // ============================================================
 package com.uno.yhchat.ui.community
 
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.uno.yhchat.ui.theme.LocalHazeState
+import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
+import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,7 +45,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,6 +58,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Alignment
@@ -88,50 +95,29 @@ fun CommunityScreen(
     val viewModel: CommunityViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val tabBackdrop = rememberLayerBackdrop {
+        drawRect(colors.background)
+        drawContent()
+    }
 
     LaunchedEffect(state.sessionExpired) {
         if (state.sessionExpired) onSessionExpired()
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(pageBackgroundColor())
-            // 避让状态栏与左右挖孔，标题不被系统栏遮挡
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
     ) {
-        if (state.openBoard != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable { viewModel.closeBoard() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        tint = colors.onSurface,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-        } else {
-            CommunityTabBar(
-                selected = state.tab,
-                onSelect = { viewModel.switchTab(it) }
-            )
-        }
-
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (liquidGlassEnabled) Modifier.layerBackdrop(tabBackdrop) else Modifier)
+    ) {
         val pullState = rememberPullToRefreshState()
         val listState = rememberLazyListState()
         // 滚动到底加载更多
@@ -201,7 +187,7 @@ fun CommunityScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 70.dp, bottom = 10.dp)
                     ) {
                         items(state.boards, key = { it.id }) { board ->
                             BoardCard(
@@ -234,7 +220,7 @@ fun CommunityScreen(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 70.dp, bottom = 10.dp)
                     ) {
                         if (state.openBoard != null) {
                             item(key = "board_header") {
@@ -244,18 +230,12 @@ fun CommunityScreen(
                                 )
                             }
                         }
-                        itemsIndexed(state.posts, key = { _, post -> post.id }) { index, post ->
+                        items(state.posts, key = { post -> post.id }) { post ->
                             PostCard(
                                 post = post,
                                 onClick = { onOpenPost(post.id) },
                                 onLikeClick = { viewModel.togglePostLike(post) }
                             )
-                            if (index < state.posts.lastIndex) {
-                                HorizontalDivider(
-                                    color = colors.outlineVariant.copy(alpha = 0.4f),
-                                    modifier = Modifier.padding(horizontal = 16.dp)
-                                )
-                            }
                         }
                         item {
                             if (state.isLoadingMore) {
@@ -280,18 +260,59 @@ fun CommunityScreen(
             }
         }
     }
+
+    if (state.openBoard != null) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(60.dp)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable { viewModel.closeBoard() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    } else {
+        CommunityTabBar(
+            selected = state.tab,
+            onSelect = { viewModel.switchTab(it) },
+            liquidBackdrop = tabBackdrop,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+    }
+    }
 }
 
 @Composable
 private fun CommunityTabBar(
     selected: Int,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    liquidBackdrop: Backdrop,
+    modifier: Modifier = Modifier
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
     PillTabRow(
         labels = listOf("推荐", "最新", "板块", "关注", "我的"),
         selected = selected,
         onSelect = onSelect,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+        liquidBackdrop = liquidBackdrop,
+        hazeState = hazeState,
+        liquidGlassEnabled = liquidGlassEnabled,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).then(modifier)
     )
 }
 
@@ -300,21 +321,25 @@ private fun PillTabRow(
     labels: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
+    liquidBackdrop: Backdrop,
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    androidx.compose.foundation.layout.BoxWithConstraints(
+    val pillShape = RoundedCornerShape(26.dp)
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(colors.surfaceContainerHigh)
+            .height(52.dp)
+            .clip(pillShape)
+            .background(colors.surfaceContainerHigh.copy(alpha = 0.55f))
             .padding(4.dp)
     ) {
         val tabWidth = maxWidth / labels.size.coerceAtLeast(1)
         val indicatorOffset by animateDpAsState(
             targetValue = tabWidth * selected,
-            animationSpec = androidx.compose.animation.core.tween(240),
+            animationSpec = androidx.compose.animation.core.tween(260),
             label = "pill_tab_indicator"
         )
         Box(
@@ -323,8 +348,20 @@ private fun PillTabRow(
                 .offset(x = indicatorOffset)
                 .width(tabWidth)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.primaryContainer)
+                .glassControl(
+                    shape = RoundedCornerShape(22.dp),
+                    liquidBackdrop = liquidBackdrop,
+                    hazeState = hazeState,
+                    useGlassBar = liquidGlassEnabled,
+                    isInteractive = false,
+                    surfaceAlpha = if (liquidGlassEnabled) 0.28f else 0.9f,
+                    staticHighlightAlpha = 0.6f
+                )
+                .then(
+                    if (!liquidGlassEnabled) {
+                        Modifier.background(colors.primaryContainer.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                    } else Modifier
+                )
         )
         Row(modifier = Modifier.fillMaxWidth()) {
             labels.forEachIndexed { index, label ->
@@ -339,7 +376,7 @@ private fun PillTabRow(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant
+                        color = if (active) colors.primary else colors.onSurfaceVariant
                     )
                 }
             }
@@ -356,16 +393,31 @@ private fun MineContent(
     onLikePost: (PostItem) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val subBackdrop = rememberLayerBackdrop {
+        drawRect(colors.background)
+        drawContent()
+    }
     var subTab by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val subLabels = listOf("我创建的板块", "收藏的文章", "文章草稿")
 
     Column(modifier = Modifier.fillMaxSize()) {
+        Spacer(Modifier.height(60.dp))
         PillTabRow(
             labels = subLabels,
             selected = subTab,
             onSelect = { subTab = it },
+            liquidBackdrop = subBackdrop,
+            hazeState = LocalHazeState.current ?: rememberHazeState(),
+            liquidGlassEnabled = liquidGlassEnabled,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
         )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(if (liquidGlassEnabled) Modifier.layerBackdrop(subBackdrop) else Modifier)
+        ) {
         val emptyText = when (subTab) {
             0 -> "还没有创建的板块"
             1 -> "还没有收藏的文章"
@@ -406,6 +458,7 @@ private fun MineContent(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -605,14 +658,14 @@ private fun PostCard(
                 }
                 val typeLabel = if (post.contentType == 2) "MD" else "文本"
                 Surface(
-                    color = if (post.contentType == 2) colors.primaryContainer else colors.surfaceContainerHigh,
-                    shape = RoundedCornerShape(8.dp)
+                    color = colors.surfaceContainerHigh,
+                    shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
                         typeLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (post.contentType == 2) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        color = if (post.contentType == 2) colors.primary else colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
                     )
                 }
             }
@@ -627,7 +680,7 @@ private fun PostCard(
             if (post.content.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = post.content,
+                    text = cleanPostExcerpt(post.content),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 3,
@@ -690,3 +743,13 @@ private fun formatPostTime(seconds: Long): String {
     val s = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
     return s.format(java.util.Date(seconds * 1000))
 }
+
+private fun cleanPostExcerpt(raw: String): String = raw
+    .lines()
+    .map { line ->
+        line.replace(Regex("""^\s{0,3}(#{1,6}|>|[-*+])\s+"""), "")
+            .replace(Regex("""\*\*|__|`"""), "")
+            .trim()
+    }
+    .filter { it.isNotBlank() }
+    .joinToString(" ")

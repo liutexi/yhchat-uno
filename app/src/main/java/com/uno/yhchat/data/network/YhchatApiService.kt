@@ -13,6 +13,7 @@ import com.uno.yhchat.data.model.BoardsByCreateRequest
 import com.uno.yhchat.data.model.CollectPostListRequest
 import com.uno.yhchat.data.model.DraftListData
 import com.uno.yhchat.data.model.FollowBaRequest
+import com.uno.yhchat.data.model.ForwardMessageRequest
 import com.uno.yhchat.data.model.MyPostListRequest
 import com.uno.yhchat.data.model.UnfollowBaRequest
 import com.uno.yhchat.data.model.DiscoverGroupRecommendRequest
@@ -55,6 +56,8 @@ import com.uno.yhchat.data.model.StickyData
 import com.uno.yhchat.data.model.StickyOperationRequest
 import com.uno.yhchat.data.model.StickyTopRequest
 import com.uno.yhchat.data.model.SaveUserDataRequest
+import com.uno.yhchat.data.model.ShareInfoData
+import com.uno.yhchat.data.model.ShareInfoRequest
 import com.uno.yhchat.data.model.UserDataWrapper
 import com.uno.yhchat.data.model.VerificationLoginRequest
 import okhttp3.RequestBody
@@ -494,6 +497,20 @@ interface YhchatApiService {
     suspend fun likeComment(
         @Header("token") token: String,
         @Body request: CommentLikeRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 解析分享链接（yhfx.jwznb.com/share?key=&ts=） */
+    @POST("v1/share/info")
+    suspend fun getShareInfo(
+        @Header("token") token: String,
+        @Body request: ShareInfoRequest
+    ): Response<ApiResponse<ShareInfoData>>
+
+    /** 转发消息（+1 即转发到当前会话） */
+    @POST("v1/msg/msg-forward")
+    suspend fun forwardMessage(
+        @Header("token") token: String,
+        @Body request: ForwardMessageRequest
     ): Response<ApiResponse<Unit>>
 
     /** 金币增减记录（分页） */

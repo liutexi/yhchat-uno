@@ -99,7 +99,11 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import coil.compose.AsyncImage
+import com.uno.yhchat.data.model.ShareInfoRequest
+import com.uno.yhchat.data.network.ApiClient
+import kotlinx.coroutines.flow.firstOrNull
 import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.pageBackgroundColor
@@ -114,6 +118,8 @@ import com.uno.yhchat.ui.settings.SettingsScreen
 @Composable
 fun MainScreen(
     onSessionExpired: () -> Unit,
+    shareParams: Pair<String, String>? = null,
+    onShareHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // 当前打开的会话，null = 停留在 Tab 页
@@ -152,6 +158,34 @@ fun MainScreen(
     val appBackgroundUrl by UnoApplication.instance.settingsDataStore.appBackgroundUrlFlow
         .collectAsState(initial = "")
     val appBackgroundActive = backgroundScope == "all" && appBackgroundUrl.isNotBlank()
+
+    LaunchedEffect(Unit) {
+        val params = shareParams ?: return@LaunchedEffect
+        onShareHandled()
+        try {
+            val token = UnoApplication.instance.tokenDataStore.tokenFlow.firstOrNull()
+                ?: return@LaunchedEffect
+            val resp = ApiClient.apiService.getShareInfo(
+                token, ShareInfoRequest(params.first, params.second)
+            )
+            val share = resp.body()?.data?.share
+            if (!resp.isSuccessful || share == null || share.chatId.isBlank()) return@LaunchedEffect
+            val avatar = share.imageUrl.let {
+                when {
+                    it.isBlank() -> ""
+                    it.startsWith("http", true) -> it
+                    else -> "https://chat-img.jwznb.com/${it.trimStart('/')}"
+                }
+            }
+            addEntryContext = Pair(share.chatType, "")
+            when (share.chatType) {
+                2 -> groupInfoPage = Triple(share.chatId, share.chatName, avatar)
+                3 -> botProfilePage = Triple(share.chatId, share.chatName, avatar)
+                else -> userProfilePage = Triple(share.chatId, share.chatName, avatar)
+            }
+        } catch (_: Exception) {
+        }
+    }
 
     // 大屏模式：设置里可强制手机布局；大屏时底部导航变侧边栏
     val configuration = LocalConfiguration.current

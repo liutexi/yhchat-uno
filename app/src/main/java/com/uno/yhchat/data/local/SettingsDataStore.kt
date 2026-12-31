@@ -40,6 +40,11 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_BUBBLE_AVATAR_THEME = booleanPreferencesKey("bubble_avatar_theme")
         private val KEY_SHOW_MY_BUBBLE_AVATAR = booleanPreferencesKey("show_my_bubble_avatar")
         private val KEY_SHOW_MSG_TAGS = booleanPreferencesKey("show_msg_tags")
+        private val KEY_BUBBLE_MAX_WIDTH = floatPreferencesKey("bubble_max_width")
+        private val KEY_BUBBLE_PADDING = floatPreferencesKey("bubble_padding")
+        private val KEY_MESSAGE_SPACING = floatPreferencesKey("message_spacing")
+        private val KEY_SHOW_BUBBLE_TIME = booleanPreferencesKey("show_bubble_time")
+        private val KEY_SHOW_SENDER_NAME = booleanPreferencesKey("show_sender_name")
         private val KEY_LARGE_SCREEN_MODE = stringPreferencesKey("large_screen_mode")
         private val KEY_LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
         private val KEY_FLOATING_NAV = booleanPreferencesKey("floating_nav")
@@ -236,9 +241,9 @@ class SettingsDataStore(private val context: Context) {
         context.settingsStore.edit { it[KEY_MENU_GLASS] = enabled }
     }
 
-    /** 菜单选项排行：逗号分隔的动作 key，默认 引用,复制,编辑,撤回 */
+    /** 菜单选项排行：逗号分隔的动作 key，默认 引用,复制,编辑,+1,多选,撤回 */
     val menuOrderFlow: Flow<String> = context.settingsStore.data.map {
-        it[KEY_MENU_ORDER] ?: "quote,copy,edit,recall"
+        it[KEY_MENU_ORDER] ?: "quote,copy,edit,repeat,select,recall"
     }
 
     suspend fun setMenuOrder(order: String) {
@@ -608,6 +613,51 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setShowMsgTags(show: Boolean) {
         context.settingsStore.edit { it[KEY_SHOW_MSG_TAGS] = show }
+    }
+
+    /** 气泡最大宽度占屏宽比例；默认 0.82（0.55..1.0） */
+    val bubbleMaxWidthFlow: Flow<Float> = context.settingsStore.data.map {
+        (it[KEY_BUBBLE_MAX_WIDTH] ?: 0.82f).coerceIn(0.55f, 1f)
+    }
+
+    suspend fun setBubbleMaxWidth(value: Float) {
+        context.settingsStore.edit { it[KEY_BUBBLE_MAX_WIDTH] = value.coerceIn(0.55f, 1f) }
+    }
+
+    /** 气泡内边距（dp）；默认 10（6..18） */
+    val bubblePaddingFlow: Flow<Float> = context.settingsStore.data.map {
+        (it[KEY_BUBBLE_PADDING] ?: 10f).coerceIn(6f, 18f)
+    }
+
+    suspend fun setBubblePadding(value: Float) {
+        context.settingsStore.edit { it[KEY_BUBBLE_PADDING] = value.coerceIn(6f, 18f) }
+    }
+
+    /** 相邻消息间距（dp）；默认 6（0..18） */
+    val messageSpacingFlow: Flow<Float> = context.settingsStore.data.map {
+        (it[KEY_MESSAGE_SPACING] ?: 6f).coerceIn(0f, 18f)
+    }
+
+    suspend fun setMessageSpacing(value: Float) {
+        context.settingsStore.edit { it[KEY_MESSAGE_SPACING] = value.coerceIn(0f, 18f) }
+    }
+
+    /** 气泡内显示时间；默认开启 */
+    val showBubbleTimeFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SHOW_BUBBLE_TIME] ?: true
+    }
+
+    suspend fun setShowBubbleTime(show: Boolean) {
+        context.settingsStore.edit { it[KEY_SHOW_BUBBLE_TIME] = show }
+    }
+
+    /** 群聊中显示发送者名称；默认开启 */
+    val showSenderNameFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_SHOW_SENDER_NAME] ?: true
+    }
+
+    suspend fun setShowSenderName(show: Boolean) {
+        context.settingsStore.edit { it[KEY_SHOW_SENDER_NAME] = show }
     }
 
     /** 大屏模式：auto=自动（≥600dp 启用侧边栏），phone=强制手机布局 */

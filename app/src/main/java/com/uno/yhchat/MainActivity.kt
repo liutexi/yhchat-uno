@@ -43,10 +43,12 @@ import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     private var startDestination by mutableStateOf<String?>(null)
+    private var shareParams by mutableStateOf<Pair<String, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { startDestination == null }
         super.onCreate(savedInstanceState)
+        shareParams = readShareParams(intent)
         val store = (application as UnoApplication).tokenDataStore
         val settings = (application as UnoApplication).settingsDataStore
         val fontRepo = (application as UnoApplication).fontRepository
@@ -159,12 +161,27 @@ class MainActivity : FragmentActivity() {
                                 navController.navigate("login") {
                                     popUpTo("chats") { inclusive = true }
                                 }
-                            }
+                            },
+                            shareParams = shareParams,
+                            onShareHandled = { shareParams = null }
                         )
                     }
                 }
             }
             }
         }
+    }
+
+    private fun readShareParams(intent: android.content.Intent?): Pair<String, String>? {
+        if (intent == null) return null
+        val uri = intent.data
+        val key = intent.getStringExtra("share_key")
+            ?: uri?.getQueryParameter("key")
+            ?: uri?.getQueryParameter("share_key")
+        val ts = intent.getStringExtra("share_ts")
+            ?: uri?.getQueryParameter("ts")
+            ?: uri?.getQueryParameter("share_ts")
+        if (key.isNullOrBlank() || ts.isNullOrBlank()) return null
+        return key to ts
     }
 }

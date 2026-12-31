@@ -196,6 +196,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
@@ -204,6 +205,9 @@ import com.mikepenz.markdown.model.MarkdownColors
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.uno.yhchat.ui.chat.htmltext.HtmlTextMessage
 import com.uno.yhchat.UnoApplication
+import com.uno.yhchat.data.model.ForwardMessageRequest
+import com.uno.yhchat.data.model.ForwardReceiveRequest
+import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.model.stickerImageKey
@@ -251,7 +255,12 @@ private data class BubbleSettings(
     val opacity: Float = 0.9f,
     val avatarTheme: Boolean = true,
     val showMyAvatar: Boolean = true,
-    val showTags: Boolean = true
+    val showTags: Boolean = true,
+    val maxWidth: Float = 0.82f,
+    val padding: Float = 10f,
+    val spacing: Float = 6f,
+    val showTime: Boolean = true,
+    val showSender: Boolean = true
 )
 
 private object MessageType {
@@ -354,7 +363,7 @@ fun ChatScreen(
     val menuGlass by UnoApplication.instance.settingsDataStore.menuGlassFlow
         .collectAsState(initial = true)
     val menuOrder by UnoApplication.instance.settingsDataStore.menuOrderFlow
-        .collectAsState(initial = "quote,copy,edit,recall")
+        .collectAsState(initial = "quote,copy,edit,repeat,select,recall")
     val menuConfig = MenuConfig(menuCorner, menuBlur, menuGlass, menuOrder)
     // 液态悬浮会话顶栏开关（Murexide 风格）
     val floatingTopBar by UnoApplication.instance.settingsDataStore.floatingTopBarFlow
@@ -372,12 +381,27 @@ fun ChatScreen(
         .collectAsState(initial = true)
     val showMsgTags by UnoApplication.instance.settingsDataStore.showMsgTagsFlow
         .collectAsState(initial = true)
+    val bubbleMaxWidth by UnoApplication.instance.settingsDataStore.bubbleMaxWidthFlow
+        .collectAsState(initial = 0.82f)
+    val bubblePadding by UnoApplication.instance.settingsDataStore.bubblePaddingFlow
+        .collectAsState(initial = 10f)
+    val messageSpacing by UnoApplication.instance.settingsDataStore.messageSpacingFlow
+        .collectAsState(initial = 6f)
+    val showBubbleTime by UnoApplication.instance.settingsDataStore.showBubbleTimeFlow
+        .collectAsState(initial = true)
+    val showSenderName by UnoApplication.instance.settingsDataStore.showSenderNameFlow
+        .collectAsState(initial = true)
     val bubbleSettings = BubbleSettings(
         cornerRadius = bubbleCornerRadius,
         opacity = bubbleOpacity,
         avatarTheme = bubbleAvatarTheme,
         showMyAvatar = showMyBubbleAvatar,
-        showTags = showMsgTags
+        showTags = showMsgTags,
+        maxWidth = bubbleMaxWidth,
+        padding = bubblePadding,
+        spacing = messageSpacing,
+        showTime = showBubbleTime,
+        showSender = showSenderName
     )
 
     var input by rememberSaveable { mutableStateOf("") }
@@ -455,6 +479,34 @@ fun ChatScreen(
             }
         },
         onRecall = { msg -> viewModel.recallMessage(msg.msgId) },
+        onRepeat = { msg ->
+            if (msg.msgId.isBlank()) return@MessageMenuHandlers
+            scope.launch {
+                try {
+                    val token = UnoApplication.instance.tokenDataStore.tokenFlow.firstOrNull()
+                        ?: return@launch
+                    val resp = ApiClient.apiService.forwardMessage(
+                        token,
+                        ForwardMessageRequest(
+                            msgId = msg.msgId,
+                            chatType = conversation.chatType,
+                            receive = listOf(
+                                ForwardReceiveRequest(
+                                    chatId = conversation.chatId,
+                                    chatType = conversation.chatType
+                                )
+                            )
+                        )
+                    )
+                    val body = resp.body()
+                    if (!resp.isSuccessful || body == null || body.code != 1) {
+                        Toast.makeText(context, "+1 失败：${body?.msg ?: "转发失败"}", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (_: Exception) {
+                    Toast.makeText(context, "+1 失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
         onSelect = { msg ->
             selectionMode = true
             selectedMessageIds = setOf(msg.msgId)
@@ -1416,7 +1468,7 @@ private fun MessageList(
             modifier = Modifier.fillMaxSize(),
             reverseLayout = true,
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = topSpacing, bottom = bottomSpacing),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(settings.spacing.dp)
         ) {
             itemsIndexed(
                 items = ordered,
@@ -1925,6 +1977,9 @@ private fun MessageBubble(
     var downloadStatus by remember(message.msgId) { mutableStateOf<String?>(null) }
     // 两种风格的核心差异：经典用淡紫容器色，Uno 原创用实心主色气泡
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
+    val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val dynamicMaxWidth = (screenWidthDp * settings.maxWidth).coerceIn(200.dp, 420.dp)
+    val bubblePaddingDp = settings.padding.dp
 
     // 表情（7）也带图，按图片渲染；图片和表情都能点开看大图
     val isImage = message.contentType == MessageType.IMAGE ||
@@ -2004,7 +2059,7 @@ private fun MessageBubble(
                 )
                 // HTML 富卡片（如频道邀请）需要更宽才能放下「图片 + 文字」横向布局，
                 // 普通气泡仍用 272dp，避免窄屏下大片留白。
-                .widthIn(max = if (isHtml) HtmlBubbleMaxWidth else BubbleMaxWidth)
+                .widthIn(max = if (isHtml) HtmlBubbleMaxWidth.coerceAtLeast(dynamicMaxWidth) else dynamicMaxWidth)
                 .combinedClickable(
                     // 触发方式可配置：单击或长按气泡本体弹出操作菜单（对齐 Murexide）
                     // 多选模式下点击/长按都切换选中状态
@@ -2070,7 +2125,7 @@ private fun MessageBubble(
                     )
                 }
                 // 发送者名称 + 用户标签（仅群聊组首显示）；TextBubble 内部不再重复绘制名称
-                if (showSenderName) {
+                if (showSenderName && settings.showSender) {
                     SenderHeader(
                         name = message.sender.name.ifBlank { "对方" },
                         isBot = message.sender.type == 3,
@@ -2133,6 +2188,7 @@ private fun MessageBubble(
                 } else if (isMarkdown) {
                     MarkdownBubble(
                         text = message.content.text,
+                        padding = bubblePaddingDp,
                         textColor = textColor,
                         linkColor = if (outgoing) textColor else colors.primary,
                         contentColor = textColor,
@@ -2144,7 +2200,7 @@ private fun MessageBubble(
                     val uriHandler = LocalUriHandler.current
                     HtmlTextMessage(
                         html = message.content.text,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = bubblePaddingDp, vertical = bubblePaddingDp * 0.8f),
                         color = textColor,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 14.sp, lineHeight = 20.sp
@@ -2202,6 +2258,8 @@ private fun MessageBubble(
                             else -> colors.onSurfaceVariant.copy(alpha = 0.7f)
                         },
                         showSenderName = false,
+                        showTime = settings.showTime,
+                        padding = bubblePaddingDp,
                         fillWidth = message.quoteMsgText.isNotBlank() ||
                                 message.quoteImageUrl.isNotBlank(),
                         onOpenPost = onOpenPost
@@ -2225,12 +2283,14 @@ private fun MessageBubble(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = formatBubbleTime(message.sendTimestampMs),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = textColor.copy(alpha = 0.6f),
-                            modifier = Modifier.padding(end = 6.dp)
-                        )
+                        if (settings.showTime) {
+                            Text(
+                                text = formatBubbleTime(message.sendTimestampMs),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = textColor.copy(alpha = 0.6f),
+                                modifier = Modifier.padding(end = 6.dp)
+                            )
+                        }
                         Text(
                             text = if (isHtml) "</>" else "MD",
                             style = MaterialTheme.typography.labelSmall.copy(
@@ -2544,10 +2604,14 @@ private fun TextBubble(
     linkColor: Color,
     timeColor: Color,
     showSenderName: Boolean,
+    showTime: Boolean = true,
+    padding: androidx.compose.ui.unit.Dp = 12.dp,
     fillWidth: Boolean = false,
     onOpenPost: (Long) -> Unit = {}
 ) {
-    val timeText = remember(message.sendTimestampMs) { formatBubbleTime(message.sendTimestampMs) }
+    val timeText = remember(message.sendTimestampMs, showTime) {
+        if (showTime) formatBubbleTime(message.sendTimestampMs) else ""
+    }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val timeStyle = remember { TextStyle(fontSize = 10.sp, lineHeight = 16.sp) }
@@ -2573,7 +2637,7 @@ private fun TextBubble(
     Box(
         modifier = Modifier
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .padding(horizontal = padding, vertical = padding * 0.75f)
     ) {
         Column {
             if (showSenderName) {
@@ -2600,14 +2664,16 @@ private fun TextBubble(
 
         }
 
-        Text(
-            text = timeText,
-            style = timeStyle,
-            color = timeColor,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(start = 4.dp)
-        )
+        if (showTime) {
+            Text(
+                text = timeText,
+                style = timeStyle,
+                color = timeColor,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(start = 4.dp)
+            )
+        }
     }
 }
 
@@ -2796,6 +2862,7 @@ private fun PostBubble(
 @Composable
 internal fun MarkdownBubble(
     text: String,
+    padding: androidx.compose.ui.unit.Dp = 11.dp,
     textColor: Color,
     linkColor: Color,
     contentColor: Color,
@@ -2838,7 +2905,7 @@ internal fun MarkdownBubble(
     Column(
         modifier = Modifier
             .wrapContentSize()
-            .padding(horizontal = 11.dp, vertical = 8.dp)
+            .padding(horizontal = padding, vertical = padding * 0.8f)
     ) {
         parts.forEachIndexed { index, part ->
             // 折叠块上下留一点呼吸，避免和其它段落贴死
@@ -3452,7 +3519,7 @@ private data class MenuConfig(
     val cornerDp: Float = 16f,
     val blur: Float = 1f,
     val glass: Boolean = true,
-    val order: String = "quote,copy,edit,recall"
+    val order: String = "quote,copy,edit,repeat,select,recall"
 )
 
 /** 菜单动作回调集合 */
@@ -3461,7 +3528,8 @@ private data class MessageMenuCallbacks(
     val onCopy: () -> Unit,
     val onEdit: () -> Unit,
     val onRecall: () -> Unit,
-    val onSelect: () -> Unit
+    val onSelect: () -> Unit,
+    val onRepeat: () -> Unit
 )
 
 /** 一条菜单动作的定义：key + 图标 + 文案 + 是否危险色。 */
@@ -3478,6 +3546,7 @@ internal val MENU_ACTION_META: List<Triple<String, androidx.compose.ui.graphics.
     Triple("quote", Icons.Default.Share, "引用"),
     Triple("copy", Icons.Default.Create, "复制"),
     Triple("edit", Icons.Default.Edit, "编辑"),
+    Triple("repeat", Icons.Default.Add, "+1"),
     Triple("select", Icons.Default.Checklist, "多选"),
     Triple("recall", Icons.AutoMirrored.Filled.ArrowBack, "撤回")
 )
@@ -3508,6 +3577,9 @@ private fun messageActions(
     if (message.isOutgoing && MessageType.isEditable(message.contentType)) {
         actions += MenuAction("edit", Icons.Default.Edit, "编辑", onClick = c.onEdit)
     }
+    if (!message.isRecalled && message.contentType != MessageType.TIP) {
+        actions += MenuAction("repeat", Icons.Default.Add, "+1", onClick = c.onRepeat)
+    }
     // 撤回：自己的消息始终可撤；群管理员/群主还能撤回成员与机器人的消息
     // 多选：进入多选模式并生成聊天长截图（对齐 Murexide 的截图入口）
     actions += MenuAction("select", Icons.Default.Checklist, "多选", onClick = c.onSelect)
@@ -3530,7 +3602,8 @@ private data class MessageMenuHandlers(
     val onCopy: (ChatMessage) -> Unit,
     val onEdit: (ChatMessage) -> Unit,
     val onRecall: (ChatMessage) -> Unit,
-    val onSelect: (ChatMessage) -> Unit
+    val onSelect: (ChatMessage) -> Unit,
+    val onRepeat: (ChatMessage) -> Unit
 )
 
 /**
@@ -3557,7 +3630,8 @@ private fun MessageMenuDropdown(
         onCopy = { handlers.onCopy(message); onDismissRequest() },
         onEdit = { handlers.onEdit(message); onDismissRequest() },
         onRecall = { handlers.onRecall(message); onDismissRequest() },
-        onSelect = { handlers.onSelect(message); onDismissRequest() }
+        onSelect = { handlers.onSelect(message); onDismissRequest() },
+        onRepeat = { handlers.onRepeat(message); onDismissRequest() }
     )
     val actions = messageActions(message, callbacks, canModerate, menuConfig.order)
 

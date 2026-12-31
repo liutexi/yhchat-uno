@@ -296,6 +296,11 @@ fun SettingsScreen(
     val bubbleAvatarTheme by settings.bubbleAvatarThemeFlow.collectAsState(initial = true)
     val showMyBubbleAvatar by settings.showMyBubbleAvatarFlow.collectAsState(initial = true)
     val showMsgTags by settings.showMsgTagsFlow.collectAsState(initial = true)
+    val bubbleMaxWidth by settings.bubbleMaxWidthFlow.collectAsState(initial = 0.82f)
+    val bubblePadding by settings.bubblePaddingFlow.collectAsState(initial = 10f)
+    val messageSpacing by settings.messageSpacingFlow.collectAsState(initial = 6f)
+    val showBubbleTime by settings.showBubbleTimeFlow.collectAsState(initial = true)
+    val showSenderName by settings.showSenderNameFlow.collectAsState(initial = true)
     val largeScreenMode by settings.largeScreenModeFlow.collectAsState(initial = "auto")
     val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
     val floatingNavEnabled by settings.floatingNavEnabledFlow.collectAsState(initial = true)
@@ -336,7 +341,7 @@ fun SettingsScreen(
     val menuCorner by settings.menuCornerFlow.collectAsState(initial = 16f)
     val menuBlur by settings.menuBlurFlow.collectAsState(initial = 1f)
     val menuGlass by settings.menuGlassFlow.collectAsState(initial = true)
-    val menuOrder by settings.menuOrderFlow.collectAsState(initial = "quote,copy,edit,recall")
+    val menuOrder by settings.menuOrderFlow.collectAsState(initial = "quote,copy,edit,repeat,select,recall")
     val swipeQuoteEnabled by settings.swipeQuoteFlow.collectAsState(initial = true)
     val customFont by settings.customFontFlow.collectAsState(initial = "")
     val fontScale by settings.fontScaleFlow.collectAsState(initial = 1f)
@@ -512,12 +517,22 @@ fun SettingsScreen(
                         showMyAvatar = showMyBubbleAvatar,
                         showTags = showMsgTags,
                         myAvatarUrl = myAvatarUrl,
+                        maxWidth = bubbleMaxWidth,
+                        padding = bubblePadding,
+                        spacing = messageSpacing,
+                        showTime = showBubbleTime,
+                        showSender = showSenderName,
                         onSelect = { scope.launch { settings.setBubbleStyle(it) } },
                         onCornerChange = { scope.launch { settings.setBubbleCornerRadius(it) } },
                         onOpacityChange = { scope.launch { settings.setBubbleOpacity(it) } },
                         onAvatarTheme = { scope.launch { settings.setBubbleAvatarTheme(it) } },
                         onShowMyAvatar = { scope.launch { settings.setShowMyBubbleAvatar(it) } },
-                        onShowTags = { scope.launch { settings.setShowMsgTags(it) } }
+                        onShowTags = { scope.launch { settings.setShowMsgTags(it) } },
+                        onMaxWidthChange = { scope.launch { settings.setBubbleMaxWidth(it) } },
+                        onPaddingChange = { scope.launch { settings.setBubblePadding(it) } },
+                        onSpacingChange = { scope.launch { settings.setMessageSpacing(it) } },
+                        onShowTime = { scope.launch { settings.setShowBubbleTime(it) } },
+                        onShowSender = { scope.launch { settings.setShowSenderName(it) } }
                     )
                 }
 
@@ -2680,12 +2695,22 @@ private fun BubblePreviewContent(
     showMyAvatar: Boolean,
     showTags: Boolean,
     myAvatarUrl: String,
+    maxWidth: Float,
+    padding: Float,
+    spacing: Float,
+    showTime: Boolean,
+    showSender: Boolean,
     onSelect: (String) -> Unit,
     onCornerChange: (Float) -> Unit,
     onOpacityChange: (Float) -> Unit,
     onAvatarTheme: (Boolean) -> Unit,
     onShowMyAvatar: (Boolean) -> Unit,
-    onShowTags: (Boolean) -> Unit
+    onShowTags: (Boolean) -> Unit,
+    onMaxWidthChange: (Float) -> Unit,
+    onPaddingChange: (Float) -> Unit,
+    onSpacingChange: (Float) -> Unit,
+    onShowTime: (Boolean) -> Unit,
+    onShowSender: (Boolean) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val isUno = style == BubbleStyle.UNO
@@ -2699,7 +2724,7 @@ private fun BubblePreviewContent(
             .background(colors.surfaceContainerLow)
             .padding(horizontal = 12.dp, vertical = 16.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.dp)) {
             PreviewBubbleSamples.forEach { sample ->
                 PreviewBubble(
                     sample = sample,
@@ -2709,7 +2734,11 @@ private fun BubblePreviewContent(
                     avatarTheme = avatarTheme,
                     showMyAvatar = showMyAvatar,
                     showTags = showTags,
-                    myAvatarUrl = myAvatarUrl
+                    myAvatarUrl = myAvatarUrl,
+                    maxWidth = maxWidth,
+                    padding = padding,
+                    showTime = showTime,
+                    showSender = showSender
                 )
             }
         }
@@ -2788,6 +2817,61 @@ private fun BubblePreviewContent(
             )
         }
     }
+
+    MxGroupHeader("尺寸与留白")
+    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSliderRow(
+                title = "气泡最大宽度",
+                value = maxWidth,
+                valueRange = 0.55f..1f,
+                steps = 8,
+                valueLabel = "${(maxWidth * 100).toInt()}%",
+                description = "气泡占屏幕宽度的比例",
+                isTop = isTop, isBottom = isBottom,
+                onValueChange = onMaxWidthChange
+            )
+            1 -> MxSliderRow(
+                title = "气泡内边距",
+                value = padding,
+                valueRange = 6f..18f,
+                steps = 11,
+                valueLabel = "${padding.toInt()}dp",
+                description = "气泡内容与边缘的留白",
+                isTop = isTop, isBottom = isBottom,
+                onValueChange = onPaddingChange
+            )
+            else -> MxSliderRow(
+                title = "消息间距",
+                value = spacing,
+                valueRange = 0f..18f,
+                steps = 17,
+                valueLabel = "${spacing.toInt()}dp",
+                description = "相邻消息之间的纵向间距",
+                isTop = isTop, isBottom = isBottom,
+                onValueChange = onSpacingChange
+            )
+        }
+    }
+
+    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "显示消息时间",
+                subtitle = "在气泡内显示发送时间",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = showTime) },
+                onClick = { onShowTime(!showTime) }
+            )
+            else -> MxSettingsItem(
+                title = "显示发送者名称",
+                subtitle = "在群聊消息上方显示发送者昵称",
+                isTop = isTop, isBottom = isBottom,
+                trailing = { MxSwitch(checked = showSender) },
+                onClick = { onShowSender(!showSender) }
+            )
+        }
+    }
 }
 
 /** 设置页预览用的一条示例消息 */
@@ -2841,7 +2925,11 @@ private fun PreviewBubble(
     avatarTheme: Boolean,
     showMyAvatar: Boolean,
     showTags: Boolean,
-    myAvatarUrl: String
+    myAvatarUrl: String,
+    maxWidth: Float,
+    padding: Float,
+    showTime: Boolean,
+    showSender: Boolean
 ) {
     val base = MaterialTheme.colorScheme
     val isDay = base.background.luminance() > 0.5f
@@ -2886,7 +2974,7 @@ private fun PreviewBubble(
         Column(
             horizontalAlignment = if (sample.outgoing) Alignment.End else Alignment.Start
         ) {
-            if (sample.showName) {
+            if (sample.showName && showSender) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = sample.senderName,
@@ -2910,17 +2998,28 @@ private fun PreviewBubble(
             }
             Box(
                 modifier = Modifier
-                    .widthIn(max = 230.dp)
+                    .widthIn(max = (320f * maxWidth).dp)
                     .clip(shape)
                     .background(palette.background)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .padding(horizontal = padding.dp, vertical = (padding * 0.8f).dp)
             ) {
-                Text(
-                    text = sample.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 13.sp,
-                    color = palette.content
-                )
+                Column {
+                    Text(
+                        text = sample.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 13.sp,
+                        color = palette.content
+                    )
+                    if (showTime) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "12:30",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = palette.content.copy(alpha = 0.6f)
+                        )
+                    }
+                }
             }
         }
         if (sample.outgoing && showAvatar) {

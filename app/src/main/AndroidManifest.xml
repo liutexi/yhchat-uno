@@ -57,6 +57,25 @@
             android:theme="@style/Theme.Uno.Starting"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 外部打开 yhfx 群聊分享链接时，应用列表中显示为「添加群聊」 -->
+        <activity-alias
+            android:name=".AliasShareLink"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:label="添加群聊"
+            android:icon="@mipmap/uno_logo">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="yhfx.jwznb.com"
+                    android:path="/share" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- 后台视频播放：MediaSessionService 承载 ExoPlayer，退出全屏后继续播放并显示媒体通知 -->
         <service
             android:name=".ui.chat.VideoPlaybackService"
