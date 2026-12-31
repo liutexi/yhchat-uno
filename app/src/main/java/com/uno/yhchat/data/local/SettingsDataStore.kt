@@ -104,6 +104,9 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_SCREENSHOT_HIDE_MY_INFO = booleanPreferencesKey("screenshot_hide_my_info")
         private val KEY_SCREENSHOT_HIDE_SESSION_INFO = booleanPreferencesKey("screenshot_hide_session_info")
         private val KEY_SCREENSHOT_HIDE_IMAGES = booleanPreferencesKey("screenshot_hide_images")
+        // 应用启动动画：样式（scale/fade/slide_up/none）与时长（毫秒）
+        private val KEY_LAUNCH_ANIMATION_STYLE = stringPreferencesKey("launch_animation_style")
+        private val KEY_LAUNCH_ANIMATION_DURATION = floatPreferencesKey("launch_animation_duration")
     }
 
     /** 新人引导是否已完成；默认 false（首次登录需展示） */
@@ -168,6 +171,28 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setScreenshotHideImages(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_SCREENSHOT_HIDE_IMAGES] = enabled }
+    }
+
+    // ---- 启动动画设置 ----
+
+    /** 启动动画样式：scale（缩放）/ fade（淡入）/ slide_up（上滑）/ none（无动画） */
+    val launchAnimationStyleFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_LAUNCH_ANIMATION_STYLE] ?: "scale"
+    }
+
+    suspend fun setLaunchAnimationStyle(style: String) {
+        context.settingsStore.edit { it[KEY_LAUNCH_ANIMATION_STYLE] = style }
+    }
+
+    /** 启动动画播放时长，毫秒，默认 600ms */
+    val launchAnimationDurationFlow: Flow<Float> = context.settingsStore.data.map {
+        it[KEY_LAUNCH_ANIMATION_DURATION] ?: 600f
+    }
+
+    suspend fun setLaunchAnimationDuration(durationMs: Float) {
+        context.settingsStore.edit {
+            it[KEY_LAUNCH_ANIMATION_DURATION] = durationMs.coerceIn(200f, 2000f)
+        }
     }
 
     // ---- 表情面板：最近使用 ----

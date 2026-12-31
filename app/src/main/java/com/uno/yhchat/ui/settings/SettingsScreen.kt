@@ -352,6 +352,10 @@ fun SettingsScreen(
     val screenshotHideSessionInfo by settings.screenshotHideSessionInfoFlow.collectAsState(initial = false)
     val screenshotHideImages by settings.screenshotHideImagesFlow.collectAsState(initial = false)
 
+    // 启动动画设置（控制 → 启动动画）
+    val launchAnimationStyle by settings.launchAnimationStyleFlow.collectAsState(initial = "scale")
+    val launchAnimationDuration by settings.launchAnimationDurationFlow.collectAsState(initial = 600f)
+
     var page by remember { mutableIntStateOf(PAGE_HOME) }
 
     // WS 连接测试状态（消息子页用）
@@ -367,6 +371,16 @@ fun SettingsScreen(
 
     // 消息菜单设置对话框
     var showMenuTriggerDialog by remember { mutableStateOf(false) }
+    // 启动动画样式选择弹窗
+    var showLaunchAnimationStyleDialog by remember { mutableStateOf(false) }
+
+    if (showLaunchAnimationStyleDialog) {
+        LaunchAnimationStyleDialog(
+            currentStyle = launchAnimationStyle,
+            onSelect = { scope.launch { settings.setLaunchAnimationStyle(it) } },
+            onDismiss = { showLaunchAnimationStyleDialog = false }
+        )
+    }
 
     // 退出登录确认弹窗
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -581,7 +595,13 @@ fun SettingsScreen(
                         screenshotHideMyInfo = screenshotHideMyInfo,
                         screenshotHideSessionInfo = screenshotHideSessionInfo,
                         screenshotHideImages = screenshotHideImages,
-                        onOpenScreenshotSettings = { page = PAGE_SCREENSHOT }
+                        onOpenScreenshotSettings = { page = PAGE_SCREENSHOT },
+                        launchAnimationStyle = launchAnimationStyle,
+                        launchAnimationDuration = launchAnimationDuration,
+                        onLaunchAnimationStyle = { showLaunchAnimationStyleDialog = true },
+                        onLaunchAnimationDuration = {
+                            scope.launch { settings.setLaunchAnimationDuration(it) }
+                        }
                     )
                 }
 
@@ -1609,7 +1629,11 @@ private fun MessageContent(
     screenshotHideMyInfo: Boolean = false,
     screenshotHideSessionInfo: Boolean = false,
     screenshotHideImages: Boolean = false,
-    onOpenScreenshotSettings: () -> Unit = {}
+    onOpenScreenshotSettings: () -> Unit = {},
+    launchAnimationStyle: String = "scale",
+    launchAnimationDuration: Float = 600f,
+    onLaunchAnimationStyle: () -> Unit = {},
+    onLaunchAnimationDuration: (Float) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     MxGroupHeader("安全")
@@ -1811,6 +1835,201 @@ private fun MessageContent(
             showArrow = true,
             onClick = onOpenScreenshotSettings
         )
+    }
+
+    MxGroupHeader("启动动画")
+    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "动画样式",
+                subtitle = launchAnimationLabel(launchAnimationStyle),
+                isTop = isTop,
+                isBottom = isBottom,
+                showArrow = true,
+                onClick = onLaunchAnimationStyle
+            )
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(settingsItemShape(isTop, isBottom))
+                    .background(colors.surfaceContainerHigh)
+                    .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), settingsItemShape(isTop, isBottom))
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "动画时长",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurface
+                        )
+                        Text(
+                            text = "${launchAnimationDuration.roundToInt()} ms · 启动动画播放时长",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "${launchAnimationDuration.roundToInt()} ms",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primary
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Slider(
+                    value = launchAnimationDuration,
+                    onValueChange = onLaunchAnimationDuration,
+                    valueRange = 200f..2000f,
+                    steps = 0
+                )
+            }
+        }
+    }
+}
+
+private fun launchAnimationLabel(style: String): String = when (style) {
+    "fade" -> "淡入"
+    "slide_up" -> "上滑"
+    "none" -> "无动画"
+    else -> "缩放"
+}
+
+/**
+ * 启动动画样式选择弹窗（美化版）：
+ * 渐变图标头 + 带说明的选项卡片 + 选中高亮与勾选，替代原生 AlertDialog 列表。
+ */
+@Composable
+private fun LaunchAnimationStyleDialog(
+    currentStyle: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val options = listOf(
+        Triple("scale", "缩放", "从中心轻轻放大进入，更有仪式感"),
+        Triple("fade", "淡入", "柔和渐显，安静自然"),
+        Triple("slide_up", "上滑", "从底部轻轻滑入"),
+        Triple("none", "无动画", "立即进入，不做过渡")
+    )
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = squircleShape(30.dp),
+            color = colors.surfaceContainerHigh,
+            tonalElevation = 4.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f), squircleShape(30.dp))
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(colors.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "启动动画样式",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            color = colors.onSurface
+                        )
+                        Text(
+                            text = "选择应用启动时的过渡效果",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    options.forEach { (key, label, desc) ->
+                        val selected = currentStyle == key
+                        val shape = squircleShape(18.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(shape)
+                                .background(
+                                    if (selected) colors.primaryContainer
+                                    else colors.surfaceContainer.copy(alpha = 0.55f)
+                                )
+                                .border(
+                                    width = if (selected) 1.5.dp else 0.5.dp,
+                                    color = if (selected) colors.primary
+                                    else colors.outlineVariant.copy(alpha = 0.5f),
+                                    shape = shape
+                                )
+                                .clickable {
+                                    onSelect(key)
+                                    onDismiss()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) colors.primary
+                                        else colors.surfaceContainerHighest
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label.take(1),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    color = if (selected) colors.onPrimary else colors.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                    color = if (selected) colors.onPrimaryContainer else colors.onSurface
+                                )
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "已选择",
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.End)
+                ) { Text("关闭") }
+            }
+        }
     }
 }
 

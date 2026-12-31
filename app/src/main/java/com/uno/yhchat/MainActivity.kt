@@ -30,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import com.uno.yhchat.ui.main.MainScreen
 import com.uno.yhchat.ui.login.LoginScreen
 import com.uno.yhchat.ui.onboarding.OnboardingScreen
+import com.uno.yhchat.ui.common.LaunchAnimationOverlay
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.MotionConfig
 import com.uno.yhchat.ui.common.UnoUnlockScreen
@@ -68,6 +69,8 @@ class MainActivity : FragmentActivity() {
             val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
             // 全局毛玻璃采样状态（haze），供普通材质玻璃控件（如设置按钮）跨页面共享
             val hazeState = rememberHazeState()
+            // 启动动画叠加层：首次进入时按「控制 → 启动动画」的样式与时长播放一次
+            var launchAnimationSpec by remember { mutableStateOf<Pair<String, Float>?>(null) }
 
             CompositionLocalProvider(
                 LocalLiquidGlassEnabled provides liquidGlassEnabled,
@@ -98,6 +101,13 @@ class MainActivity : FragmentActivity() {
                             if (needUnlock) "unlock" else "chats"
                         }
                     }
+                    if (savedInstanceState == null) {
+                        val style = settings.launchAnimationStyleFlow.firstOrNull() ?: "scale"
+                        val duration = settings.launchAnimationDurationFlow.firstOrNull() ?: 600f
+                        if (style != "none" && duration > 0f) {
+                            launchAnimationSpec = style to duration
+                        }
+                    }
                 }
 
                 val destination = startDestination
@@ -112,6 +122,7 @@ class MainActivity : FragmentActivity() {
 
                 val navController = rememberNavController()
                 val scope = rememberCoroutineScope()
+                Box(modifier = Modifier.fillMaxSize()) {
                 NavHost(navController = navController, startDestination = destination) {
                     composable("login") {
                         LoginScreen(
@@ -166,6 +177,14 @@ class MainActivity : FragmentActivity() {
                             onShareHandled = { shareParams = null }
                         )
                     }
+                }
+                launchAnimationSpec?.let { (style, duration) ->
+                    LaunchAnimationOverlay(
+                        style = style,
+                        durationMs = duration,
+                        onFinished = { launchAnimationSpec = null }
+                    )
+                }
                 }
             }
             }
