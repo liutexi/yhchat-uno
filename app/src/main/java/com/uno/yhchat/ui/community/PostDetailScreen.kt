@@ -9,8 +9,13 @@
 // ============================================================
 package com.uno.yhchat.ui.community
 
+import android.widget.Toast
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +41,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Share
@@ -44,7 +49,10 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +63,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -72,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -82,6 +93,7 @@ import com.uno.yhchat.data.model.CommentLikeRequest
 import com.uno.yhchat.data.model.CommentListRequest
 import com.uno.yhchat.data.model.CommentSendRequest
 import com.uno.yhchat.data.model.PostIdRequest
+import com.uno.yhchat.data.model.RewardPostRequest
 import com.uno.yhchat.data.model.PostItem
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.SessionExpiredException
@@ -94,6 +106,7 @@ import com.uno.yhchat.ui.theme.LocalLiquidGlassBackdrop
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
@@ -117,6 +130,25 @@ fun PostDetailScreen(
     var collected by remember { mutableStateOf(false) }
     var collectNum by remember { mutableStateOf(0) }
     var collectBusy by remember { mutableStateOf(false) }
+    var showRewardDialog by remember { mutableStateOf(false) }
+    var rewardAmount by remember { mutableStateOf(0.0) }
+    var rewardBusy by remember { mutableStateOf(false) }
+    var tripleBusy by remember { mutableStateOf(false) }
+    var tripleAnimToken by remember { mutableIntStateOf(0) }
+    var showTripleAnim by remember { mutableStateOf(false) }
+    val tripleAlpha by animateFloatAsState(
+        targetValue = if (showTripleAnim) 1f else 0f,
+        animationSpec = tween(220),
+        label = "triple_anim_alpha"
+    )
+
+    LaunchedEffect(tripleAnimToken) {
+        if (tripleAnimToken > 0) {
+            showTripleAnim = true
+            delay(2200)
+            showTripleAnim = false
+        }
+    }
 
     val comments = remember { mutableStateListOf<CommentItem>() }
     var commentsLoading by remember { mutableStateOf(false) }
@@ -148,6 +180,7 @@ fun PostDetailScreen(
             likeNum = p.likeNum
             collected = p.isCollected == 1
             collectNum = p.collectNum
+            rewardAmount = p.amountNum
         } catch (e: SessionExpiredException) {
             onBack()
             onSessionExpired()
@@ -242,6 +275,105 @@ fun PostDetailScreen(
         }
     }
 
+    fun rewardPost(amount: Double) {
+        if (rewardBusy || amount <= 0) return
+        scope.launch {
+            rewardBusy = true
+            try {
+                val token = requireToken()
+                val resp = ApiClient.apiService.rewardPost(
+                    token, RewardPostRequest(postId, amount)
+                )
+                if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
+                val body = resp.body()
+                if (!resp.isSuccessful || body == null || body.code != 1) {
+                    throw IllegalStateException(body?.msg ?: "投币失败")
+                }
+                rewardAmount += amount
+                showRewardDialog = false
+                Toast.makeText(context, "投币成功", Toast.LENGTH_SHORT).show()
+            } catch (e: SessionExpiredException) {
+                onBack()
+                onSessionExpired()
+            } catch (e: Exception) {
+                Toast.makeText(context, e.message ?: "投币失败", Toast.LENGTH_SHORT).show()
+            } finally {
+                rewardBusy = false
+            }
+        }
+    }
+
+    fun tripleAction() {
+        if (tripleBusy) return
+        tripleAnimToken++
+        scope.launch {
+            tripleBusy = true
+            val token = try {
+                requireToken()
+            } catch (e: SessionExpiredException) {
+                onBack()
+                onSessionExpired()
+                tripleBusy = false
+                return@launch
+            }
+            val prevLiked = liked
+            val prevLikeNum = likeNum
+            val prevCollected = collected
+            val prevCollectNum = collectNum
+            val prevReward = rewardAmount
+            if (!prevLiked) {
+                liked = true
+                likeNum = prevLikeNum + 1
+            }
+            if (!prevCollected) {
+                collected = true
+                collectNum = prevCollectNum + 1
+            }
+            rewardAmount = prevReward + 2.0
+            try {
+                if (!prevLiked) {
+                    val resp = ApiClient.apiService.likePost(token, PostIdRequest(id = postId))
+                    if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
+                    val body = resp.body()
+                    if (!resp.isSuccessful || body == null || body.code != 1) {
+                        throw IllegalStateException(body?.msg ?: "点赞失败")
+                    }
+                }
+                if (!prevCollected) {
+                    val resp = ApiClient.apiService.collectPost(token, PostIdRequest(id = postId))
+                    if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
+                    val body = resp.body()
+                    if (!resp.isSuccessful || body == null || body.code != 1) {
+                        throw IllegalStateException(body?.msg ?: "收藏失败")
+                    }
+                }
+                val resp = ApiClient.apiService.rewardPost(token, RewardPostRequest(postId, 2.0))
+                if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
+                val body = resp.body()
+                if (!resp.isSuccessful || body == null || body.code != 1) {
+                    throw IllegalStateException(body?.msg ?: "投币失败")
+                }
+            } catch (e: SessionExpiredException) {
+                liked = prevLiked
+                likeNum = prevLikeNum
+                collected = prevCollected
+                collectNum = prevCollectNum
+                rewardAmount = prevReward
+                onBack()
+                onSessionExpired()
+            } catch (e: Exception) {
+                liked = prevLiked
+                likeNum = prevLikeNum
+                collected = prevCollected
+                collectNum = prevCollectNum
+                rewardAmount = prevReward
+                Toast.makeText(context, e.message ?: "一键三连失败", Toast.LENGTH_SHORT).show()
+            } finally {
+                tripleBusy = false
+            }
+        }
+    }
+
     fun toggleCommentLike(comment: CommentItem) {
         scope.launch {
             val prevLiked = comment.isLiked == 1
@@ -296,17 +428,18 @@ fun PostDetailScreen(
         }
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     GlassPageScaffold(
         title = "文章",
         onBack = onBack,
         applyBottomInset = false,
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         bottomBar = if (post != null) {
             {
                 PostActionBar(
                     liked = liked,
                     likeNum = likeNum,
-                    commentNum = post!!.commentNum,
+                    rewardAmount = rewardAmount,
                     collected = collected,
                     collectNum = collectNum,
                     commentText = commentText,
@@ -314,9 +447,8 @@ fun PostDetailScreen(
                     onSendComment = ::sendComment,
                     sendingComment = sendingComment,
                     onLikeClick = ::togglePostLike,
-                    onCommentClick = {
-                        scope.launch { listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1) }
-                    },
+                    onLikeLongClick = ::tripleAction,
+                    onRewardClick = { showRewardDialog = true },
                     onCollectClick = ::toggleCollect,
                     onShareClick = {
                         val shareText = buildString {
@@ -395,13 +527,32 @@ fun PostDetailScreen(
         }
         }
     }
+    if (tripleAnimToken > 0 && tripleAlpha > 0.01f) {
+        AsyncImage(
+            model = com.uno.yhchat.R.raw.coin22_triple,
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 108.dp)
+                .size(width = 104.dp, height = 144.dp)
+                .graphicsLayer { alpha = tripleAlpha }
+        )
+    }
+    }
+    if (showRewardDialog) {
+        RewardDialog(
+            busy = rewardBusy,
+            onDismiss = { showRewardDialog = false },
+            onReward = { rewardPost(it) }
+        )
+    }
 }
 
 @Composable
 private fun PostActionBar(
     liked: Boolean,
     likeNum: Int,
-    commentNum: Int,
+    rewardAmount: Double,
     collected: Boolean,
     collectNum: Int,
     commentText: String,
@@ -409,7 +560,8 @@ private fun PostActionBar(
     onSendComment: () -> Unit,
     sendingComment: Boolean,
     onLikeClick: () -> Unit,
-    onCommentClick: () -> Unit,
+    onLikeLongClick: () -> Unit,
+    onRewardClick: () -> Unit,
     onCollectClick: () -> Unit,
     onShareClick: () -> Unit
 ) {
@@ -501,13 +653,15 @@ private fun PostActionBar(
                     icon = if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
                     count = likeNum,
                     tint = if (liked) colors.primary else colors.onSurfaceVariant,
-                    onClick = onLikeClick
+                    onClick = onLikeClick,
+                    onLongClick = onLikeLongClick
                 )
                 ActionButton(
-                    icon = Icons.Default.ChatBubbleOutline,
-                    count = commentNum,
-                    tint = colors.onSurfaceVariant,
-                    onClick = onCommentClick
+                    icon = Icons.Default.MonetizationOn,
+                    count = null,
+                    label = if (rewardAmount > 0) String.format("%.1f", rewardAmount) else "投币",
+                    tint = if (rewardAmount > 0) colors.primary else colors.onSurfaceVariant,
+                    onClick = onRewardClick
                 )
                 ActionButton(
                     icon = if (collected) Icons.Filled.Star else Icons.Outlined.StarOutline,
@@ -527,25 +681,80 @@ private fun PostActionBar(
 }
 
 @Composable
+private fun RewardDialog(
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onReward: (Double) -> Unit
+) {
+    var amountText by remember { mutableStateOf("") }
+    val presets = listOf(0.1, 0.5, 1.0, 2.0, 5.0, 10.0)
+    val amount = amountText.toDoubleOrNull()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("投币支持作者") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("感谢作者的精彩内容，给予一些支持吧", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                presets.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { value ->
+                            FilterChip(
+                                onClick = { amountText = value.toString() },
+                                selected = amount == value,
+                                label = { Text("$value 币") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { if (it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d*$"))) amountText = it },
+                    label = { Text("自定义金额") },
+                    suffix = { Text("币") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (amount != null) onReward(amount) }, enabled = amount != null && amount > 0 && !busy) {
+                Text(if (busy) "投币中…" else "确认投币")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
 private fun ActionButton(
     icon: ImageVector,
-    count: Int?,
+    count: Int? = null,
+    label: String? = null,
     tint: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
             .width(46.dp)
             .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                }
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        if (count != null) {
+        val text = label ?: count?.let { if (it >= 10000) "${it / 10000}w" else "$it" }
+        if (text != null) {
             Text(
-                text = if (count >= 10000) "${count / 10000}w" else "$count",
+                text = text,
                 style = MaterialTheme.typography.labelSmall,
                 color = tint,
                 maxLines = 1

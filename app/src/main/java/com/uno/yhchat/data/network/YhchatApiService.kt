@@ -44,6 +44,7 @@ import com.uno.yhchat.data.model.PostDetailData
 import com.uno.yhchat.data.model.PostIdRequest
 import com.uno.yhchat.data.model.PostListData
 import com.uno.yhchat.data.model.PostListRequest
+import com.uno.yhchat.data.model.RewardPostRequest
 import com.uno.yhchat.data.model.SetChatBackgroundRequest
 import com.uno.yhchat.data.model.StickerAddRequest
 import com.uno.yhchat.data.model.StickerCreateData
@@ -476,6 +477,13 @@ interface YhchatApiService {
     suspend fun collectPost(
         @Header("token") token: String,
         @Body request: PostIdRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 投币 / 打赏文章 */
+    @POST("v1/community/posts/post-reward")
+    suspend fun rewardPost(
+        @Header("token") token: String,
+        @Body request: RewardPostRequest
     ): Response<ApiResponse<Unit>>
 
     /** 获取文章评论列表 */

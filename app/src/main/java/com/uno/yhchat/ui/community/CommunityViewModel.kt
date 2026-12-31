@@ -19,6 +19,7 @@ import com.uno.yhchat.data.model.BoardsByCreateRequest
 import com.uno.yhchat.data.model.CollectPostListRequest
 import com.uno.yhchat.data.model.FollowBaRequest
 import com.uno.yhchat.data.model.PostIdRequest
+import com.uno.yhchat.data.model.RewardPostRequest
 import com.uno.yhchat.data.model.UnfollowBaRequest
 import com.uno.yhchat.data.model.PostDraft
 import com.uno.yhchat.data.model.PostItem
@@ -183,6 +184,66 @@ class CommunityViewModel(
                 post.isLiked = if (prevLiked) 1 else 0
                 post.likeNum = prevNum
                 _uiState.value = _uiState.value.copy(posts = _uiState.value.posts.toList())
+            }
+        }
+    }
+
+    fun triplePost(post: PostItem) {
+        viewModelScope.launch {
+            val token = tokenDataStore.tokenFlow.firstOrNull() ?: return@launch
+            val prevLiked = post.isLiked == 1
+            val prevLikes = post.likeNum
+            val prevCollected = post.isCollected == 1
+            val prevCollects = post.collectNum
+            val prevAmount = post.amountNum
+            fun replaceState(updated: PostItem) {
+                fun mapList(list: List<PostItem>) = list.map { if (it.id == post.id) updated else it }
+                val s = _uiState.value
+                _uiState.value = s.copy(
+                    posts = mapList(s.posts),
+                    mine = s.mine.copy(collectedPosts = mapList(s.mine.collectedPosts))
+                )
+            }
+            replaceState(
+                post.copy(
+                    isLiked = 1,
+                    likeNum = if (prevLiked) prevLikes else prevLikes + 1,
+                    isCollected = 1,
+                    collectNum = if (prevCollected) prevCollects else prevCollects + 1,
+                    amountNum = prevAmount + 2.0
+                )
+            )
+            try {
+                if (!prevLiked) {
+                    val resp = ApiClient.apiService.likePost(token, PostIdRequest(post.id))
+                    if (resp.code() == 401 || resp.code() == 403) {
+                        tokenDataStore.clear()
+                        _uiState.value = UiState(sessionExpired = true)
+                        return@launch
+                    }
+                    val b = resp.body()
+                    if (!resp.isSuccessful || b == null || b.code != 1) throw IllegalStateException(b?.msg ?: "点赞失败")
+                }
+                if (!prevCollected) {
+                    val resp = ApiClient.apiService.collectPost(token, PostIdRequest(post.id))
+                    if (resp.code() == 401 || resp.code() == 403) {
+                        tokenDataStore.clear()
+                        _uiState.value = UiState(sessionExpired = true)
+                        return@launch
+                    }
+                    val b = resp.body()
+                    if (!resp.isSuccessful || b == null || b.code != 1) throw IllegalStateException(b?.msg ?: "收藏失败")
+                }
+                val resp = ApiClient.apiService.rewardPost(token, RewardPostRequest(post.id, 2.0))
+                if (resp.code() == 401 || resp.code() == 403) {
+                    tokenDataStore.clear()
+                    _uiState.value = UiState(sessionExpired = true)
+                    return@launch
+                }
+                val b = resp.body()
+                if (!resp.isSuccessful || b == null || b.code != 1) throw IllegalStateException(b?.msg ?: "投币失败")
+            } catch (_: Exception) {
+                replaceState(post)
             }
         }
     }

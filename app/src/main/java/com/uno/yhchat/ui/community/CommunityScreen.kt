@@ -5,14 +5,13 @@
 // ============================================================
 package com.uno.yhchat.ui.community
 
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.theme.LocalHazeState
-import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
-import com.uno.yhchat.ui.theme.liquidglass.glassControl
+import com.uno.yhchat.ui.theme.materialOutline
+import com.uno.yhchat.ui.theme.materialSource
+import com.kyant.shapes.Capsule
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +37,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Comment
@@ -95,10 +103,21 @@ fun CommunityScreen(
     val viewModel: CommunityViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
-    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val tabBackdrop = rememberLayerBackdrop {
-        drawRect(colors.background)
-        drawContent()
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
+    var tripleAnimToken by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var showTripleAnim by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val tripleAlpha by animateFloatAsState(
+        targetValue = if (showTripleAnim) 1f else 0f,
+        animationSpec = tween(220),
+        label = "triple_anim_alpha"
+    )
+
+    LaunchedEffect(tripleAnimToken) {
+        if (tripleAnimToken > 0) {
+            showTripleAnim = true
+            delay(2200)
+            showTripleAnim = false
+        }
     }
 
     LaunchedEffect(state.sessionExpired) {
@@ -116,7 +135,7 @@ fun CommunityScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (liquidGlassEnabled) Modifier.layerBackdrop(tabBackdrop) else Modifier)
+            .materialSource(hazeState)
     ) {
         val pullState = rememberPullToRefreshState()
         val listState = rememberLazyListState()
@@ -202,10 +221,15 @@ fun CommunityScreen(
                 showMine -> {
                     MineContent(
                         mine = state.mine,
+                        hazeState = hazeState,
                         onOpenBoard = viewModel::openBoard,
                         onOpenPost = onOpenPost,
                         onFollowBoard = viewModel::toggleFollow,
-                        onLikePost = viewModel::togglePostLike
+                        onLikePost = viewModel::togglePostLike,
+                        onTriplePost = { post ->
+                            viewModel.triplePost(post)
+                            tripleAnimToken++
+                        }
                     )
                 }
 
@@ -234,7 +258,11 @@ fun CommunityScreen(
                             PostCard(
                                 post = post,
                                 onClick = { onOpenPost(post.id) },
-                                onLikeClick = { viewModel.togglePostLike(post) }
+                                onLikeClick = { viewModel.togglePostLike(post) },
+                                onTripleLike = {
+                                    viewModel.triplePost(post)
+                                    tripleAnimToken++
+                                }
                             )
                         }
                         item {
@@ -289,8 +317,18 @@ fun CommunityScreen(
         CommunityTabBar(
             selected = state.tab,
             onSelect = { viewModel.switchTab(it) },
-            liquidBackdrop = tabBackdrop,
             modifier = Modifier.align(Alignment.TopCenter)
+        )
+    }
+    if (tripleAnimToken > 0 && tripleAlpha > 0.01f) {
+        AsyncImage(
+            model = com.uno.yhchat.R.raw.coin22_triple,
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 18.dp, bottom = 104.dp)
+                .size(width = 100.dp, height = 138.dp)
+                .graphicsLayer { alpha = tripleAlpha }
         )
     }
     }
@@ -300,18 +338,12 @@ fun CommunityScreen(
 private fun CommunityTabBar(
     selected: Int,
     onSelect: (Int) -> Unit,
-    liquidBackdrop: Backdrop,
     modifier: Modifier = Modifier
 ) {
-    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val hazeState = LocalHazeState.current ?: rememberHazeState()
     PillTabRow(
         labels = listOf("推荐", "最新", "板块", "关注", "我的"),
         selected = selected,
         onSelect = onSelect,
-        liquidBackdrop = liquidBackdrop,
-        hazeState = hazeState,
-        liquidGlassEnabled = liquidGlassEnabled,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).then(modifier)
     )
 }
@@ -321,61 +353,64 @@ private fun PillTabRow(
     labels: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
-    liquidBackdrop: Backdrop,
-    hazeState: HazeState,
-    liquidGlassEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val pillShape = RoundedCornerShape(26.dp)
+    val isLightTheme = colors.background.luminance() > 0.5f
+    val containerColor = if (isLightTheme) {
+        Color(0xFFFAFAFA).copy(alpha = 0.72f)
+    } else {
+        Color(0xFF121212).copy(alpha = 0.72f)
+    }
+    val markerColor = if (isLightTheme) {
+        Color.Black.copy(alpha = 0.08f)
+    } else {
+        Color.White.copy(alpha = 0.10f)
+    }
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .clip(pillShape)
-            .background(colors.surfaceContainerHigh.copy(alpha = 0.55f))
-            .padding(4.dp)
+            .clip(Capsule())
+            .background(containerColor)
+            .materialOutline(Capsule()),
+        contentAlignment = Alignment.CenterStart
     ) {
-        val tabWidth = maxWidth / labels.size.coerceAtLeast(1)
-        val indicatorOffset by animateDpAsState(
-            targetValue = tabWidth * selected,
-            animationSpec = androidx.compose.animation.core.tween(260),
+        val density = LocalDensity.current
+        val tabWidthPx = constraints.maxWidth.toFloat() / labels.size.coerceAtLeast(1)
+        val markerWidth = with(density) {
+            (tabWidthPx - 8.dp.toPx()).coerceAtLeast(0f).toDp()
+        }
+        val markerOffset by animateDpAsState(
+            targetValue = with(density) { (selected * tabWidthPx + 4.dp.toPx()).toDp() },
+            animationSpec = spring(dampingRatio = 1f, stiffness = 340f),
             label = "pill_tab_indicator"
         )
         Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset(x = indicatorOffset)
-                .width(tabWidth)
-                .fillMaxHeight()
-                .glassControl(
-                    shape = RoundedCornerShape(22.dp),
-                    liquidBackdrop = liquidBackdrop,
-                    hazeState = hazeState,
-                    useGlassBar = liquidGlassEnabled,
-                    isInteractive = false,
-                    surfaceAlpha = if (liquidGlassEnabled) 0.28f else 0.9f,
-                    staticHighlightAlpha = 0.6f
-                )
-                .then(
-                    if (!liquidGlassEnabled) {
-                        Modifier.background(colors.primaryContainer.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
-                    } else Modifier
-                )
+            Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = markerOffset)
+                .width(markerWidth)
+                .height(44.dp)
+                .clip(Capsule())
+                .background(markerColor)
         )
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             labels.forEachIndexed { index, label ->
                 val active = selected == index
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .clip(Capsule())
                         .clickable { onSelect(index) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal
+                        ),
                         color = if (active) colors.primary else colors.onSurfaceVariant
                     )
                 }
@@ -387,17 +422,15 @@ private fun PillTabRow(
 @Composable
 private fun MineContent(
     mine: CommunityViewModel.MineData,
+    hazeState: HazeState,
     onOpenBoard: (BaItem) -> Unit,
     onOpenPost: (Long) -> Unit,
     onFollowBoard: (BaItem) -> Unit,
-    onLikePost: (PostItem) -> Unit
+    onLikePost: (PostItem) -> Unit,
+    onTriplePost: (PostItem) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val subBackdrop = rememberLayerBackdrop {
-        drawRect(colors.background)
-        drawContent()
-    }
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
     var subTab by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val subLabels = listOf("我创建的板块", "收藏的文章", "文章草稿")
 
@@ -407,16 +440,13 @@ private fun MineContent(
             labels = subLabels,
             selected = subTab,
             onSelect = { subTab = it },
-            liquidBackdrop = subBackdrop,
-            hazeState = LocalHazeState.current ?: rememberHazeState(),
-            liquidGlassEnabled = liquidGlassEnabled,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
         )
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .then(if (liquidGlassEnabled) Modifier.layerBackdrop(subBackdrop) else Modifier)
+                .materialSource(hazeState)
         ) {
         val emptyText = when (subTab) {
             0 -> "还没有创建的板块"
@@ -450,7 +480,8 @@ private fun MineContent(
                         PostCard(
                             post = post,
                             onClick = { onOpenPost(post.id) },
-                            onLikeClick = { onLikePost(post) }
+                            onLikeClick = { onLikePost(post) },
+                            onTripleLike = { onTriplePost(post) }
                         )
                     }
                     else -> items(mine.drafts, key = { "d-${it.id}" }) { draft ->
@@ -611,7 +642,8 @@ private fun BoardCard(
 private fun PostCard(
     post: PostItem,
     onClick: () -> Unit,
-    onLikeClick: () -> Unit
+    onLikeClick: () -> Unit,
+    onTripleLike: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val liked = post.isLiked == 1
@@ -692,7 +724,13 @@ private fun PostCard(
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .clickable(onClick = onLikeClick)
+                        .then(
+                            if (onTripleLike != null) {
+                                Modifier.combinedClickable(onClick = onLikeClick, onLongClick = onTripleLike)
+                            } else {
+                                Modifier.clickable(onClick = onLikeClick)
+                            }
+                        )
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

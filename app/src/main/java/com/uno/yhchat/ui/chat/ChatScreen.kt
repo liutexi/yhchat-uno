@@ -146,6 +146,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Rect
@@ -405,6 +407,8 @@ fun ChatScreen(
     )
 
     var input by rememberSaveable { mutableStateOf("") }
+    val inputFocusRequester = remember { FocusRequester() }
+    var focusInputToken by remember { mutableIntStateOf(0) }
     // 当前发送格式：普通文本 / Markdown / HTML（长按发送按钮可切换，对齐 Murexide）
     var inputContentType by rememberSaveable { mutableStateOf(MessageType.TEXT) }
     // 表情选择面板开关
@@ -464,6 +468,18 @@ fun ChatScreen(
     // 消息菜单操作（参考 Murexide：菜单在各气泡内用 Material3 DropdownMenu 弹出）
     val messageMenuHandlers = MessageMenuHandlers(
         onQuote = { msg -> quoteMessage(msg) },
+        onMention = { msg ->
+            val name = msg.sender.name
+            if (name.isBlank()) return@MessageMenuHandlers
+            val prefix = if (input.isEmpty() || input.last().isWhitespace()) "" else " "
+            input = "$input$prefix@$name "
+            editingMsg = null
+            quoteTarget = null
+            inputContentType = MessageType.TEXT
+            showExpressionPicker = false
+            focusInputToken++
+        },
+        canMention = conversation.chatType == 2,
         onCopy = { msg ->
             clipboardManager.setText(AnnotatedString(msg.content.text))
             Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
@@ -940,7 +956,9 @@ fun ChatScreen(
                 isUploading = state.isUploadingImage,
                 uploadProgress = state.uploadProgress,
                 isLargeScreen = isLargeScreen,
-                hazeState = hazeState
+                hazeState = hazeState,
+                focusRequester = inputFocusRequester,
+                focusToken = focusInputToken
             )
             }
         }
@@ -3241,7 +3259,9 @@ private fun ChatInputBar(
     isUploading: Boolean,
     uploadProgress: Float,
     isLargeScreen: Boolean = false,
-    hazeState: dev.chrisbanes.haze.HazeState
+    hazeState: dev.chrisbanes.haze.HazeState,
+    focusRequester: FocusRequester? = null,
+    focusToken: Int = 0
 ) {
     val colors = MaterialTheme.colorScheme
     val hasText = value.isNotEmpty()
@@ -3254,6 +3274,10 @@ private fun ChatInputBar(
     var showMediaMenu by remember { mutableStateOf(false) }
     // 长按发送按钮弹出格式菜单（文本 / Markdown / HTML）
     var showFormatMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(focusToken) {
+        if (focusToken > 0) focusRequester?.requestFocus()
+    }
 
     // 整体悬浮胶囊 + 引用/编辑提示条共用同一块液态玻璃与统一圆角弧度，
     // 避免提示条是不透明色块、与下方玻璃输入框割裂。
@@ -3363,7 +3387,8 @@ private fun ChatInputBar(
                 maxLines = 5,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
                 decorationBox = { innerTextField ->
                     Box(contentAlignment = Alignment.TopStart) {
                         if (value.isEmpty()) {
@@ -3519,12 +3544,13 @@ private data class MenuConfig(
     val cornerDp: Float = 16f,
     val blur: Float = 1f,
     val glass: Boolean = true,
-    val order: String = "quote,copy,edit,repeat,select,recall"
+    val order: String = "quote,mention,copy,edit,repeat,select,recall"
 )
 
 /** 菜单动作回调集合 */
 private data class MessageMenuCallbacks(
     val onQuote: () -> Unit,
+    val onMention: () -> Unit,
     val onCopy: () -> Unit,
     val onEdit: () -> Unit,
     val onRecall: () -> Unit,
@@ -3544,6 +3570,7 @@ private data class MenuAction(
 /** 菜单全部可选动作的展示元信息（供设置页排序与预览共用） */
 internal val MENU_ACTION_META: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, String>> = listOf(
     Triple("quote", Icons.Default.Share, "引用"),
+    Triple("mention", Icons.Default.Person, "@TA"),
     Triple("copy", Icons.Default.Create, "复制"),
     Triple("edit", Icons.Default.Edit, "编辑"),
     Triple("repeat", Icons.Default.Add, "+1"),
@@ -3566,10 +3593,16 @@ private fun messageActions(
     message: ChatMessage,
     c: MessageMenuCallbacks,
     canModerate: Boolean,
+    canMention: Boolean,
     order: String
 ): List<MenuAction> {
     val actions = mutableListOf<MenuAction>()
     actions += MenuAction("quote", Icons.Default.Share, "引用", onClick = c.onQuote)
+    if (canMention && !message.isOutgoing && message.sender.name.isNotBlank() &&
+        message.contentType != MessageType.TIP && !message.isRecalled
+    ) {
+        actions += MenuAction("mention", Icons.Default.Person, "@TA", onClick = c.onMention)
+    }
     if (message.content.text.isNotBlank()) {
         actions += MenuAction("copy", Icons.Default.Create, "复制", onClick = c.onCopy)
     }
@@ -3599,6 +3632,8 @@ private fun messageActions(
 /** 消息菜单动作：由会话页提供具体行为（引用/复制/编辑/撤回） */
 private data class MessageMenuHandlers(
     val onQuote: (ChatMessage) -> Unit,
+    val onMention: (ChatMessage) -> Unit,
+    val canMention: Boolean = false,
     val onCopy: (ChatMessage) -> Unit,
     val onEdit: (ChatMessage) -> Unit,
     val onRecall: (ChatMessage) -> Unit,
@@ -3627,13 +3662,14 @@ private fun MessageMenuDropdown(
 
     val callbacks = MessageMenuCallbacks(
         onQuote = { handlers.onQuote(message); onDismissRequest() },
+        onMention = { handlers.onMention(message); onDismissRequest() },
         onCopy = { handlers.onCopy(message); onDismissRequest() },
         onEdit = { handlers.onEdit(message); onDismissRequest() },
         onRecall = { handlers.onRecall(message); onDismissRequest() },
         onSelect = { handlers.onSelect(message); onDismissRequest() },
         onRepeat = { handlers.onRepeat(message); onDismissRequest() }
     )
-    val actions = messageActions(message, callbacks, canModerate, menuConfig.order)
+    val actions = messageActions(message, callbacks, canModerate, handlers.canMention, menuConfig.order)
 
     var menuModifier = Modifier.widthIn(min = 184.dp)
     if (menuConfig.glass) menuModifier = menuModifier.menuGlassBackground(shape, menuConfig.blur)

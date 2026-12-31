@@ -381,6 +381,8 @@ data class PostItem(
     @SerialName("collectNum") val collectNum: Int = 0,
     @SerialName("isLiked") @Serializable(with = IntOrStringSerializer::class) var isLiked: Int = 0,
     @SerialName("isCollected") @Serializable(with = IntOrStringSerializer::class) var isCollected: Int = 0,
+    @SerialName("amountNum") val amountNum: Double = 0.0,
+    @SerialName("isReward") val isReward: Int = 0,
     @SerialName("isVip") val isVip: Int = 0
 )
 
@@ -504,6 +506,12 @@ data class ForwardMessageRequest(
     val msgId: String = "",
     val chatType: Int = 0,
     val receive: List<ForwardReceiveRequest> = emptyList()
+)
+
+@Serializable
+data class RewardPostRequest(
+    val postId: Long = 0L,
+    val amount: Double = 0.0
 )
 
 @Serializable
