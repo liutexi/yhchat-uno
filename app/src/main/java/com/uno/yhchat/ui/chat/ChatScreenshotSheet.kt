@@ -5,6 +5,8 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import com.uno.yhchat.ui.theme.chatBackgroundBlur
+import com.uno.yhchat.ui.theme.rememberChatBackgroundModel
 import com.uno.yhchat.ui.common.UnoMochiSheet
 import ui.feice.mochi.basic.MochiSheetDetent
 
@@ -398,8 +400,9 @@ private fun ScreenshotContent(
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (!backgroundUrl.isNullOrBlank()) {
+                val bgModel = rememberChatBackgroundModel(backgroundUrl, forceTransformation = true)
                 AsyncImage(
-                    model = backgroundUrl,
+                    model = bgModel,
                     contentDescription = null,
                     imageLoader = localImageLoader,
                     contentScale = ContentScale.Crop,

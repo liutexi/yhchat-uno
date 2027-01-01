@@ -97,6 +97,10 @@ import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.theme.overlayPageModifier
 import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import com.uno.yhchat.ui.theme.LocalChatBackgroundOpacity
+import com.uno.yhchat.ui.theme.DEFAULT_CHAT_BACKGROUND_BLUR
+import com.uno.yhchat.ui.theme.MAX_CHAT_BACKGROUND_BLUR_DP
+import com.uno.yhchat.ui.theme.chatBackgroundBlur
+import com.uno.yhchat.ui.theme.rememberChatBackgroundModel
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -310,6 +314,7 @@ fun SettingsScreen(
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
     val bubbleCornerRadius by settings.bubbleCornerRadiusFlow.collectAsState(initial = 18f)
+    val backgroundBlur by settings.chatBackgroundBlurFlow.collectAsState(initial = DEFAULT_CHAT_BACKGROUND_BLUR)
     val bubbleOpacity by settings.bubbleOpacityFlow.collectAsState(initial = 0.9f)
     val bubbleAvatarTheme by settings.bubbleAvatarThemeFlow.collectAsState(initial = true)
     val showMyBubbleAvatar by settings.showMyBubbleAvatarFlow.collectAsState(initial = true)
@@ -488,6 +493,10 @@ fun SettingsScreen(
                         largeScreenMode = largeScreenMode,
                         liquidGlassEnabled = liquidGlassEnabled,
                         motionIntensity = motionIntensity,
+                        backgroundBlur = backgroundBlur,
+                        onBackgroundBlur = { value ->
+                            scope.launch { settings.setChatBackgroundBlur(value) }
+                        },
                         onTheme = { openPage(PAGE_THEME_PREVIEW) },
                         onLoadingStyle = { openPage(PAGE_LOADING_STYLE) },
                         onBubble = { openPage(PAGE_BUBBLE_PREVIEW) },
@@ -1405,6 +1414,8 @@ private fun AppearanceContent(
     largeScreenMode: String,
     liquidGlassEnabled: Boolean,
     motionIntensity: Float,
+    backgroundBlur: Float = DEFAULT_CHAT_BACKGROUND_BLUR,
+    onBackgroundBlur: (Float) -> Unit = {},
     onTheme: () -> Unit,
     onLoadingStyle: () -> Unit,
     onBubble: () -> Unit,
@@ -1439,13 +1450,25 @@ private fun AppearanceContent(
     }
 
     MxGroupHeader("材质")
-    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
-        MxSettingsItem(
-            title = "液态玻璃",
-            subtitle = if (liquidGlassEnabled) "已开启 · 开关、模糊度与实时预览" else "关闭（使用普通纯色材质）",
-            isTop = isTop, isBottom = isBottom,
-            onClick = onGlassPreview, showArrow = true
-        )
+    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "液态玻璃",
+                subtitle = if (liquidGlassEnabled) "已开启 · 开关、模糊度与实时预览" else "关闭（使用普通纯色材质）",
+                isTop = isTop, isBottom = false,
+                onClick = onGlassPreview, showArrow = true
+            )
+            else -> MxSliderRow(
+                title = "背景模糊度",
+                value = backgroundBlur,
+                valueRange = 0f..MAX_CHAT_BACKGROUND_BLUR_DP,
+                steps = 39,
+                valueLabel = if (backgroundBlur <= 0f) "关闭" else "${backgroundBlur.roundToInt()} dp",
+                description = "数值越高，背景越柔焦；0 关闭模糊",
+                isTop = false, isBottom = isBottom,
+                onValueChange = onBackgroundBlur
+            )
+        }
     }
 
     MxGroupHeader("动效")
@@ -2392,12 +2415,13 @@ private fun PreviewChatBackground(
     val colors = MaterialTheme.colorScheme
     Box(modifier.fillMaxSize().background(colors.background)) {
         if (backgroundUrl.isNotBlank()) {
+            val bgModel = rememberChatBackgroundModel(backgroundUrl)
             AsyncImage(
-                model = backgroundUrl,
+                model = bgModel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alpha = LocalChatBackgroundOpacity.current,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier.matchParentSize().chatBackgroundBlur()
             )
         } else if (fallbackSamples) {
             Box(

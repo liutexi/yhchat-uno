@@ -1,7 +1,8 @@
 // ============================================================
 // Uno — ContactsScreen.kt
-// 通讯录界面：搜索框 + 下拉刷新 + 可折叠分组 + 联系人行。
-// 视觉风格与会话列表 / 设置页统一（morph 加载动画、卡片圆角）。
+// 通讯录：搜索框 + 下拉刷新 + mochi 分组列表 + 右侧字母索引条。
+// 联系人按姓名拼音首字母分组，行用 MochiListRow，分组卡片用 mochiListSection，
+// 索引条用 MochiIndexBar；分组标题可点击折叠/展开；配色跟随 Uno 主题。
 // ============================================================
 package com.uno.yhchat.ui.contacts
 
@@ -11,31 +12,27 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -46,27 +43,55 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Contact
+import com.uno.yhchat.data.model.ContactGroup
 import com.uno.yhchat.data.model.Conversation
-import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.common.unoMochiListColors
+import com.uno.yhchat.ui.theme.pageBackgroundColor
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.launch
+import ui.feice.mochi.list.LocalMochiListItemSpacing
+import ui.feice.mochi.list.MochiIndexBar
+import ui.feice.mochi.list.MochiIndexBarDefaults
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.mochiListSection
+import ui.feice.mochi.list.rows
+import java.text.Collator
+import java.util.Locale
+
+private val INDEX_LABELS = (('A'..'Z').map { it.toString() } + "#").toImmutableList()
+private val PINYIN_BOUNDARIES = arrayOf(
+    "阿", "八", "擦", "搭", "蛾", "发", "噶", "哈", "击", "喀", "垃", "妈",
+    "拿", "啪", "期", "然", "撒", "塌", "挖", "昔", "压", "匝"
+)
+private val PINYIN_LETTERS = "ABCDEFGHJKLMNPQRSTWXYZ"
+
+private data class ContactLetterSection(
+    val letter: String,
+    val contacts: List<Contact>
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,14 +111,21 @@ fun ContactsScreen(
     val viewModel: ContactsViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
-    val motionConfig = LocalMotionConfig.current
+    val listColors = unoMochiListColors()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var collapsedLetters by remember { mutableStateOf(emptySet<String>()) }
 
     LaunchedEffect(state.sessionExpired) {
         if (state.sessionExpired) onSessionExpired()
     }
 
-    // 搜索结果随 groups / query 变化重算
+    // 搜索结果随 groups / query 变化重算，再按姓名拼音首字母分组
     val groups = remember(state.groups, state.query) { viewModel.filteredGroups() }
+    val sections = remember(groups) { buildContactSections(groups) }
+    // 搜索时忽略折叠，保证结果可见
+    val collapsed = if (state.query.isNotBlank()) emptySet() else collapsedLetters
+    val allCollapsed = sections.isNotEmpty() && collapsed.containsAll(sections.map { it.letter })
 
     Column(
         modifier = modifier
@@ -105,13 +137,36 @@ fun ContactsScreen(
                 )
             )
     ) {
-        // 标题
-        Text(
-            text = "通讯录",
-            style = MaterialTheme.typography.headlineMedium,
-            color = colors.onBackground,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-        )
+        // 标题 + 全部折叠/展开
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "通讯录",
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.onBackground,
+                modifier = Modifier.weight(1f)
+            )
+            if (sections.isNotEmpty()) {
+                TextButton(
+                    onClick = {
+                        collapsedLetters = if (allCollapsed) {
+                            emptySet()
+                        } else {
+                            sections.map { it.letter }.toSet()
+                        }
+                    }
+                ) {
+                    Text(
+                        text = if (allCollapsed) "全部展开" else "全部折叠",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
 
         // 搜索框
         OutlinedTextField(
@@ -119,7 +174,7 @@ fun ContactsScreen(
             onValueChange = viewModel::onQueryChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 20.dp, vertical = 6.dp),
             placeholder = { Text("搜索好友 / 群聊 / 机器人") },
             leadingIcon = {
                 Icon(
@@ -195,21 +250,97 @@ fun ContactsScreen(
                 }
 
                 else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
-                    ) {
-                        items(groups, key = { it.title }) { group ->
-                            ContactGroupSection(
-                                group = group,
-                                expanded = state.expanded[group.title] ?: true,
-                                onToggle = { viewModel.toggleGroup(group.title) },
-                                onOpenChat = onOpenChat
-                            )
+                    Box(Modifier.fillMaxSize()) {
+                        // 左右等距，右侧空白正好容纳 20dp 的索引条，列表视觉居中
+                        CompositionLocalProvider(LocalMochiListItemSpacing provides 0.dp) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    start = MochiIndexBarDefaults.Width,
+                                    end = MochiIndexBarDefaults.Width,
+                                    top = 8.dp,
+                                    bottom = 32.dp
+                                )
+                            ) {
+                                sections.forEach { section ->
+                                    val expanded = section.letter !in collapsed
+                                    item(
+                                        key = "contact-header-${section.letter}",
+                                        contentType = "contact-header"
+                                    ) {
+                                        ContactSectionHeader(
+                                            letter = section.letter,
+                                            count = section.contacts.size,
+                                            expanded = expanded,
+                                            onToggle = {
+                                                collapsedLetters = if (expanded) {
+                                                    collapsedLetters + section.letter
+                                                } else {
+                                                    collapsedLetters - section.letter
+                                                }
+                                            }
+                                        )
+                                    }
+                                    if (expanded) {
+                                        mochiListSection(
+                                            key = "contact-${section.letter}",
+                                            colors = listColors
+                                        ) {
+                                            rows(
+                                                section.contacts,
+                                                key = { "${it.chatType}:${it.chatId}" }
+                                            ) { contact ->
+                                                MochiListRow(
+                                                    title = contact.name.ifBlank { "未知" },
+                                                    subtitle = "ID: ${contact.chatId}",
+                                                    leadingStyle = MochiListLeadingStyle.Tile,
+                                                    leadingSize = 44.dp,
+                                                    leading = {
+                                                        RemoteAvatar(
+                                                            url = contact.avatarUrl,
+                                                            size = 44.dp,
+                                                            contentDescription = contact.name
+                                                        )
+                                                    },
+                                                    trailing = { ContactPermissionBadge(contact.permissionLevel) },
+                                                    onClick = {
+                                                        onOpenChat(
+                                                            Conversation(
+                                                                chatId = contact.chatId,
+                                                                chatType = contact.chatType,
+                                                                name = contact.name,
+                                                                avatarUrl = contact.avatarUrl,
+                                                                isDoNotDisturb = contact.isDoNotDisturb
+                                                            )
+                                                        )
+                                                    },
+                                                    colors = listColors
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        item {
-                            Spacer(Modifier.height(24.dp))
+
+                        if (sections.isNotEmpty()) {
+                            MochiIndexBar(
+                                labels = INDEX_LABELS,
+                                onSelect = { index ->
+                                    val target = INDEX_LABELS[index]
+                                    // 目标字母无联系人时跳到其后最近的一个分组
+                                    val resolved = sections.firstOrNull { it.letter == target }
+                                        ?: sections.firstOrNull { INDEX_LABELS.indexOf(it.letter) >= index }
+                                        ?: sections.last()
+                                    // 目标分组被折叠时先展开，再按展开后的位置滚动到它的标题
+                                    val nextCollapsed = collapsedLetters - resolved.letter
+                                    collapsedLetters = nextCollapsed
+                                    val headerIndex = headerIndexOf(sections, nextCollapsed, resolved.letter)
+                                    scope.launch { listState.scrollToItem(headerIndex) }
+                                },
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
                         }
                     }
                 }
@@ -218,150 +349,117 @@ fun ContactsScreen(
     }
 }
 
+/** 分组标题在 LazyColumn 中的位置：每个分组一个标题项，展开时再占 contacts.size 个行项 */
+private fun headerIndexOf(
+    sections: List<ContactLetterSection>,
+    collapsed: Set<String>,
+    letter: String
+): Int {
+    var index = 0
+    for (section in sections) {
+        if (section.letter == letter) return index
+        index += 1 + if (section.letter in collapsed) 0 else section.contacts.size
+    }
+    return (index - 1).coerceAtLeast(0)
+}
+
 @Composable
-private fun ContactGroupSection(
-    group: com.uno.yhchat.data.model.ContactGroup,
+private fun ContactSectionHeader(
+    letter: String,
+    count: Int,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    onOpenChat: (Conversation) -> Unit
+    onToggle: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val rotation by animateFloatAsState(
+    val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        label = "group-expand"
+        label = "contact-section-arrow"
     )
-    val icon: ImageVector = when {
-        group.title.contains("群") -> Icons.AutoMirrored.Filled.List
-        group.title.contains("机器人") || group.title.contains("bot", true) -> Icons.Default.Build
-        else -> Icons.Default.Person
-    }
-
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-        // 分组标题（可折叠）
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(onClick = onToggle),
-            color = colors.surfaceContainerHigh
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = group.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "${group.contacts.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurfaceVariant
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = if (expanded) "收起" else "展开",
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp).rotate(rotation)
-                )
-            }
-        }
-
-        // 分组内容：直接条件渲染。滑动时不做 fadeThrough 动画，避免每个可见分组
-        // 在滚动过程中反复组合/测量造成掉帧；展开收起仍由箭头旋转提供反馈。
-        if (expanded) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = colors.surfaceContainerLow,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column {
-                    group.contacts.forEachIndexed { index, contact ->
-                        ContactRow(
-                            contact = contact,
-                            onClick = {
-                                onOpenChat(
-                                    Conversation(
-                                        chatId = contact.chatId,
-                                        chatType = contact.chatType,
-                                        name = contact.name,
-                                        avatarUrl = contact.avatarUrl,
-                                        isDoNotDisturb = contact.isDoNotDisturb
-                                    )
-                                )
-                            }
-                        )
-                        if (index < group.contacts.lastIndex) {
-                            HorizontalDivider(
-                                color = colors.outlineVariant.copy(alpha = 0.4f),
-                                modifier = Modifier.padding(start = 76.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContactRow(contact: Contact, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .clickable(onClick = onToggle)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RemoteAvatar(
-            url = contact.avatarUrl,
-            size = 48.dp,
-            contentDescription = contact.name
+        Text(
+            text = letter,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onSurfaceVariant
         )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = contact.name.ifBlank { "未知" },
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "ID: ${contact.chatId}",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "$count",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant.copy(alpha = 0.7f)
+        )
+        Spacer(Modifier.weight(1f))
+        Icon(
+            imageVector = Icons.Default.KeyboardArrowDown,
+            contentDescription = if (expanded) "折叠 $letter" else "展开 $letter",
+            tint = colors.onSurfaceVariant.copy(alpha = 0.75f),
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer { rotationZ = arrowRotation }
+        )
+    }
+}
+
+private fun buildContactSections(groups: List<ContactGroup>): List<ContactLetterSection> {
+    val all = groups.flatMap { it.contacts }
+    if (all.isEmpty()) return emptyList()
+    val collator = Collator.getInstance(Locale.CHINESE)
+    val grouped = all.groupBy { contact ->
+        contact.name.ifBlank { contact.chatId }.let { firstLetter(it, collator) }
+    }
+    return INDEX_LABELS.mapNotNull { letter ->
+        val list = grouped[letter]?.sortedWith(
+            Comparator { a: Contact, b: Contact ->
+                collator.compare(a.name.ifBlank { a.chatId }, b.name.ifBlank { b.chatId })
+            }
+        )
+        if (list.isNullOrEmpty()) null
+        else ContactLetterSection(letter, list)
+    }
+}
+
+/** 汉字按拼音首字母归入 A-Z，标点与数字归入 # */
+private fun firstLetter(name: String, collator: Collator): String {
+    val first = name.trim().firstOrNull()?.uppercaseChar() ?: return "#"
+    if (first in 'A'..'Z') return first.toString()
+    if (first in '0'..'9') return "#"
+    for (i in PINYIN_BOUNDARIES.indices) {
+        if (collator.compare(name, PINYIN_BOUNDARIES[i]) < 0) {
+            return PINYIN_LETTERS[i].toString()
         }
-        // 群权限标签
-        when (contact.permissionLevel) {
-            100 -> PermissionBadge("群主", colors.primaryContainer, colors.onPrimaryContainer)
-            2 -> PermissionBadge("管理员", colors.secondaryContainer, colors.onSecondaryContainer)
-        }
+    }
+    return "Z"
+}
+
+@Composable
+private fun ContactPermissionBadge(level: Int) {
+    val colors = MaterialTheme.colorScheme
+    when (level) {
+        100 -> PermissionBadge("群主", colors.primaryContainer, colors.onPrimaryContainer)
+        2 -> PermissionBadge("管理员", colors.secondaryContainer, colors.onSecondaryContainer)
     }
 }
 
 @Composable
-private fun PermissionBadge(text: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color) {
+private fun PermissionBadge(
+    text: String,
+    container: Color,
+    content: Color
+) {
     Surface(color = container, shape = MaterialTheme.shapes.small) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
-            color = content
+            color = content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

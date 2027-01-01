@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -88,12 +89,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -118,6 +122,7 @@ import com.uno.yhchat.ui.community.CommunityScreen
 import com.uno.yhchat.ui.community.PostDetailScreen
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
+import com.uno.yhchat.ui.common.UnoMetaballLink
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.CompositionLocalProvider
@@ -130,7 +135,11 @@ import kotlinx.coroutines.launch
 import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
 import com.uno.yhchat.ui.theme.LocalAppBackgroundUrl
 import com.uno.yhchat.ui.theme.LocalChatBackgroundOpacity
+import com.uno.yhchat.ui.theme.LocalChatBackgroundBlur
 import com.uno.yhchat.ui.theme.DEFAULT_CHAT_BACKGROUND_OPACITY
+import com.uno.yhchat.ui.theme.chatBackgroundBlur
+import com.uno.yhchat.ui.theme.rememberChatBackgroundModel
+import com.uno.yhchat.ui.theme.DEFAULT_CHAT_BACKGROUND_BLUR
 import com.uno.yhchat.ui.theme.overlayPageModifier
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.pageBackgroundColor
@@ -140,10 +149,13 @@ import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.common.isLargeScreenLayout
 import com.uno.yhchat.ui.mine.CoinRecordScreen
 import com.uno.yhchat.ui.mine.MineScreen
+import ui.feice.mochi.effect.content.MochiBlurRevealText
+import ui.feice.mochi.effect.content.MochiBlurRevealUnit
 import com.uno.yhchat.ui.settings.ChatBackgroundScreen
 import com.uno.yhchat.ui.settings.SettingsScreen
 import com.uno.yhchat.ui.share.SharePayload
 import com.uno.yhchat.ui.share.ShareSendScreen
+import com.uno.yhchat.ui.share.UnoMochiShareSheet
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.withTimeoutOrNull
 import ui.feice.mochi.basic.MochiTabBar
@@ -185,8 +197,9 @@ fun MainScreen(
     var addEntryContext by remember { mutableStateOf<Pair<Int, String>?>(null) }
     // 文章详情页：文章 ID，null=未打开（社区列表 / 会话链接 / 神必设置进入）
     var openPostId by remember { mutableStateOf<Long?>(null) }
-    // 独立「发送至」页面：来自文章分享或系统外部分享
+    // 分享面板（mochi）+ 多选「发送至」页面：来自文章分享或系统外部分享
     var pendingShare by remember { mutableStateOf<SharePayload?>(null) }
+    var shareMultiSelect by remember { mutableStateOf(false) }
     // 表情包详情页：表情包 ID，null=未打开（神必设置 ID 直达进入）
     var openStickerPackId by remember { mutableStateOf<Long?>(null) }
     // 资料保存成功后递增，通知「我的」页刷新
@@ -200,6 +213,8 @@ fun MainScreen(
         .collectAsState(initial = "")
     val chatBackgroundOpacity by UnoApplication.instance.settingsDataStore.chatBackgroundOpacityFlow
         .collectAsState(initial = DEFAULT_CHAT_BACKGROUND_OPACITY)
+    val chatBackgroundBlur by UnoApplication.instance.settingsDataStore.chatBackgroundBlurFlow
+        .collectAsState(initial = DEFAULT_CHAT_BACKGROUND_BLUR)
     val appBackgroundActive = backgroundScope == "all" && appBackgroundUrl.isNotBlank()
 
     LaunchedEffect(Unit) {
@@ -234,6 +249,7 @@ fun MainScreen(
         val incoming = sharePayload ?: return@LaunchedEffect
         onSharePayloadHandled()
         pendingShare = incoming
+        shareMultiSelect = false
     }
 
     // 大屏模式：设置里可强制手机布局；大屏时底部导航变侧边栏
@@ -251,6 +267,7 @@ fun MainScreen(
     // 返回键：先退背景页，再退聊天页/设置页，最后才退出 App
     BackHandler(enabled = pendingShare != null || openStickerPackId != null || coinRecordBalance != null || openPostId != null || bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || showAddConversation || openedChat != null || showSettings) {
         when {
+            shareMultiSelect -> shareMultiSelect = false
             pendingShare != null -> pendingShare = null
             openStickerPackId != null -> openStickerPackId = null
             coinRecordBalance != null -> coinRecordBalance = null
@@ -270,16 +287,19 @@ fun MainScreen(
     CompositionLocalProvider(
         LocalAppBackgroundEnabled provides appBackgroundActive,
         LocalAppBackgroundUrl provides appBackgroundUrl,
-        LocalChatBackgroundOpacity provides chatBackgroundOpacity
+        LocalChatBackgroundOpacity provides chatBackgroundOpacity,
+        LocalChatBackgroundBlur provides chatBackgroundBlur
     ) {
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // 应用范围为「所有页面」时，在最底层铺背景图；各页面按通透度透出，保证文字可读
+        // 应用范围为「所有页面」时，在最底层铺背景图；各页面按通透度透出，并同步应用模糊度
         if (appBackgroundActive) {
+            val bgUrl = resolveBackgroundUrl(appBackgroundUrl)
+            val bgModel = rememberChatBackgroundModel(bgUrl)
             AsyncImage(
-                model = resolveBackgroundUrl(appBackgroundUrl),
+                model = bgModel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier.matchParentSize().chatBackgroundBlur()
             )
         }
         AnimatedContent(
@@ -597,27 +617,44 @@ fun MainScreen(
             }
         }
 
-        // 独立「发送至」页面：文章分享 / 系统外部分享文件
+        // 多选「发送至」页面：从分享面板进入，返回时回到分享面板
         androidx.compose.animation.AnimatedContent(
-            targetState = pendingShare,
+            targetState = shareMultiSelect,
             transitionSpec = {
-                val forward = targetState != null
+                val forward = targetState
                 Motion.tabPushIn(forward, screenSlidePx, motionConfig) togetherWith
                     Motion.tabPushOut(forward, screenSlidePx, motionConfig)
             },
             label = "share-send-layer",
             modifier = Modifier.fillMaxSize().clipToBounds()
-        ) { share ->
-            if (share != null) {
+        ) { show ->
+            val share = pendingShare
+            if (show && share != null) {
                 ShareSendScreen(
                     payload = share,
-                    onBack = { pendingShare = null },
-                    onDone = { pendingShare = null },
+                    onBack = { shareMultiSelect = false },
+                    onDone = {
+                        shareMultiSelect = false
+                        pendingShare = null
+                    },
                     onSessionExpired = onSessionExpired,
                     modifier = overlayPageModifier()
                 )
             }
         }
+
+        // mochi 分享面板：半屏可拉全屏，近期联系人一键发送 + 操作列表
+        UnoMochiShareSheet(
+            visible = pendingShare != null && !shareMultiSelect,
+            payload = pendingShare,
+            onDismiss = { pendingShare = null },
+            onOpenMultiSelect = { shareMultiSelect = true },
+            onDone = {
+                shareMultiSelect = false
+                pendingShare = null
+            },
+            onSessionExpired = onSessionExpired
+        )
     }
     }
 }
@@ -672,6 +709,13 @@ private fun MainTabs(
     // 「发现」Tab 承载发现 / 湖畔两个页面：指示器在别的 Tab 时长按发现弹出选择器
     var discoverVariant by remember { mutableStateOf("discover") }
     var showDiscoverPicker by remember { mutableStateOf(false) }
+    // 融球连接：底部悬浮导航胶囊 ↔「打开发现」弹层
+    var navBarBounds by remember { mutableStateOf<Rect?>(null) }
+    var pickerBounds by remember { mutableStateOf<Rect?>(null) }
+    val metaballProgress = remember { Animatable(0f) }
+    LaunchedEffect(showDiscoverPicker) {
+        metaballProgress.animateTo(if (showDiscoverPicker) 1f else 0f, tween(180))
+    }
     val variantScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         discoverVariant = UnoApplication.instance.settingsDataStore.discoverVariantFlow.firstOrNull()
@@ -745,6 +789,14 @@ private fun MainTabs(
 
         // 小屏：内容区 + 悬浮底栏。内容区录制为 backdrop，悬浮栏在其外部采样（避免自引用）
         Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+            // 底栏与「打开发现」弹层之间的融球液态颈部
+            UnoMetaballLink(
+                primary = navBarBounds,
+                secondary = pickerBounds,
+                progress = metaballProgress.value,
+                color = colors.surfaceContainerHigh,
+                modifier = Modifier.fillMaxSize()
+            )
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 // 透明：各 Tab 页根部自带半透明页面底色，避免 Scaffold 与页面底色双层压暗背景
@@ -844,6 +896,7 @@ private fun MainTabs(
                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
                             )
                             .padding(bottom = 12.dp)
+                            .onGloballyPositioned { navBarBounds = it.boundsInRoot() }
                     ) { index, selected, _ ->
                         FloatingTabContent(
                             icon = navItems[index].first,
@@ -864,6 +917,7 @@ private fun MainTabs(
                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
                             )
                             .padding(bottom = 12.dp)
+                            .onGloballyPositioned { navBarBounds = it.boundsInRoot() }
                     )
                 }
             }
@@ -872,6 +926,7 @@ private fun MainTabs(
                 visible = showDiscoverPicker,
                 selected = discoverVariant,
                 bottomOffset = if (!isLargeScreen && floatingNavEnabled) 90.dp else 24.dp,
+                onBoundsChange = { pickerBounds = it },
                 onDismiss = { showDiscoverPicker = false },
                 onSelect = { variant ->
                     selectDiscoverVariant(variant)
@@ -888,10 +943,13 @@ private fun DiscoverVariantPicker(
     visible: Boolean,
     selected: String,
     bottomOffset: Dp,
+    onBoundsChange: (Rect?) -> Unit,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) { revealed = visible }
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(120)),
@@ -935,10 +993,13 @@ private fun DiscoverVariantPicker(
                         indication = null,
                         onClick = {}
                     )
+                    .onGloballyPositioned { onBoundsChange(it.boundsInRoot()) }
             ) {
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                    Text(
+                    MochiBlurRevealText(
                         text = "打开发现",
+                        visible = revealed,
+                        unit = MochiBlurRevealUnit.Character,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)

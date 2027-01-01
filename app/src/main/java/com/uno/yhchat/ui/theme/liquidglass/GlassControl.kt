@@ -9,6 +9,7 @@
 package com.uno.yhchat.ui.theme.liquidglass
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -25,6 +26,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
+import com.uno.yhchat.ui.theme.LocalChatBackgroundOpacity
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBlur
 import com.uno.yhchat.ui.theme.materialOutline
 import dev.chrisbanes.haze.HazeState
@@ -53,18 +55,30 @@ fun Modifier.glassControl(
     isInteractive: Boolean = true,
     surfaceAlpha: Float = 0.6f,
     staticHighlightAlpha: Float = 0f
-): Modifier =
-    if (useGlassBar && liquidBackdrop != null) {
+): Modifier {
+    // 背景通透度越高，底图越清晰，玻璃控件（尤其圆形悬浮按钮）容易被背景吞掉。
+    // 按通透度自动补一点表面不透明度与边缘高光：圆形按钮补偿更强，胶囊顶栏只轻微补偿。
+    val backgroundOpacity = LocalChatBackgroundOpacity.current
+    val isFloatingButton = shape == CircleShape
+    val effectiveSurfaceAlpha = (surfaceAlpha +
+        (1f - surfaceAlpha) * backgroundOpacity * if (isFloatingButton) 0.55f else 0.18f)
+        .coerceAtMost(0.92f)
+    val effectiveHighlightAlpha = if (isFloatingButton) {
+        (staticHighlightAlpha + backgroundOpacity * 0.22f).coerceAtMost(1f)
+    } else {
+        staticHighlightAlpha
+    }
+    return if (useGlassBar && liquidBackdrop != null) {
         val liquidGlassBlur = LocalLiquidGlassBlur.current
-        val color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = surfaceAlpha)
+        val color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = effectiveSurfaceAlpha)
         val animationScope = rememberCoroutineScope()
         val interactiveHighlight = remember(animationScope) {
             InteractiveHighlight(animationScope = animationScope)
         }
         drawBackdrop(
             backdrop = liquidBackdrop,
-            highlight = if (staticHighlightAlpha > 0f) {
-                { Highlight.Default.copy(alpha = staticHighlightAlpha) }
+            highlight = if (effectiveHighlightAlpha > 0f) {
+                { Highlight.Default.copy(alpha = effectiveHighlightAlpha) }
             } else {
                 null
             },
@@ -113,5 +127,6 @@ fun Modifier.glassControl(
         // 内容变化自动重录，首屏空列表会被缓存下来，导致消息一直显示不出来。
         materialOutline(shape)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = surfaceAlpha))
+            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = effectiveSurfaceAlpha))
     }
+}

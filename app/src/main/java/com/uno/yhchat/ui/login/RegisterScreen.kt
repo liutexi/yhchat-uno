@@ -74,6 +74,10 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.UnoTextField
 import com.uno.yhchat.ui.common.squircleShape
+import ui.feice.mochi.effect.content.MochiBlurRevealText
+import ui.feice.mochi.effect.content.MochiBlurRevealUnit
+import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiBlurVisibility
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -163,15 +167,20 @@ fun RegisterScreen(
             Spacer(Modifier.height(20.dp))
 
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
+                MochiBlurRevealText(
                     text = "注册账号",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
+                    visible = true,
+                    unit = MochiBlurRevealUnit.Character,
+                    staggerMillis = 45,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = colors.onBackground
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(
+                MochiBlurRevealText(
                     text = "使用手机号验证，创建你的云湖账号",
+                    visible = true,
+                    unit = MochiBlurRevealUnit.Word,
+                    staggerMillis = 40,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant
                 )
@@ -290,7 +299,7 @@ fun RegisterScreen(
                             },
                             enabled = canSendSms
                         ) {
-                            Text(
+                            MochiBlurText(
                                 text = when {
                                     state.sendingSms -> "发送中…"
                                     state.smsCooldown > 0 -> "${state.smsCooldown}s 后重发"
@@ -326,7 +335,7 @@ fun RegisterScreen(
                     },
                     trailingIcon = {
                         TextButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Text(
+                            MochiBlurText(
                                 text = if (passwordVisible) "隐藏" else "显示",
                                 style = MaterialTheme.typography.labelMedium
                             )
@@ -369,7 +378,7 @@ fun RegisterScreen(
                     )
                 )
 
-                if (confirmPassword.isNotEmpty() && confirmPassword != password) {
+                MochiBlurVisibility(visible = confirmPassword.isNotEmpty() && confirmPassword != password) {
                     Text(
                         text = "两次输入的密码不一致",
                         style = MaterialTheme.typography.bodySmall,
@@ -431,13 +440,12 @@ fun RegisterScreen(
                             color = colors.onPrimary,
                             modifier = Modifier.size(20.dp)
                         )
-                    } else {
-                        Text(
-                            text = "注 册",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Spacer(Modifier.width(8.dp))
                     }
+                    MochiBlurText(
+                        text = if (state.isLoading) "注册中…" else "注 册",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                    )
                 }
 
                 Text(

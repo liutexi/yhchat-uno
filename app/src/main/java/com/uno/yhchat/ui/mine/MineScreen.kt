@@ -67,6 +67,8 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
+import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiCounterText
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
@@ -346,6 +348,7 @@ private fun ProfileCard(
                     icon = Icons.Outlined.MonetizationOn,
                     label = "金币",
                     value = formatCoin(profile.coin),
+                    counter = true,
                     modifier = Modifier.weight(1f),
                     onClick = onOpenCoinRecords
                 )
@@ -360,6 +363,7 @@ private fun ProfileStat(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    counter: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
@@ -387,14 +391,22 @@ private fun ProfileStat(
                     color = colors.onSurfaceVariant,
                     maxLines = 1
                 )
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val valueStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                if (counter) {
+                    MochiCounterText(
+                        text = value,
+                        direction = 0,
+                        style = valueStyle,
+                        color = colors.onSurface
+                    )
+                } else {
+                    MochiBlurText(
+                        text = value,
+                        style = valueStyle,
+                        color = colors.onSurface,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

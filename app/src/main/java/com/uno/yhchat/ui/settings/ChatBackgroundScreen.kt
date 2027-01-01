@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Delete
 import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import com.uno.yhchat.ui.theme.DEFAULT_CHAT_BACKGROUND_OPACITY
+import com.uno.yhchat.ui.theme.DEFAULT_CHAT_BACKGROUND_BLUR
+import com.uno.yhchat.ui.theme.MAX_CHAT_BACKGROUND_BLUR_DP
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -89,6 +91,7 @@ fun ChatBackgroundScreen(
     val coroutineScope = rememberCoroutineScope()
     val scope by settings.backgroundScopeFlow.collectAsState(initial = "chats")
     val opacity by settings.chatBackgroundOpacityFlow.collectAsState(initial = DEFAULT_CHAT_BACKGROUND_OPACITY)
+    val blur by settings.chatBackgroundBlurFlow.collectAsState(initial = DEFAULT_CHAT_BACKGROUND_BLUR)
     var selectedScope by remember(scope) { mutableStateOf(scope) }
 
     val picker = rememberLauncherForActivityResult(
@@ -196,8 +199,20 @@ fun ChatBackgroundScreen(
                 valueLabel = "${(opacity * 100).roundToInt()}%",
                 description = "数值越高，聊天背景越清晰；0% 隐藏背景",
                 isTop = true,
-                isBottom = true,
+                isBottom = false,
                 onValueChange = { coroutineScope.launch { settings.setChatBackgroundOpacity(it) } }
+            )
+            // 背景模糊度：0~40 dp，与 Murexide 一致；作用于所有页面与预览
+            MxSliderRow(
+                title = "背景模糊度",
+                value = blur,
+                valueRange = 0f..MAX_CHAT_BACKGROUND_BLUR_DP,
+                steps = 39,
+                valueLabel = if (blur <= 0f) "关闭" else "${blur.roundToInt()} dp",
+                description = "数值越高，背景越柔焦；0 关闭模糊",
+                isTop = false,
+                isBottom = true,
+                onValueChange = { coroutineScope.launch { settings.setChatBackgroundBlur(it) } }
             )
 
             if (state.isLoading && state.backgrounds.isEmpty()) {

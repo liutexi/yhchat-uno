@@ -129,6 +129,8 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
 import com.uno.yhchat.ui.theme.LocalChatBackgroundOpacity
+import com.uno.yhchat.ui.theme.chatBackgroundBlur
+import com.uno.yhchat.ui.theme.rememberChatBackgroundModel
 import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import com.uno.yhchat.ui.theme.LocalHazeState
@@ -234,6 +236,8 @@ import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiOpenMode
 import ui.feice.mochi.basic.MochiPopoverBox
 import ui.feice.mochi.basic.MochiTrigger
+import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiMorphIcon
 import com.uno.yhchat.data.model.ForwardMessageRequest
 import com.uno.yhchat.data.model.ForwardReceiveRequest
 import com.uno.yhchat.data.network.ApiClient
@@ -688,11 +692,12 @@ fun ChatScreen(
                     // 这里不再重复叠加；仅聊天页范围时才在消息区单独铺云端背景图
                     if (!LocalAppBackgroundEnabled.current) {
                         state.chatBackgroundUrl?.let { bgUrl ->
+                            val bgModel = rememberChatBackgroundModel(resolveBackgroundUrl(bgUrl))
                             AsyncImage(
-                                model = resolveBackgroundUrl(bgUrl),
+                                model = bgModel,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.matchParentSize(),
+                                modifier = Modifier.matchParentSize().chatBackgroundBlur(),
                                 alpha = LocalChatBackgroundOpacity.current
                             )
                         }
@@ -812,12 +817,13 @@ fun ChatScreen(
                                 tint = colors.onSurface, modifier = Modifier.size(21.dp)
                             )
                         }
-                        Text(
+                        MochiBlurText(
                             text = "已选 ${selectedMessageIds.size} 条",
                             modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            ),
                             color = colors.onSurface
                         )
                         Box(
@@ -1166,7 +1172,7 @@ private fun ChatTopBar(
             Spacer(Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                MochiBlurText(
                     text = name.ifBlank { "会话" },
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 17.sp,
@@ -1174,16 +1180,14 @@ private fun ChatTopBar(
                         letterSpacing = (-0.1).sp
                     ),
                     color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1
                 )
                 Spacer(Modifier.height(1.dp))
-                Text(
+                MochiBlurText(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                     color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1
                 )
             }
 
@@ -1196,11 +1200,10 @@ private fun ChatTopBar(
                         .clickable(onClick = onToggleBoard),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = if (boardExpanded) "收起看板" else "展开看板",
+                    MochiMorphIcon(
+                        icon = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
+                        size = 22.dp
                     )
                 }
                 Spacer(Modifier.width(2.dp))
@@ -1307,22 +1310,20 @@ private fun FloatingChatTopBar(
                 )
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    MochiBlurText(
                         text = name.ifBlank { "会话" },
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp
                         ),
                         color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
-                    Text(
+                    MochiBlurText(
                         text = chatSubtitle(isGroup, memberCount),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                         color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
                 }
                 if (hasBoard) {
@@ -1334,11 +1335,10 @@ private fun FloatingChatTopBar(
                             .clickable(onClick = onToggleBoard),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = if (boardExpanded) "收起看板" else "展开看板",
+                        MochiMorphIcon(
+                            icon = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                             tint = colors.onSurface,
-                            modifier = Modifier.size(20.dp)
+                            size = 20.dp
                         )
                     }
                 }

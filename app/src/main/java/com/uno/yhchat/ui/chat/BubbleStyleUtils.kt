@@ -84,8 +84,22 @@ internal fun resolveBubbleShape(
         val safeRadius = cornerRadius.coerceIn(0f, 24f)
         val full = safeRadius.dp
         val small = (safeRadius / 4f).dp
+        // Murexide 原文通过 LocalLayoutDirection 镜像自己的气泡，Uno 直接按 outgoing 镜像圆角：
+        // 贴头像一侧（出边）收小圆角 / 组底收直角与尾巴衔接，另一侧保持大圆角。
         return if (standalone) {
-            RoundedCornerShape(full, full, full, small)
+            if (outgoing) RoundedCornerShape(full, full, small, full)
+            else RoundedCornerShape(full, full, full, small)
+        } else if (outgoing) {
+            RoundedCornerShape(
+                topStart = full,
+                topEnd = if (isGroupTop) full else small,
+                bottomEnd = when {
+                    isGroupBottom && isImage -> full
+                    isGroupBottom -> 0.dp
+                    else -> small
+                },
+                bottomStart = full
+            )
         } else {
             RoundedCornerShape(
                 topStart = if (isGroupTop) full else small,

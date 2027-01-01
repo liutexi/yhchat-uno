@@ -144,6 +144,8 @@ import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.basic.MochiDropdownDefaults
 import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiOpenMode
+import ui.feice.mochi.effect.content.MochiBlurRevealText
+import ui.feice.mochi.effect.content.MochiBlurRevealUnit
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
@@ -1113,8 +1115,11 @@ private fun ArticleTopBar(
 @Composable
 private fun ArticleHeader(post: PostItem, colors: androidx.compose.material3.ColorScheme) {
     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
-        Text(
-            post.title.ifBlank { "(无标题)" },
+        MochiBlurRevealText(
+            text = post.title.ifBlank { "(无标题)" },
+            visible = true,
+            unit = MochiBlurRevealUnit.Character,
+            staggerMillis = 18,
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = colors.onSurface
         )

@@ -75,6 +75,8 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_MENU_GLASS = booleanPreferencesKey("message_menu_glass")
         private val KEY_MENU_ORDER = stringPreferencesKey("message_menu_order")
         private val KEY_MENU_STYLE = stringPreferencesKey("message_menu_style")
+        // 分享面板（MochiShareSheet）：收藏的操作 id 顺序，逗号分隔
+        private val KEY_SHARE_ACTION_ORDER = stringPreferencesKey("share_action_order")
         // 左滑消息引用
         private val KEY_SWIPE_QUOTE = booleanPreferencesKey("swipe_quote")
         // 会话列表顶部模糊（滚动时透出模糊的列表内容）
@@ -83,6 +85,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_BACKGROUND_SCOPE = stringPreferencesKey("background_scope")
         private val KEY_APP_BACKGROUND_URL = stringPreferencesKey("app_background_url")
         private val KEY_CHAT_BACKGROUND_OPACITY = floatPreferencesKey("chat_background_opacity")
+        private val KEY_CHAT_BACKGROUND_BLUR = floatPreferencesKey("chat_background_blur")
         // 底栏 Tab 顺序：逗号分隔的页面索引，空表示默认 0,1,2,3,4
         private val KEY_BOTTOM_TAB_ORDER = stringPreferencesKey("bottom_tab_order")
         // 分块传输：大文件自动分块上传 / 分块大小（MiB）/ 触发阈值（MB）
@@ -341,6 +344,17 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setChatBackgroundOpacity(value: Float) {
         context.settingsStore.edit { it[KEY_CHAT_BACKGROUND_OPACITY] = value.coerceIn(0f, 1f) }
+    }
+
+    /** 聊天背景模糊半径（dp）：0f 关闭，最大 40f，与 Murexide 一致 */
+    val chatBackgroundBlurFlow: Flow<Float> = context.settingsStore.data.map {
+        (it[KEY_CHAT_BACKGROUND_BLUR] ?: 0f).takeIf { v -> v.isFinite() }?.coerceIn(0f, 40f) ?: 0f
+    }
+
+    suspend fun setChatBackgroundBlur(radius: Float) {
+        context.settingsStore.edit {
+            it[KEY_CHAT_BACKGROUND_BLUR] = radius.takeIf { v -> v.isFinite() }?.coerceIn(0f, 40f) ?: 0f
+        }
     }
 
     /** 底栏 Tab 与页面顺序：逗号分隔的页面索引，空表示默认 0,1,2,3,4 */
@@ -730,5 +744,14 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setDiscoverVariant(variant: String) {
         context.settingsStore.edit { it[KEY_DISCOVER_VARIANT] = variant }
+    }
+
+    /** 分享面板收藏的操作 id 顺序（逗号分隔，空表示未收藏） */
+    val shareActionOrderFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_SHARE_ACTION_ORDER] ?: ""
+    }
+
+    suspend fun setShareActionOrder(order: String) {
+        context.settingsStore.edit { it[KEY_SHARE_ACTION_ORDER] = order }
     }
 }

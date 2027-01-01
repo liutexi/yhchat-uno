@@ -85,6 +85,9 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.BrandLogo
+import ui.feice.mochi.effect.content.MochiBlurRevealText
+import ui.feice.mochi.effect.content.MochiBlurRevealUnit
+import ui.feice.mochi.effect.content.MochiBlurText
 
 /**
  * 登录界面。
@@ -168,17 +171,22 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Text(
+                MochiBlurRevealText(
                     text = "欢迎登录",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
+                    visible = true,
+                    unit = MochiBlurRevealUnit.Character,
+                    staggerMillis = 45,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = colors.onBackground
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                Text(
+                MochiBlurRevealText(
                     text = "选择适合你的方式登录云湖账号",
+                    visible = true,
+                    unit = MochiBlurRevealUnit.Word,
+                    staggerMillis = 40,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant
                 )
@@ -350,7 +358,7 @@ fun LoginScreen(
                                 },
                                 trailingIcon = {
                                     TextButton(onClick = { passwordVisible = !passwordVisible }) {
-                                        Text(
+                                        MochiBlurText(
                                             text = if (passwordVisible) "隐藏" else "显示",
                                             style = MaterialTheme.typography.labelMedium
                                         )
@@ -495,13 +503,12 @@ fun LoginScreen(
                             color = colors.onPrimary,
                             modifier = Modifier.size(20.dp)
                         )
-                    } else {
-                        Text(
-                            text = "登 录",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Spacer(Modifier.width(8.dp))
                     }
+                    MochiBlurText(
+                        text = if (state.isLoading) "登录中…" else "登 录",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))

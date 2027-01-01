@@ -60,18 +60,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.Contact
-import com.uno.yhchat.data.network.ApiClient
-import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.SessionExpiredException
-import com.uno.yhchat.proto.AddressBookListRequest
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.theme.materialOutline
 import com.uno.yhchat.ui.theme.pageBackgroundColor
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 import androidx.compose.animation.core.animateDpAsState
 
 
@@ -105,18 +100,7 @@ fun ShareSendScreen(
         loading = true
         error = null
         try {
-            val token = UnoApplication.instance.tokenDataStore.tokenFlow.firstOrNull()
-            if (token.isNullOrBlank()) throw SessionExpiredException()
-            val body = AddressBookListRequest.newBuilder().build()
-                .toByteArray()
-                .toRequestBody("application/x-protobuf".toMediaType())
-            val resp = ApiClient.apiService.getAddressBookList(token, body)
-            if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
-            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code()}")
-            val bytes = resp.body()?.bytes() ?: throw IllegalStateException("响应为空")
-            contacts = ProtoDecoder.decodeAddressBook(bytes).getOrThrow()
-                .flatMap { it.contacts }
-                .distinctBy { it.chatType to it.chatId }
+            contacts = loadShareContacts()
         } catch (e: SessionExpiredException) {
             onSessionExpired()
         } catch (e: Exception) {

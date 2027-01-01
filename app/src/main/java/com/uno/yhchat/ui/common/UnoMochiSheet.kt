@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ui.feice.mochi.basic.MochiShareSheetColors
+import ui.feice.mochi.basic.MochiShareSheetDefaults
 import ui.feice.mochi.basic.MochiSheet
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.rememberMochiSheetState
@@ -73,4 +75,20 @@ fun UnoMochiSheet(
         }
         content()
     }
+}
+
+/** Uno 配色的 mochi 分享面板配色：跟随主题，深浅色自适应。 */
+@Composable
+fun unoMochiShareSheetColors(): MochiShareSheetColors {
+    val scheme = MaterialTheme.colorScheme
+    return MochiShareSheetDefaults.colors(
+        sheetBackground = scheme.surfaceContainerLow,
+        title = scheme.onSurface,
+        subtitle = scheme.onSurfaceVariant,
+        accent = scheme.primary,
+        destructive = scheme.error,
+        thumbnailContainer = scheme.surfaceContainerHigh,
+        targetContainer = scheme.surfaceContainerHigh,
+        divider = scheme.outlineVariant.copy(alpha = 0.42f)
+    )
 }

@@ -29,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import ui.feice.mochi.effect.content.MochiBlurRevealText
+import ui.feice.mochi.effect.content.MochiBlurRevealUnit
 
 /**
  * 全屏启动动画叠加层。
@@ -108,16 +110,23 @@ fun LaunchAnimationOverlay(
         ) {
             BrandLogo(size = 88.dp)
             Spacer(Modifier.height(18.dp))
-            Text(
+            MochiBlurRevealText(
                 text = "Uno",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = colors.onSurface,
-                fontSize = 30.sp
+                visible = true,
+                unit = MochiBlurRevealUnit.Character,
+                staggerMillis = 70,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 30.sp
+                ),
+                color = colors.onSurface
             )
             Spacer(Modifier.height(4.dp))
-            Text(
+            MochiBlurRevealText(
                 text = "for Yhchat",
+                visible = true,
+                unit = MochiBlurRevealUnit.Character,
+                staggerMillis = 36,
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant
             )
