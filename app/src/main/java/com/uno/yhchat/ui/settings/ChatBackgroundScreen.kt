@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.theme.resolveBackgroundUrl
+import com.uno.yhchat.ui.theme.DEFAULT_CHAT_BACKGROUND_OPACITY
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +52,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +66,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ChatBackground
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,7 +86,9 @@ fun ChatBackgroundScreen(
     val viewModel: ChatBackgroundViewModel = viewModel()
     val state by viewModel.uiState.collectAsState()
     val settings = remember { UnoApplication.instance.settingsDataStore }
+    val coroutineScope = rememberCoroutineScope()
     val scope by settings.backgroundScopeFlow.collectAsState(initial = "chats")
+    val opacity by settings.chatBackgroundOpacityFlow.collectAsState(initial = DEFAULT_CHAT_BACKGROUND_OPACITY)
     var selectedScope by remember(scope) { mutableStateOf(scope) }
 
     val picker = rememberLauncherForActivityResult(
@@ -179,6 +185,19 @@ fun ChatBackgroundScreen(
                 fontSize = 12.sp,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+            )
+
+            // 背景通透度：0% 隐藏背景，100% 清晰显示；全局作用于聊天页、全局页面与设置预览
+            MxSliderRow(
+                title = "背景通透度",
+                value = opacity,
+                valueRange = 0f..1f,
+                steps = 9,
+                valueLabel = "${(opacity * 100).roundToInt()}%",
+                description = "数值越高，聊天背景越清晰；0% 隐藏背景",
+                isTop = true,
+                isBottom = true,
+                onValueChange = { coroutineScope.launch { settings.setChatBackgroundOpacity(it) } }
             )
 
             if (state.isLoading && state.backgrounds.isEmpty()) {

@@ -126,6 +126,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
+import com.uno.yhchat.ui.theme.LocalChatBackgroundOpacity
 import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import com.uno.yhchat.ui.theme.LocalHazeState
@@ -243,16 +244,17 @@ import com.uno.yhchat.ui.common.LatexMarkdown
 import com.uno.yhchat.ui.common.avatarImageUrl
 import com.uno.yhchat.ui.common.videoDisplayUrl
 import com.uno.yhchat.ui.common.AppLoadingIndicator
+import com.uno.yhchat.ui.common.formatBubbleTime
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.AvatarBubbleTheme
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 private val AvatarSize = 36.dp
 private val BubbleMaxWidth = 272.dp
+// 消息列表入场/位移动画规格：提到顶层复用，避免每条消息重组时重复分配
+private val MessagePlacementSpec =
+    androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(220, easing = FastOutSlowInEasing)
+private val MessageFadeOutSpec = androidx.compose.animation.core.tween<Float>(120)
 /** HTML 富卡片气泡：比普通文本宽，容纳图片+文字的横向卡片布局 */
 private val HtmlBubbleMaxWidth = 340.dp
 
@@ -683,7 +685,7 @@ fun ChatScreen(
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.matchParentSize(),
-                                alpha = 0.25f
+                                alpha = LocalChatBackgroundOpacity.current
                             )
                         }
                     }
@@ -1007,6 +1009,7 @@ fun ChatScreen(
                         appBackgroundUrl.ifBlank { state.chatBackgroundUrl }
                     else state.chatBackgroundUrl
                 ),
+                backgroundOpacity = LocalChatBackgroundOpacity.current,
                 onDismiss = { showScreenshotSheet = false }
             )
         }
@@ -1425,10 +1428,14 @@ private fun MessageList(
     // reverseLayout：index 0 贴在底部；最旧的消息在 ordered 的最后一个
     val ordered = remember(messages) { messages.asReversed() }
     val isMx = LocalBubbleStyle.current == BubbleStyle.MX
-    val floatingItems = remember(ordered) { ordered.map { FloatingAvatarItemData(it) } }
+    // 仅 MX 气泡风格使用悬浮头像层；默认 Uno / Classic 跳过整表包装与锚点清理
+    val floatingItems = remember(ordered, isMx) {
+        if (isMx) ordered.map { FloatingAvatarItemData(it) } else emptyList()
+    }
     // 实测每条消息在列表容器内的纵向位置，供悬浮头像精确吸附（不依赖 reverseLayout 的 offset 语义）
     val avatarAnchors = remember { mutableStateMapOf<String, FloatingAvatarAnchor>() }
-    LaunchedEffect(ordered) {
+    LaunchedEffect(ordered, isMx) {
+        if (!isMx) return@LaunchedEffect
         val activeIds = ordered.mapTo(HashSet()) { it.msgId }
         avatarAnchors.keys.retainAll(activeIds)
     }
@@ -1505,7 +1512,8 @@ private fun MessageList(
         ) {
             itemsIndexed(
                 items = ordered,
-                key = { _, message -> message.msgId }
+                key = { _, message -> message.msgId },
+                contentType = { _, message -> message.contentType }
             ) { index, message ->
                 val older = ordered.getOrNull(index + 1)   // 更早的一条（视觉更上）
                 val newer = ordered.getOrNull(index - 1)   // 更新的（时间更新、视觉更下）
@@ -1519,8 +1527,8 @@ private fun MessageList(
                 MessageRow(
                     modifier = Modifier.animateItem(
                         fadeInSpec = null,
-                        placementSpec = tween(220, easing = FastOutSlowInEasing),
-                        fadeOutSpec = tween(120)
+                        placementSpec = MessagePlacementSpec,
+                        fadeOutSpec = MessageFadeOutSpec
                     ),
                     message = message,
                     isGroupTop = isGroupTop,
@@ -3903,15 +3911,4 @@ private fun ChatHint(
             }
         }
     }
-}
-
-/** 气泡里的时间：同一天只给 HH:mm，跨天补上日期 */
-private fun formatBubbleTime(timestampMs: Long): String {
-    if (timestampMs <= 0L) return ""
-    val now = Calendar.getInstance()
-    val target = Calendar.getInstance().apply { timeInMillis = timestampMs }
-    val sameDay = now.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
-            now.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
-    val pattern = if (sameDay) "HH:mm" else "MM-dd HH:mm"
-    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(timestampMs))
 }

@@ -375,7 +375,7 @@ fun ChatListScreen(
                                 )
                             }
                         }
-                        items(state.items) { conversation ->
+                        items(state.items, key = { it.chatId }) { conversation ->
                             ConversationRow(
                                 conversation = conversation,
                                 onClick = { onOpenChat(conversation) }

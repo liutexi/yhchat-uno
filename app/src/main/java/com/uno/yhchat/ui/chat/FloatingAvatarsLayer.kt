@@ -135,11 +135,6 @@ internal fun computeFloatingAvatarPlacements(
     val maxY = (listHeightPx - composerHeightPx.coerceAtLeast(0)).toFloat()
     if (maxY <= avatarSizePx) return emptyList()
 
-    val visibleIds = HashSet<String>()
-    for (info in visible) {
-        items.getOrNull(info.index)?.message?.msgId?.let { visibleIds.add(it) }
-    }
-
     class Group(
         val senderId: String,
         val isMine: Boolean,
@@ -151,11 +146,13 @@ internal fun computeFloatingAvatarPlacements(
     val groups = ArrayList<Group>()
     var currentGroup: Group? = null
 
-    // items 为视觉从下到上（最新 → 更早），与 visible 顺序一致
-    for (item in items) {
+    // 只遍历当前可见项（通常 10~20 条），避免滚动时每帧扫描全量历史消息。
+    // visibleItemsInfo 的 index 与 items 顺序一致（视觉从下到上：最新 → 更早）。
+    for (info in visible) {
+        val item = items.getOrNull(info.index) ?: continue
         val message = item.message
         // 9 = 系统提示消息（TIP），居中胶囊，不参与悬浮头像分组
-        if (message.msgId !in visibleIds || message.contentType == 9) {
+        if (message.contentType == 9) {
             currentGroup = null
             continue
         }

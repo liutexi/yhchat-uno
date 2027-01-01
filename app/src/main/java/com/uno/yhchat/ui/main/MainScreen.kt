@@ -129,6 +129,8 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
 import com.uno.yhchat.ui.theme.LocalAppBackgroundUrl
+import com.uno.yhchat.ui.theme.LocalChatBackgroundOpacity
+import com.uno.yhchat.ui.theme.DEFAULT_CHAT_BACKGROUND_OPACITY
 import com.uno.yhchat.ui.theme.overlayPageModifier
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.pageBackgroundColor
@@ -196,6 +198,8 @@ fun MainScreen(
         .collectAsState(initial = "chats")
     val appBackgroundUrl by UnoApplication.instance.settingsDataStore.appBackgroundUrlFlow
         .collectAsState(initial = "")
+    val chatBackgroundOpacity by UnoApplication.instance.settingsDataStore.chatBackgroundOpacityFlow
+        .collectAsState(initial = DEFAULT_CHAT_BACKGROUND_OPACITY)
     val appBackgroundActive = backgroundScope == "all" && appBackgroundUrl.isNotBlank()
 
     LaunchedEffect(Unit) {
@@ -265,16 +269,16 @@ fun MainScreen(
 
     CompositionLocalProvider(
         LocalAppBackgroundEnabled provides appBackgroundActive,
-        LocalAppBackgroundUrl provides appBackgroundUrl
+        LocalAppBackgroundUrl provides appBackgroundUrl,
+        LocalChatBackgroundOpacity provides chatBackgroundOpacity
     ) {
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // 应用范围为「所有页面」时，在最底层铺背景图；各页面按统一比例透出，保证文字可读
+        // 应用范围为「所有页面」时，在最底层铺背景图；各页面按通透度透出，保证文字可读
         if (appBackgroundActive) {
             AsyncImage(
                 model = resolveBackgroundUrl(appBackgroundUrl),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alpha = 0.9f,
                 modifier = Modifier.matchParentSize()
             )
         }
@@ -326,7 +330,8 @@ fun MainScreen(
                                 },
                                 onOpenPost = { openPostId = it },
                                 onOpenStickerPack = { openStickerPackId = it },
-                                onReplayOnboarding = onReplayOnboarding
+                                onReplayOnboarding = onReplayOnboarding,
+                                backgroundRefreshToken = bgRefreshToken
                             )
                         }
                     } else {
@@ -564,6 +569,7 @@ fun MainScreen(
                     postId = id,
                     onBack = { openPostId = null },
                     onSharePost = { pendingShare = SharePayload.Post(it) },
+                    onOpenPost = { openPostId = it },
                     onSessionExpired = onSessionExpired,
                     modifier = overlayPageModifier()
                 )
@@ -706,7 +712,7 @@ private fun MainTabs(
         // 大屏：侧边导航栏
         if (isLargeScreen) {
             NavigationRail(
-                containerColor = colors.surface,
+                containerColor = pageBackgroundColor(colors.surface),
                 modifier = Modifier.fillMaxHeight()
             ) {
                 Spacer(Modifier.height(16.dp))
@@ -741,7 +747,8 @@ private fun MainTabs(
         Box(modifier = Modifier.fillMaxSize().weight(1f)) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = pageBackgroundColor(),
+                // 透明：各 Tab 页根部自带半透明页面底色，避免 Scaffold 与页面底色双层压暗背景
+                containerColor = Color.Transparent,
                 bottomBar = {
                     // 悬浮底栏开启时浮在内容之上，不占 Scaffold 槽位；
                     // 关闭后换成标准底部导航，让内容区自动让出空间（大屏用侧边栏，不叠加）。
@@ -1123,7 +1130,7 @@ private fun StandardNavBar(
         unselectedTextColor = colors.onSurfaceVariant
     )
     NavigationBar(
-        containerColor = colors.surfaceContainer,
+        containerColor = pageBackgroundColor(colors.surfaceContainer),
         tonalElevation = 0.dp
     ) {
         items.forEach { (icon, label, index) ->

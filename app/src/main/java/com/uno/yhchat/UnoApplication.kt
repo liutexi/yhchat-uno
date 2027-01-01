@@ -15,12 +15,15 @@ import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.decode.VideoFrameDecoder
+import coil.disk.DiskCache
 import com.uno.yhchat.data.local.FontRepository
 import com.uno.yhchat.data.local.SettingsDataStore
 import com.uno.yhchat.data.local.TokenDataStore
 import com.uno.yhchat.data.network.RealtimeController
 import com.uno.yhchat.data.network.StickerRepository
 import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.TimeUnit
 
 class UnoApplication : Application(), ImageLoaderFactory {
 
@@ -54,6 +57,8 @@ class UnoApplication : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .okHttpClient {
             OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
                 .addInterceptor { chain ->
                     val request = chain.request().newBuilder()
                         // 云湖官方客户端的来源页，CDN 白名单里认这个
@@ -69,6 +74,15 @@ class UnoApplication : Application(), ImageLoaderFactory {
                 }
                 .build()
         }
+        // 显式磁盘缓存 + 忽略 CDN 的 no-cache 响应头：头像/表情/背景二次进入与列表回滚
+        // 直接命中本地解码，避免重复网络请求与滚动时闪烁。
+        .diskCache {
+            DiskCache.Builder()
+                .directory(File(cacheDir, "coil_image_cache"))
+                .maxSizeBytes(256L * 1024 * 1024)
+                .build()
+        }
+        .respectCacheHeaders(false)
         // 动态头像：GIF / Animated WebP / 视频首帧。
         // ImageDecoderDecoder（API 28+）能播 GIF + Animated WebP，低版本退回 GifDecoder；
         // VideoFrameDecoder 让 mp4 类动态头像至少显示出首帧，而不是一片空白。

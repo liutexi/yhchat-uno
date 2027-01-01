@@ -29,6 +29,10 @@ private data class NodeContext(
 
 private val styleBlockRegex = Regex("(?is)<style\\b[^>]*>(.*?)</style\\s*>")
 private val cssAttrRegex = Regex("""\[\s*([\w-]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))\s*)?\]""")
+private val simpleSelectorRegex = Regex("(?:[A-Za-z][\\w-]*|\\*)?(?:[.#][\\w-]+)*")
+private val selectorTagRegex = Regex("^[A-Za-z][\\w-]*")
+private val selectorClassRegex = Regex("\\.([\\w-]+)")
+private val selectorIdRegex = Regex("#([\\w-]+)")
 internal fun parseHtmlTree(html: String): HtmlNode.Element {
     val (htmlWithoutStyles, styleBlocks) = extractStyleBlocks(html)
     val cssRules = parseCssRules(styleBlocks)
@@ -160,10 +164,10 @@ private fun parseSelectorPart(rawPart: String): SelectorPart? {
     }
     val simple = rawPart.replace(cssAttrRegex, "")
     // Unsupported pseudo-classes/combinators must not silently become unconditional selectors.
-    if (!simple.matches(Regex("(?:[A-Za-z][\\w-]*|\\*)?(?:[.#][\\w-]+)*"))) return null
-    val tag = Regex("^[A-Za-z][\\w-]*").find(simple)?.value?.lowercase()
-    val classes = Regex("\\.([\\w-]+)").findAll(simple).map { it.groupValues[1] }.toSet()
-    val ids = Regex("#([\\w-]+)").findAll(simple).map { it.groupValues[1] }.toSet()
+    if (!simple.matches(simpleSelectorRegex)) return null
+    val tag = selectorTagRegex.find(simple)?.value?.lowercase()
+    val classes = selectorClassRegex.findAll(simple).map { it.groupValues[1] }.toSet()
+    val ids = selectorIdRegex.findAll(simple).map { it.groupValues[1] }.toSet()
     if (simple.isEmpty() && attrPresence.isEmpty()) return null
     return SelectorPart(tag = tag, ids = ids, classes = classes, attrPresence = attrPresence, attrEquals = attrEquals)
 }

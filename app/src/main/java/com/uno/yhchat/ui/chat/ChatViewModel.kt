@@ -325,13 +325,16 @@ class ChatViewModel(
                 // 仅对方发来的新消息才顶上去，自己的消息由 lastSentMsgId 处理
                 if (!message.isOutgoing) incomingId = message.msgId
             }
-            // 新消息 msgSeq 通常最大，直接追加即可保持有序；只有在乱序插入时才全量排序。
-            // 避免每条 WS 消息都触发 O(n log n) 排序，减少主线程开销与新消息顶起的卡顿。
-            val sorted = if (index >= 0 || (list.size >= 2 && list[list.size - 2].msgSeq > list[list.size - 1].msgSeq)) {
-                list.sortedBy { it.msgSeq }
+            // 新消息 msgSeq 通常最大，直接追加即可保持有序；只有在顺序真的被打乱时才全量排序。
+            // 编辑推送（index >= 0）通常 seq 不变，跳过排序可避免主线程 O(n log n) 开销。
+            val needsSort = if (index >= 0) {
+                val seq = list[index].msgSeq
+                (index > 0 && list[index - 1].msgSeq > seq) ||
+                        (index < list.lastIndex && seq > list[index + 1].msgSeq)
             } else {
-                list
+                list.size >= 2 && list[list.size - 2].msgSeq > list[list.size - 1].msgSeq
             }
+            val sorted = if (needsSort) list.sortedBy { it.msgSeq } else list
             state.copy(
                 messages = sorted,
                 lastIncomingMsgId = incomingId ?: state.lastIncomingMsgId
@@ -344,10 +347,11 @@ class ChatViewModel(
         _uiState.update { state ->
             val index = state.messages.indexOfFirst { it.msgId == msgId }
             val messages = if (index >= 0) {
-                state.messages.mapIndexed { i, msg ->
-                    if (i == index) msg.copy(content = msg.content.copy(text = msg.content.text + content))
-                    else msg
-                }
+                // 流式追加可能每秒数十次，原位替换避免 mapIndexed 的整表遍历与临时对象
+                val list = state.messages.toMutableList()
+                val old = list[index]
+                list[index] = old.copy(content = old.content.copy(text = old.content.text + content))
+                list
             } else {
                 state.messages + ChatMessage(
                     msgId = msgId,
@@ -365,21 +369,17 @@ class ChatViewModel(
 
     private fun markRecalled(msgId: String) {
         _uiState.update { state ->
-            state.copy(
-                messages = state.messages.map {
-                    if (it.msgId == msgId && !it.isRecalled) {
-                        // WS 只推 msgId，没有撤回时间，用当前时间作标记；
-                        // 历史消息的撤回时间由 ProtoDecoder 从字段8还原。
-                        it.copy(
-                            recallTimestampMs = System.currentTimeMillis(),
-                            isSending = false,
-                            isFailed = false
-                        )
-                    } else {
-                        it
-                    }
-                }
+            val index = state.messages.indexOfFirst { it.msgId == msgId && !it.isRecalled }
+            if (index < 0) return@update state
+            val list = state.messages.toMutableList()
+            // WS 只推 msgId，没有撤回时间，用当前时间作标记；
+            // 历史消息的撤回时间由 ProtoDecoder 从字段8还原。
+            list[index] = list[index].copy(
+                recallTimestampMs = System.currentTimeMillis(),
+                isSending = false,
+                isFailed = false
             )
+            state.copy(messages = list)
         }
     }
 
@@ -1087,11 +1087,11 @@ class ChatViewModel(
 
     private fun updateMessage(msgId: String, block: (ChatMessage) -> ChatMessage) {
         _uiState.update { state ->
-            state.copy(
-                messages = state.messages.map {
-                    if (it.msgId == msgId) block(it) else it
-                }
-            )
+            val index = state.messages.indexOfFirst { it.msgId == msgId }
+            if (index < 0) return@update state
+            val list = state.messages.toMutableList()
+            list[index] = block(list[index])
+            state.copy(messages = list)
         }
     }
 

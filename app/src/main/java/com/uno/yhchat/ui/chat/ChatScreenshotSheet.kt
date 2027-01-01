@@ -124,6 +124,7 @@ fun ChatScreenshotSheet(
     isDay: Boolean,
     myAvatarUrl: String,
     backgroundUrl: String? = null,
+    backgroundOpacity: Float = 0.28f,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -307,7 +308,8 @@ fun ChatScreenshotSheet(
                                             bubbleOpacity = bubbleOpacity,
                                             isDay = isDay,
                                             myAvatarUrl = myAvatarUrl,
-                                            backgroundUrl = backgroundUrl
+                                            backgroundUrl = backgroundUrl,
+                                            backgroundOpacity = backgroundOpacity
                                         )
                                     }
                                 }
@@ -371,7 +373,8 @@ private fun ScreenshotContent(
     bubbleOpacity: Float,
     isDay: Boolean,
     myAvatarUrl: String,
-    backgroundUrl: String? = null
+    backgroundUrl: String? = null,
+    backgroundOpacity: Float = 0.28f
 ) {
     val colors = MaterialTheme.colorScheme
     val anonymousCache = remember { mutableMapOf<String, String>() }
@@ -400,7 +403,7 @@ private fun ScreenshotContent(
                     contentDescription = null,
                     imageLoader = localImageLoader,
                     contentScale = ContentScale.Crop,
-                    alpha = 0.28f,
+                    alpha = backgroundOpacity,
                     modifier = Modifier.matchParentSize()
                 )
             }

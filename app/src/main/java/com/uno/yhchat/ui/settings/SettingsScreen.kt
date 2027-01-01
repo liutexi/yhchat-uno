@@ -93,6 +93,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.HorizontalDivider
 import com.uno.yhchat.ui.theme.pageBackgroundColor
+import com.uno.yhchat.ui.theme.overlayPageModifier
+import com.uno.yhchat.ui.theme.resolveBackgroundUrl
+import com.uno.yhchat.ui.theme.LocalChatBackgroundOpacity
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -286,6 +289,7 @@ fun SettingsScreen(
     onOpenPost: (Long) -> Unit = {},
     onOpenStickerPack: (Long) -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
+    backgroundRefreshToken: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -320,7 +324,6 @@ fun SettingsScreen(
     val floatingTopBar by settings.floatingTopBarFlow.collectAsState(initial = false)
     val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
     val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
-    val wsState by WebSocketManager.getInstance().state.collectAsState()
 
     // 自身头像（气泡预览里「我方」用真实头像）
     var myAvatarUrl by remember { mutableStateOf("") }
@@ -334,6 +337,28 @@ fun SettingsScreen(
                     myAvatarUrl = ProtoDecoder.decodeUserInfo(bytes).getOrNull()?.avatarUrl.orEmpty()
                 }
             }
+        }
+    }
+
+    // 当前聊天背景：与聊天页一致，优先全局生效背景，否则取云端「所有会话」背景
+    val appBackgroundUrl by settings.appBackgroundUrlFlow.collectAsState(initial = "")
+    val backgroundScope by settings.backgroundScopeFlow.collectAsState(initial = "chats")
+    var cloudChatBackground by remember { mutableStateOf("") }
+    LaunchedEffect(backgroundRefreshToken) {
+        val token = UnoApplication.instance.tokenDataStore.tokenFlow.firstOrNull()
+            ?: return@LaunchedEffect
+        val list = runCatching {
+            ApiClient.apiService.getChatBackgroundList(token).body()?.data?.list
+        }.getOrNull()
+        cloudChatBackground = resolveBackgroundUrl(
+            list?.firstOrNull { it.chatId == "all" }?.imgUrl?.takeIf { it.isNotBlank() }
+        )
+    }
+    val chatPreviewBackground = remember(appBackgroundUrl, backgroundScope, cloudChatBackground) {
+        if (backgroundScope == "all" && appBackgroundUrl.isNotBlank()) {
+            resolveBackgroundUrl(appBackgroundUrl)
+        } else {
+            cloudChatBackground
         }
     }
 
@@ -369,7 +394,15 @@ fun SettingsScreen(
     val launchAnimationStyle by settings.launchAnimationStyleFlow.collectAsState(initial = "scale")
     val launchAnimationDuration by settings.launchAnimationDurationFlow.collectAsState(initial = 600f)
 
-    var page by remember { mutableIntStateOf(PAGE_HOME) }
+    // 设置页导航栈：主页 → 一级子页 → 二级预览页，顶栏返回与系统返回键统一逐级回退
+    var pageStack by remember { mutableStateOf(listOf(PAGE_HOME)) }
+    val page = pageStack.last()
+    fun openPage(target: Int) {
+        if (target != page) pageStack = pageStack + target
+    }
+    fun popPage() {
+        if (pageStack.size > 1) pageStack = pageStack.dropLast(1)
+    }
 
     // WS 连接测试状态（消息子页用）
     var wsTestState by remember { mutableStateOf<WsTestState>(WsTestState.Idle) }
@@ -396,14 +429,16 @@ fun SettingsScreen(
     // 退出登录确认弹窗
     var showLogoutDialog by remember { mutableStateOf(false) }
 
-    // 返回键：子页先回主页，主页才退出设置
-    androidx.activity.compose.BackHandler(enabled = page != PAGE_HOME) {
-        page = PAGE_HOME
+    // 返回键：按导航栈逐级回退，栈底才退出设置
+    androidx.activity.compose.BackHandler(enabled = pageStack.size > 1) {
+        popPage()
     }
 
     Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
+        // 与其它叠加页一致：先铺不透明底色切断下层页面，再铺全局背景图；
+        // 内部各子页用自己的半透明底色按通透度透出背景
+        modifier = modifier.fillMaxSize().then(overlayPageModifier()),
+        color = Color.Transparent,
         // 显式给出内容色：项目根节点没有 Surface，缺失时深色下文字会回落成黑色
         contentColor = MaterialTheme.colorScheme.onBackground
     ) {
@@ -435,14 +470,14 @@ fun SettingsScreen(
             when (current) {
                 PAGE_HOME -> SettingsHomePage(
                     onBack = onBack,
-                    onOpenPage = { page = it },
+                    onOpenPage = ::openPage,
                     onOpenBackground = onOpenBackground,
                     onLogoutClick = { showLogoutDialog = true }
                 )
 
                 PAGE_APPEARANCE -> SettingsSubPage(
                     title = "外观",
-                    onBack = { page = PAGE_HOME }
+                    onBack = ::popPage
                 ) {
                     AppearanceContent(
                         themeMode = themeMode,
@@ -451,10 +486,10 @@ fun SettingsScreen(
                         largeScreenMode = largeScreenMode,
                         liquidGlassEnabled = liquidGlassEnabled,
                         motionIntensity = motionIntensity,
-                        onTheme = { page = PAGE_THEME_PREVIEW },
-                        onLoadingStyle = { page = PAGE_LOADING_STYLE },
-                        onBubble = { page = PAGE_BUBBLE_PREVIEW },
-                        onFont = { page = PAGE_FONT },
+                        onTheme = { openPage(PAGE_THEME_PREVIEW) },
+                        onLoadingStyle = { openPage(PAGE_LOADING_STYLE) },
+                        onBubble = { openPage(PAGE_BUBBLE_PREVIEW) },
+                        onFont = { openPage(PAGE_FONT) },
                         onBackground = { onOpenBackground("all", "全局背景") },
                         onLargeScreen = { enabled ->
                             scope.launch {
@@ -464,14 +499,14 @@ fun SettingsScreen(
                         onMotionIntensity = { value ->
                             scope.launch { settings.setMotionIntensity(value) }
                         },
-                        onGlassPreview = { page = PAGE_GLASS_PREVIEW },
-                        onBottomTabOrder = { page = PAGE_BOTTOM_TABS }
+                        onGlassPreview = { openPage(PAGE_GLASS_PREVIEW) },
+                        onBottomTabOrder = { openPage(PAGE_BOTTOM_TABS) }
                     )
                 }
 
                 PAGE_BOTTOM_TABS -> SettingsSubPage(
                     title = "底栏与页面顺序",
-                    onBack = { page = PAGE_APPEARANCE }
+                    onBack = ::popPage
                 ) {
                     BottomTabOrderContent(
                         order = bottomTabOrder,
@@ -481,9 +516,10 @@ fun SettingsScreen(
 
                 PAGE_GLASS_PREVIEW -> SettingsSubPage(
                     title = "液态玻璃",
-                    onBack = { page = PAGE_APPEARANCE }
+                    onBack = ::popPage
                 ) {
                     GlassPreviewContent(
+                        backgroundUrl = chatPreviewBackground,
                         enabled = liquidGlassEnabled,
                         blur = glassBlur,
                         floatingNavEnabled = floatingNavEnabled,
@@ -497,17 +533,18 @@ fun SettingsScreen(
 
                 PAGE_THEME_PREVIEW -> SettingsSubPage(
                     title = "主题",
-                    onBack = { page = PAGE_APPEARANCE }
+                    onBack = ::popPage
                 ) {
                     ThemePreviewContent(
                         currentMode = themeMode,
+                        backgroundUrl = chatPreviewBackground,
                         onSelect = { mode -> scope.launch { settings.setThemeMode(mode) } }
                     )
                 }
 
                 PAGE_LOADING_STYLE -> SettingsSubPage(
                     title = "加载圈样式",
-                    onBack = { page = PAGE_APPEARANCE }
+                    onBack = ::popPage
                 ) {
                     LoadingStylePickerContent(
                         current = loadingStyle,
@@ -517,7 +554,7 @@ fun SettingsScreen(
 
                 PAGE_BUBBLE_PREVIEW -> SettingsSubPage(
                     title = "气泡",
-                    onBack = { page = PAGE_APPEARANCE }
+                    onBack = ::popPage
                 ) {
                     BubblePreviewContent(
                         style = bubbleStyle,
@@ -532,6 +569,7 @@ fun SettingsScreen(
                         spacing = messageSpacing,
                         showTime = showBubbleTime,
                         showSender = showSenderName,
+                        backgroundUrl = chatPreviewBackground,
                         onSelect = { scope.launch { settings.setBubbleStyle(it) } },
                         onCornerChange = { scope.launch { settings.setBubbleCornerRadius(it) } },
                         onOpacityChange = { scope.launch { settings.setBubbleOpacity(it) } },
@@ -548,11 +586,10 @@ fun SettingsScreen(
 
                 PAGE_MESSAGE -> SettingsSubPage(
                     title = "控制",
-                    onBack = { page = PAGE_HOME }
+                    onBack = ::popPage
                 ) {
                     MessageContent(
                         wsEnabled = wsEnabled,
-                        wsState = wsState,
                         onToggle = { scope.launch { settings.setWsEnabled(it) } },
                         testState = wsTestState,
                         onTest = {
@@ -567,7 +604,7 @@ fun SettingsScreen(
                         swipeQuoteEnabled = swipeQuoteEnabled,
                         onSwipeQuoteToggle = { scope.launch { settings.setSwipeQuote(it) } },
                         onMenuTrigger = { showMenuTriggerDialog = true },
-                        onMenuCustom = { page = PAGE_MENU_PREVIEW },
+                        onMenuCustom = { openPage(PAGE_MENU_PREVIEW) },
                         fingerprintUnlock = fingerprintUnlock,
                         biometricSupported = biometricSupported,
                         onFingerprintToggle = { enabled ->
@@ -580,7 +617,7 @@ fun SettingsScreen(
                         nfcUnlock = nfcUnlock,
                         nfcSupported = nfcSupported,
                         nfcCardCount = nfcCards.size,
-                        onOpenNfcCards = { page = PAGE_NFC_CARDS },
+                        onOpenNfcCards = { openPage(PAGE_NFC_CARDS) },
                         splitUploadEnabled = splitUploadEnabled,
                         splitChunkMib = splitChunkMib,
                         splitThresholdMb = splitThresholdMb,
@@ -591,7 +628,7 @@ fun SettingsScreen(
                         screenshotHideMyInfo = screenshotHideMyInfo,
                         screenshotHideSessionInfo = screenshotHideSessionInfo,
                         screenshotHideImages = screenshotHideImages,
-                        onOpenScreenshotSettings = { page = PAGE_SCREENSHOT },
+                        onOpenScreenshotSettings = { openPage(PAGE_SCREENSHOT) },
                         launchAnimationStyle = launchAnimationStyle,
                         launchAnimationDuration = launchAnimationDuration,
                         onLaunchAnimationStyle = { showLaunchAnimationStyleDialog = true },
@@ -603,7 +640,7 @@ fun SettingsScreen(
 
                 PAGE_SCREENSHOT -> SettingsSubPage(
                     title = "截图设置",
-                    onBack = { page = PAGE_MESSAGE }
+                    onBack = ::popPage
                 ) {
                     ScreenshotSettingsContent(
                         hideSenderInfo = screenshotHideSenderInfo,
@@ -619,7 +656,7 @@ fun SettingsScreen(
 
                 PAGE_NFC_CARDS -> SettingsSubPage(
                     title = "NFC 卡片解锁",
-                    onBack = { page = PAGE_MESSAGE }
+                    onBack = ::popPage
                 ) {
                     NfcCardsContent(
                         enabled = nfcUnlock,
@@ -659,9 +696,10 @@ fun SettingsScreen(
 
                 PAGE_MENU_PREVIEW -> SettingsSubPage(
                     title = "消息菜单",
-                    onBack = { page = PAGE_MESSAGE }
+                    onBack = ::popPage
                 ) {
                     MessageMenuCustomContent(
+                        backgroundUrl = chatPreviewBackground,
                         corner = menuCorner,
                         blur = menuBlur,
                         glass = menuGlass,
@@ -675,7 +713,7 @@ fun SettingsScreen(
 
                 PAGE_SECRET -> SettingsSubPage(
                     title = "神必设置",
-                    onBack = { page = PAGE_HOME }
+                    onBack = ::popPage
                 ) {
                     SecretContent(
                         onOpenPost = onOpenPost,
@@ -685,10 +723,11 @@ fun SettingsScreen(
 
                 PAGE_FONT -> SettingsSubPage(
                     title = "字体",
-                    onBack = { page = PAGE_APPEARANCE }
+                    onBack = ::popPage
                 ) {
                     FontContent(
                         currentFont = customFont,
+                        backgroundUrl = chatPreviewBackground,
                         fontScale = fontScale,
                         onSelect = { name -> scope.launch { settings.setCustomFont(name) } },
                         onFontScaleChange = { scale -> scope.launch { settings.setFontScale(scale) } }
@@ -697,7 +736,7 @@ fun SettingsScreen(
 
                 PAGE_CHAT_LIST -> SettingsSubPage(
                     title = "会话列表",
-                    onBack = { page = PAGE_HOME }
+                    onBack = ::popPage
                 ) {
                     ChatListContent(
                         showSticky = showSticky,
@@ -717,7 +756,7 @@ fun SettingsScreen(
 
                 PAGE_STORAGE -> SettingsSubPage(
                     title = "存储",
-                    onBack = { page = PAGE_HOME }
+                    onBack = ::popPage
                 ) {
                     MxSettingsGroup(count = 1) { _, isTop, isBottom ->
                         MxSettingsItem(
@@ -737,7 +776,7 @@ fun SettingsScreen(
 
                 PAGE_ABOUT -> SettingsSubPage(
                     title = "关于",
-                    onBack = { page = PAGE_HOME }
+                    onBack = ::popPage
                 ) {
                     MxSettingsGroup(count = 3) { index, isTop, isBottom ->
                         when (index) {
@@ -1449,7 +1488,6 @@ private fun AppearanceContent(
 @Composable
 private fun MessageContent(
     wsEnabled: Boolean,
-    wsState: WebSocketManager.WsState,
     onToggle: (Boolean) -> Unit,
     testState: WsTestState,
     onTest: () -> Unit,
@@ -1482,6 +1520,8 @@ private fun MessageContent(
     onLaunchAnimationDuration: (Float) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
+    // WS 连接状态局部收集，避免连接抖动重组整个设置页
+    val wsState by WebSocketManager.getInstance().state.collectAsState()
     MxGroupHeader("安全")
     MxSettingsGroup(count = 2) { index, isTop, isBottom ->
         when (index) {
@@ -2335,12 +2375,47 @@ private fun stickyAlignLabel(v: String): String = when (v) {
 // ------------------------------------------------------------
 
 /**
+ * 设置页预览区共用的聊天背景层：铺用户当前生效的聊天背景图，
+ * 与聊天页一致地按裁剪与低透明度叠加；未设置背景时可显示彩色采样源，
+ * 保证液态玻璃预览仍能看出折射效果。
+ */
+@Composable
+private fun PreviewChatBackground(
+    backgroundUrl: String,
+    modifier: Modifier = Modifier,
+    fallbackSamples: Boolean = false
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.fillMaxSize().background(colors.background)) {
+        if (backgroundUrl.isNotBlank()) {
+            AsyncImage(
+                model = backgroundUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = LocalChatBackgroundOpacity.current,
+                modifier = Modifier.matchParentSize()
+            )
+        } else if (fallbackSamples) {
+            Box(
+                Modifier.fillMaxSize(0.55f).clip(CircleShape)
+                    .background(Color(0xFF6750A4)).align(Alignment.TopStart)
+            )
+            Box(
+                Modifier.fillMaxSize(0.45f).clip(CircleShape)
+                    .background(Color(0xFF00BFA5)).align(Alignment.BottomEnd)
+            )
+        }
+    }
+}
+
+/**
  * 主题预览：选择深/浅/跟随系统，并排展示两套配色的迷你界面实时对比。
  * 预览卡各自用 unoColorSchemeFor 局部套 MaterialTheme，与全局主题互不干扰。
  */
 @Composable
 private fun ThemePreviewContent(
     currentMode: String,
+    backgroundUrl: String,
     onSelect: (String) -> Unit
 ) {
     MxGroupHeader("选择主题")
@@ -2378,6 +2453,7 @@ private fun ThemePreviewContent(
         Box(modifier = Modifier.weight(1f)) {
             ThemePreviewCard(
                 mode = ThemeMode.LIGHT,
+                backgroundUrl = backgroundUrl,
                 caption = "浅色",
                 selected = currentMode == ThemeMode.LIGHT,
                 onClick = { onSelect(ThemeMode.LIGHT) }
@@ -2386,6 +2462,7 @@ private fun ThemePreviewContent(
         Box(modifier = Modifier.weight(1f)) {
             ThemePreviewCard(
                 mode = ThemeMode.DARK,
+                backgroundUrl = backgroundUrl,
                 caption = "深色",
                 selected = currentMode == ThemeMode.DARK,
                 onClick = { onSelect(ThemeMode.DARK) }
@@ -2406,6 +2483,7 @@ private fun ThemePreviewContent(
 @Composable
 private fun ThemePreviewCard(
     mode: String,
+    backgroundUrl: String,
     caption: String,
     selected: Boolean,
     onClick: () -> Unit
@@ -2446,31 +2524,33 @@ private fun ThemePreviewCard(
                         Spacer(Modifier.width(6.dp))
                         Text("消息", style = MaterialTheme.typography.labelLarge, color = c.onSurface)
                     }
-                    // 迷你消息区
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(c.surfaceContainerHigh)
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
-                                .fillMaxWidth(0.8f)
+                    // 迷你消息区：铺用户当前聊天背景
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        PreviewChatBackground(backgroundUrl, modifier = Modifier.matchParentSize())
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("你好呀", style = MaterialTheme.typography.bodySmall, color = c.onSurface)
-                        }
-                        Box(
-                            Modifier
-                                .align(Alignment.End)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(c.primary)
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
-                        ) {
-                            Text("在吗？", style = MaterialTheme.typography.bodySmall, color = c.onPrimary)
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(c.surfaceContainerHigh)
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    .fillMaxWidth(0.8f)
+                            ) {
+                                Text("你好呀", style = MaterialTheme.typography.bodySmall, color = c.onSurface)
+                            }
+                            Box(
+                                Modifier
+                                    .align(Alignment.End)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(c.primary)
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                            ) {
+                                Text("在吗？", style = MaterialTheme.typography.bodySmall, color = c.onPrimary)
+                            }
                         }
                     }
                     // 迷你底栏
@@ -2570,7 +2650,7 @@ private fun wsStatusText(enabled: Boolean, state: WebSocketManager.WsState): Str
 
 /** 滑块行：带分段圆角背景。 */
 @Composable
-private fun MxSliderRow(
+internal fun MxSliderRow(
     title: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
@@ -2656,6 +2736,7 @@ private fun BubblePreviewContent(
     spacing: Float,
     showTime: Boolean,
     showSender: Boolean,
+    backgroundUrl: String,
     onSelect: (String) -> Unit,
     onCornerChange: (Float) -> Unit,
     onOpacityChange: (Float) -> Unit,
@@ -2678,10 +2759,15 @@ private fun BubblePreviewContent(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(colors.surfaceContainerLow)
-            .padding(horizontal = 12.dp, vertical = 16.dp)
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(spacing.dp)) {
+        PreviewChatBackground(backgroundUrl, modifier = Modifier.matchParentSize())
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing.dp)
+        ) {
             PreviewBubbleSamples.forEach { sample ->
                 PreviewBubble(
                     sample = sample,
@@ -3085,6 +3171,7 @@ private fun PreviewTagChip(
 
 @Composable
 private fun GlassPreviewContent(
+    backgroundUrl: String,
     enabled: Boolean,
     blur: Float,
     floatingNavEnabled: Boolean,
@@ -3171,30 +3258,15 @@ private fun GlassPreviewContent(
                     .height(280.dp)
                     .clip(RoundedCornerShape(20.dp))
             ) {
-                // 采样源层（壁纸模拟）
-                Box(
+                // 采样源层：铺用户当前聊天背景（未设置时保留彩色采样源）
+                PreviewChatBackground(
+                    backgroundUrl = backgroundUrl,
+                    fallbackSamples = true,
                     modifier = Modifier
                         .fillMaxSize()
                         .then(if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier)
-                        .background(colors.surfaceContainerLow)
-                ) {
-                    Box(
-                        Modifier.size(150.dp).clip(CircleShape)
-                            .background(Color(0xFF6750A4)).align(Alignment.TopStart)
-                    )
-                    Box(
-                        Modifier.size(130.dp).clip(CircleShape)
-                            .background(Color(0xFF00BFA5)).align(Alignment.CenterEnd)
-                    )
-                    Box(
-                        Modifier.size(120.dp).clip(CircleShape)
-                            .background(Color(0xFFFF7043)).align(Alignment.BottomCenter)
-                    )
-                    Box(
-                        Modifier.size(90.dp).clip(CircleShape)
-                            .background(Color(0xFF3F7BFF)).align(Alignment.TopEnd)
-                    )
-                }
+                        .materialSource(hazeState)
+                )
 
                 // 顶栏玻璃胶囊：模拟返回 / 标题 / 更多
                 Row(
@@ -3314,6 +3386,7 @@ private fun GlassPreviewContent(
 // ------------------------------------------------------------
 @Composable
 private fun MessageMenuCustomContent(
+    backgroundUrl: String,
     corner: Float,
     blur: Float,
     glass: Boolean,
@@ -3342,16 +3415,13 @@ private fun MessageMenuCustomContent(
                 .fillMaxWidth()
                 .height(260.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceContainerLow)
+                .border(1.dp, colors.outlineVariant.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
         ) {
-            // 彩色采样源，让玻璃模糊可见
-            Box(
-                Modifier.size(140.dp).clip(CircleShape)
-                    .background(Color(0xFF6750A4)).align(Alignment.TopStart)
-            )
-            Box(
-                Modifier.size(120.dp).clip(CircleShape)
-                    .background(Color(0xFF00BFA5)).align(Alignment.BottomEnd)
+            // 预览背景：使用用户当前聊天背景，同时作为玻璃模糊采样源
+            PreviewChatBackground(
+                backgroundUrl = backgroundUrl,
+                fallbackSamples = true,
+                modifier = Modifier.matchParentSize().materialSource(hazeState)
             )
             // 预览菜单：应用当前圆角 / 玻璃 / 模糊 / 排序
             PreviewCustomMenu(
@@ -3518,6 +3588,7 @@ private fun PreviewMenuItemRow(
 @Composable
 private fun FontContent(
     currentFont: String,
+    backgroundUrl: String,
     fontScale: Float,
     onSelect: (String) -> Unit,
     onFontScaleChange: (Float) -> Unit
@@ -3549,12 +3620,14 @@ private fun FontContent(
     val previewFamily = remember(currentFont) { fontRepo.fontFamily(currentFont) }
 
     MxGroupHeader("快速预览")
-    Surface(
-        shape = squircleShape(18.dp),
-        color = colors.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(squircleShape(18.dp))
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.3f), squircleShape(18.dp))
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        PreviewChatBackground(backgroundUrl, modifier = Modifier.matchParentSize())
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
                 text = "你好，世界",
                 style = MaterialTheme.typography.displaySmall,

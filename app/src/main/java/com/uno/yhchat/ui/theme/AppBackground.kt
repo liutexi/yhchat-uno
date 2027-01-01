@@ -22,13 +22,14 @@ val LocalAppBackgroundEnabled = compositionLocalOf { false }
 /** 当前全局背景地址，供叠加层页面独立铺底 */
 val LocalAppBackgroundUrl = compositionLocalOf { "" }
 
-/** 全局背景图的最终可见度：主页面与叠加层页面统一按此比例透出，避免过透影响阅读 */
-const val APP_BACKGROUND_VISIBILITY = 0.16f
+/** 聊天背景通透度：0f 不显示背景，1f 完全清晰；主页面、叠加层与预览共用 */
+val LocalChatBackgroundOpacity = compositionLocalOf { DEFAULT_CHAT_BACKGROUND_OPACITY }
+const val DEFAULT_CHAT_BACKGROUND_OPACITY = 0.25f
 
-/** 页面底色：启用全局背景时按统一比例透出底图，否则为纯色 */
+/** 页面底色：启用全局背景时按通透度透出底图，否则为纯色 */
 @Composable
 fun pageBackgroundColor(fallback: Color = MaterialTheme.colorScheme.background): Color =
-    if (LocalAppBackgroundEnabled.current) fallback.copy(alpha = 1f - APP_BACKGROUND_VISIBILITY) else fallback
+    if (LocalAppBackgroundEnabled.current) fallback.copy(alpha = 1f - LocalChatBackgroundOpacity.current) else fallback
 
 /** 云端背景 imgUrl 可能是七牛文件 key，统一补全为可加载的完整地址 */
 fun resolveBackgroundUrl(url: String?): String {
@@ -41,8 +42,10 @@ fun resolveBackgroundUrl(url: String?): String {
 }
 
 /**
- * 叠加层页面（资料页、添加会话、背景设置等）的根 Modifier：
+ * 叠加层页面（资料页、添加会话、背景设置、设置页等）的根 Modifier：
  * 先铺不透明底色切断下层页面内容，再铺同一张全局背景图，避免透底串页。
+ * 背景图按全强度铺底，页面自身的半透明底色（pageBackgroundColor）会按通透度统一压暗，
+ * 这样各页面与聊天页的背景强度保持一致，也不会因多层底色叠加而越来越淡。
  */
 @Composable
 fun overlayPageModifier(): Modifier {
@@ -59,7 +62,7 @@ fun overlayPageModifier(): Modifier {
                 Modifier.paint(
                     painter,
                     contentScale = ContentScale.Crop,
-                    alpha = APP_BACKGROUND_VISIBILITY
+                    alpha = 1f
                 )
             } else Modifier
         )

@@ -66,6 +66,7 @@ import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.proto.AddressBookListRequest
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.theme.materialOutline
+import com.uno.yhchat.ui.theme.pageBackgroundColor
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -181,7 +182,7 @@ fun ShareSendScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(pageBackgroundColor())
             .statusBarsPadding()
     ) {
         // 顶栏：返回 / 发送至 / 发送按钮

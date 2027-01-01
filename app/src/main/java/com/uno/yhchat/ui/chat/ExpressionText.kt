@@ -34,17 +34,20 @@ import coil.request.ImageRequest
 private val EXPRESSION_REGEX = Regex("\\[\\.[^\\]]+\\]")
 
 /** 网址：http/https、www. 与 yunhu://（社区文章 deep link） */
-private val URL_REGEX = Regex(
+internal val URL_REGEX = Regex(
     pattern = "(https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|yunhu://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|www\\.[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+)",
     option = RegexOption.IGNORE_CASE
 )
 
+private val ARTICLE_POST_PATH_REGEX = Regex("""yhchat\.com/c/p/(\d+)""", RegexOption.IGNORE_CASE)
+private val ARTICLE_SCHEME_REGEX = Regex("""yunhu://post-detail\?id=(\d+)""", RegexOption.IGNORE_CASE)
+
 /** 从文章链接里解析文章 ID：https://www.yhchat.com/c/p/{id} 或 yunhu://post-detail?id={id} */
 fun parseArticleId(url: String): Long? {
     val trimmed = url.trim()
-    val postPath = Regex("""yhchat\.com/c/p/(\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+    val postPath = ARTICLE_POST_PATH_REGEX.find(trimmed)
     if (postPath != null) return postPath.groupValues[1].toLongOrNull()
-    val scheme = Regex("""yunhu://post-detail\?id=(\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+    val scheme = ARTICLE_SCHEME_REGEX.find(trimmed)
     if (scheme != null) return scheme.groupValues[1].toLongOrNull()
     return null
 }

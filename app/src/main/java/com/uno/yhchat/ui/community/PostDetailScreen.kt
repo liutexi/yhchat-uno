@@ -90,8 +90,15 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -115,6 +122,8 @@ import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.SessionExpiredException
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.uno.yhchat.ui.chat.URL_REGEX
+import com.uno.yhchat.ui.chat.parseArticleId
 import com.uno.yhchat.ui.common.CoilImageTransformer
 import com.uno.yhchat.ui.common.CommentImageTransformer
 import com.uno.yhchat.ui.common.LatexMarkdown
@@ -146,6 +155,7 @@ fun PostDetailScreen(
     postId: Long,
     onBack: () -> Unit,
     onSharePost: (PostItem) -> Unit = {},
+    onOpenPost: (Long) -> Unit = {},
     onSessionExpired: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -556,7 +566,11 @@ fun PostDetailScreen(
                         }
                     } else {
                         items(comments, key = { it.id }) { comment ->
-                            CommentRow(comment = comment, onLike = { toggleCommentLike(comment) })
+                            CommentRow(
+                                comment = comment,
+                                onLike = { toggleCommentLike(comment) },
+                                onOpenPost = onOpenPost
+                            )
                         }
                     }
                     item { Spacer(Modifier.height(88.dp)) }
@@ -1171,10 +1185,34 @@ private val COMMENT_MARKDOWN = Regex(
 )
 
 @Composable
-private fun CommentRow(comment: CommentItem, onLike: () -> Unit) {
+private fun CommentRow(
+    comment: CommentItem,
+    onLike: () -> Unit,
+    onOpenPost: (Long) -> Unit = {}
+) {
     val colors = MaterialTheme.colorScheme
     val liked = comment.isLiked == 1
     val hasMarkdown = remember(comment.content) { COMMENT_MARKDOWN.containsMatchIn(comment.content) }
+    // 评论区链接统一走本处理器：云湖文章 deep link 在应用内打开，其余交给系统浏览器
+    val defaultUriHandler = LocalUriHandler.current
+    val commentUriHandler = remember(onOpenPost, defaultUriHandler) {
+        object : UriHandler {
+            override fun openUri(uri: String) {
+                val articleId = parseArticleId(uri)
+                if (articleId != null) {
+                    onOpenPost(articleId)
+                    return
+                }
+                val normalized = if (uri.startsWith("www.", ignoreCase = true)) "https://$uri" else uri
+                runCatching { defaultUriHandler.openUri(normalized) }
+            }
+        }
+    }
+    val linkColor = colors.primary
+    val linkStyles = remember(linkColor) {
+        TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+    }
+    CompositionLocalProvider(LocalUriHandler provides commentUriHandler) {
     val commentStyle = TextStyle(fontSize = 14.sp, lineHeight = 21.sp)
     val commentTypography = markdownTypography(
         h1 = commentStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
@@ -1221,14 +1259,17 @@ private fun CommentRow(comment: CommentItem, onLike: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             if (hasMarkdown) {
                 LatexMarkdown(
-                    content = comment.content,
+                    content = remember(comment.content) { linkifyBareUrlsInMarkdown(comment.content) },
                     colors = commentColors,
                     typography = commentTypography,
                     imageTransformer = CommentImageTransformer,
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
-                Text(comment.content, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+                val annotated = remember(comment.content, linkStyles) {
+                    buildCommentAnnotatedString(comment.content, linkStyles)
+                }
+                Text(annotated, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1258,6 +1299,56 @@ private fun CommentRow(comment: CommentItem, onLike: () -> Unit) {
         }
     }
     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.25f), modifier = Modifier.padding(start = 66.dp))
+    }
+}
+
+/** URL 末尾常跟中文句号/逗号，去掉被链接正则一并吞掉的句读 */
+private fun trimmedUrlEnd(text: String, start: Int, rawEnd: Int): Int {
+    var end = rawEnd
+    while (end > start && text[end - 1] in ".,;!?") end--
+    return end
+}
+
+/** 纯文本评论中的裸链接渲染为可点击链接（主题色 + 下划线） */
+private fun buildCommentAnnotatedString(
+    text: String,
+    linkStyles: TextLinkStyles
+): AnnotatedString = buildAnnotatedString {
+    var last = 0
+    URL_REGEX.findAll(text).forEach { match ->
+        val start = match.range.first
+        val end = trimmedUrlEnd(text, start, match.range.last + 1)
+        if (end <= start) return@forEach
+        val url = text.substring(start, end)
+        append(text.substring(last, start))
+        val linkStart = length
+        append(url)
+        addLink(LinkAnnotation.Url(url, linkStyles), linkStart, length)
+        last = end
+    }
+    append(text.substring(last))
+}
+
+/** Markdown 评论中把裸链接补成 [url](url)，跳过已写成 Markdown 链接、尖括号或行内代码里的地址 */
+private fun linkifyBareUrlsInMarkdown(text: String): String {
+    if (text.contains("```")) return text
+    val sb = StringBuilder(text.length)
+    var last = 0
+    URL_REGEX.findAll(text).forEach { match ->
+        val start = match.range.first
+        val end = trimmedUrlEnd(text, start, match.range.last + 1)
+        if (end <= start) return@forEach
+        val before = text.substring(0, start)
+        val alreadyLinked = before.endsWith("](") || before.endsWith("<")
+        val inInlineCode = before.count { it == '`' } % 2 == 1
+        if (alreadyLinked || inInlineCode) return@forEach
+        val url = text.substring(start, end)
+        sb.append(text, last, start)
+        sb.append('[').append(url).append("](").append(url).append(')')
+        last = end
+    }
+    sb.append(text, last, text.length)
+    return sb.toString()
 }
 
 private fun formatPostTime(seconds: Long): String {
