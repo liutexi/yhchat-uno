@@ -47,7 +47,7 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = 3
-        versionName = "0.0.3"   // 基础版本号；CI 构建时拼成 0.0.3-<提交哈希>
+        versionName = "0.0.3-元旦快乐"   // 基础版本号；CI 构建时拼成 0.0.3-元旦快乐-<提交哈希>
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
