@@ -73,6 +73,7 @@ import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Nfc
@@ -380,6 +381,7 @@ fun SettingsScreen(
     val menuBlur by settings.menuBlurFlow.collectAsState(initial = 1f)
     val menuGlass by settings.menuGlassFlow.collectAsState(initial = true)
     val menuOrder by settings.menuOrderFlow.collectAsState(initial = "quote,copy,edit,repeat,select,recall")
+    val menuStyle by settings.menuStyleFlow.collectAsState(initial = "uno")
     val swipeQuoteEnabled by settings.swipeQuoteFlow.collectAsState(initial = true)
     val customFont by settings.customFontFlow.collectAsState(initial = "")
     val fontScale by settings.fontScaleFlow.collectAsState(initial = 1f)
@@ -700,10 +702,12 @@ fun SettingsScreen(
                 ) {
                     MessageMenuCustomContent(
                         backgroundUrl = chatPreviewBackground,
+                        style = menuStyle,
                         corner = menuCorner,
                         blur = menuBlur,
                         glass = menuGlass,
                         order = menuOrder,
+                        onStyleChange = { scope.launch { settings.setMenuStyle(it) } },
                         onCornerChange = { scope.launch { settings.setMenuCorner(it) } },
                         onBlurChange = { scope.launch { settings.setMenuBlur(it) } },
                         onGlassChange = { scope.launch { settings.setMenuGlass(it) } },
@@ -3387,10 +3391,12 @@ private fun GlassPreviewContent(
 @Composable
 private fun MessageMenuCustomContent(
     backgroundUrl: String,
+    style: String,
     corner: Float,
     blur: Float,
     glass: Boolean,
     order: String,
+    onStyleChange: (String) -> Unit,
     onCornerChange: (Float) -> Unit,
     onBlurChange: (Float) -> Unit,
     onGlassChange: (Boolean) -> Unit,
@@ -3399,6 +3405,7 @@ private fun MessageMenuCustomContent(
     val colors = MaterialTheme.colorScheme
     val hazeState = LocalHazeState.current ?: rememberHazeState()
     val ordered = sortMenuOrder(order)
+    val isMochi = style == "mochi"
 
     // 实时预览：模拟聊天背景上的菜单
     MxGroupHeader("实时预览")
@@ -3423,49 +3430,86 @@ private fun MessageMenuCustomContent(
                 fallbackSamples = true,
                 modifier = Modifier.matchParentSize().materialSource(hazeState)
             )
-            // 预览菜单：应用当前圆角 / 玻璃 / 模糊 / 排序
+            // 预览菜单：Mochi 样式预览横排玻璃胶囊，经典样式预览竖排下拉列表
             PreviewCustomMenu(
+                style = style,
                 corner = corner,
                 blur = blur,
                 glass = glass,
                 order = ordered,
                 hazeState = hazeState,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)
+                modifier = Modifier
+                    .align(if (isMochi) Alignment.Center else Alignment.CenterEnd)
+                    .padding(end = if (isMochi) 0.dp else 12.dp)
             )
         }
     }
 
-    MxGroupHeader("外观")
-    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
-        when (index) {
-            0 -> MxSliderRow(
-                title = "圆角",
-                value = corner,
-                valueRange = 0f..28f,
-                steps = 13,
-                valueLabel = "${corner.roundToInt()} dp",
-                description = "菜单四角圆润程度",
+    MxGroupHeader("菜单样式")
+    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+        if (index == 0) {
+            MxSettingsItem(
+                title = "经典竖排",
+                subtitle = "MD3 下拉菜单 · 带图标与分隔线 · 可调圆角 / 模糊 / 玻璃",
                 isTop = isTop, isBottom = isBottom,
-                onValueChange = onCornerChange
+                trailing = if (!isMochi) {{
+                    Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary)
+                }} else null,
+                onClick = { onStyleChange("uno") }
             )
-            1 -> MxSliderRow(
-                title = "模糊度",
-                value = blur,
-                valueRange = 0f..2f,
-                steps = 4,
-                valueLabel = glassBlurLabel(blur),
-                description = if (glass) "液态玻璃背景模糊强度" else "开启液态玻璃后生效",
-                enabled = glass,
+        } else {
+            MxSettingsItem(
+                title = "Mochi 横排",
+                subtitle = "mochi 编辑菜单 · 横向玻璃胶囊 · 操作多时可翻页",
                 isTop = isTop, isBottom = isBottom,
-                onValueChange = onBlurChange
+                trailing = if (isMochi) {{
+                    Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary)
+                }} else null,
+                onClick = { onStyleChange("mochi") }
             )
-            else -> MxSettingsItem(
-                title = "液态玻璃",
-                subtitle = if (glass) "模糊采样消息内容，呈现玻璃折射质感" else "关闭（使用普通纯色菜单）",
-                isTop = isTop, isBottom = isBottom,
-                trailing = { MxSwitch(checked = glass) },
-                onClick = { onGlassChange(!glass) }
-            )
+        }
+    }
+
+    if (isMochi) {
+        Text(
+            text = "Mochi 样式使用组件库自带的玻璃胶囊外观与按压缩放动效，圆角 / 模糊 / 液态玻璃设置仅作用于经典样式。",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+        )
+    } else {
+        MxGroupHeader("外观")
+        MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+            when (index) {
+                0 -> MxSliderRow(
+                    title = "圆角",
+                    value = corner,
+                    valueRange = 0f..28f,
+                    steps = 13,
+                    valueLabel = "${corner.roundToInt()} dp",
+                    description = "菜单四角圆润程度",
+                    isTop = isTop, isBottom = isBottom,
+                    onValueChange = onCornerChange
+                )
+                1 -> MxSliderRow(
+                    title = "模糊度",
+                    value = blur,
+                    valueRange = 0f..2f,
+                    steps = 4,
+                    valueLabel = glassBlurLabel(blur),
+                    description = if (glass) "液态玻璃背景模糊强度" else "开启液态玻璃后生效",
+                    enabled = glass,
+                    isTop = isTop, isBottom = isBottom,
+                    onValueChange = onBlurChange
+                )
+                else -> MxSettingsItem(
+                    title = "液态玻璃",
+                    subtitle = if (glass) "模糊采样消息内容，呈现玻璃折射质感" else "关闭（使用普通纯色菜单）",
+                    isTop = isTop, isBottom = isBottom,
+                    trailing = { MxSwitch(checked = glass) },
+                    onClick = { onGlassChange(!glass) }
+                )
+            }
         }
     }
 
@@ -3519,6 +3563,7 @@ private fun MessageMenuCustomContent(
 
 @Composable
 private fun PreviewCustomMenu(
+    style: String,
     corner: Float,
     blur: Float,
     glass: Boolean,
@@ -3530,6 +3575,16 @@ private fun PreviewCustomMenu(
     val shape = RoundedCornerShape(corner.dp)
     val items = order.mapNotNull { key ->
         MENU_ACTION_META.firstOrNull { it.first == key }
+    }
+    if (style == "mochi") {
+        PreviewMochiEditMenu(
+            blur = blur,
+            glass = glass,
+            items = items,
+            hazeState = hazeState,
+            modifier = modifier
+        )
+        return
     }
     val menuModifier = if (glass) {
         val style = HazeMaterials.thin().then {
@@ -3551,6 +3606,74 @@ private fun PreviewCustomMenu(
         items.forEachIndexed { index, (_, icon, label) ->
             if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
             PreviewMenuItemRow(icon, label, label == "撤回", 20.dp, 9.dp)
+        }
+    }
+}
+
+/** Mochi 样式预览：横向玻璃胶囊 + 右侧翻页箭头 */
+@Composable
+private fun PreviewMochiEditMenu(
+    blur: Float,
+    glass: Boolean,
+    items: List<Triple<String, ImageVector, String>>,
+    hazeState: dev.chrisbanes.haze.HazeState,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = CircleShape
+    val base = modifier.height(46.dp)
+    val menuModifier = if (glass) {
+        val style = HazeMaterials.thin().then {
+            blurRadius(32.dp * blur)
+            noiseFactor(0f)
+        }
+        base
+            .clip(shape)
+            .materialBlur(state = hazeState, style = style)
+            .background(colors.surfaceContainer.copy(alpha = 0.58f))
+            .materialOutline(shape)
+    } else {
+        base
+            .clip(shape)
+            .background(colors.surfaceContainerHigh)
+            .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f), shape)
+    }
+    Row(
+        modifier = menuModifier.padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.take(3).forEachIndexed { index, (_, _, label) ->
+            if (index > 0) {
+                Box(
+                    Modifier
+                        .width(0.5.dp)
+                        .height(22.dp)
+                        .background(colors.outlineVariant.copy(alpha = 0.42f))
+                )
+            }
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                color = if (label == "撤回") colors.error else colors.onSurface,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
+        Box(
+            Modifier
+                .width(0.5.dp)
+                .height(22.dp)
+                .background(colors.outlineVariant.copy(alpha = 0.42f))
+        )
+        Box(
+            modifier = Modifier.size(40.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Default.KeyboardArrowRight,
+                contentDescription = "翻页",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

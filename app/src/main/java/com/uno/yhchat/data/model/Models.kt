@@ -66,6 +66,34 @@ data class LoginData(
     val token: String = ""
 )
 
+/** 图形验证码：POST /v1/user/captcha */
+@Serializable
+data class CaptchaData(
+    val b64s: String = "",
+    val id: String = ""
+)
+
+/** 获取短信验证码：POST /v1/verification/get-verification-code */
+@Serializable
+data class GetVerificationCodeRequest(
+    val mobile: String,
+    val code: String,
+    val id: String,
+    @SerialName("captcha_type") val captchaType: String? = null,
+    val x: Int? = null,
+    val platform: String = "android"
+)
+
+/** 手机号验证码注册：POST /v1/user/verification-register（captcha 为短信验证码） */
+@Serializable
+data class VerificationRegisterRequest(
+    val mobile: String,
+    val captcha: String,
+    val password: String,
+    @SerialName("deviceId") val deviceId: String,
+    val platform: String = "android"
+)
+
 /** 编辑历史请求：POST /v1/msg/list-message-edit-record */
 @Serializable
 data class EditRecordRequest(

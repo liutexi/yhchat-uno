@@ -9,6 +9,7 @@ package com.uno.yhchat.ui.chat
 
 import com.uno.yhchat.ui.common.UnoDropdownMenu
 import com.uno.yhchat.ui.common.UnoMochiContextMenu
+import com.uno.yhchat.ui.common.unoMochiEditMenuColors
 import com.uno.yhchat.ui.common.ArticlePreviewPlatter
 import com.uno.yhchat.ui.common.UnoPopupMenuList
 import com.uno.yhchat.ui.common.UnoToast
@@ -71,6 +72,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
@@ -212,7 +214,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import com.mikepenz.markdown.m3.Markdown
@@ -224,6 +228,8 @@ import com.uno.yhchat.ui.chat.htmltext.HtmlTextMessage
 import com.uno.yhchat.UnoApplication
 import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.basic.MochiDropdownDefaults
+import ui.feice.mochi.basic.MochiEditMenu
+import ui.feice.mochi.basic.MochiEditMenuItem
 import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiOpenMode
 import ui.feice.mochi.basic.MochiPopoverBox
@@ -388,7 +394,9 @@ fun ChatScreen(
         .collectAsState(initial = true)
     val menuOrder by UnoApplication.instance.settingsDataStore.menuOrderFlow
         .collectAsState(initial = "quote,copy,edit,repeat,select,recall")
-    val menuConfig = MenuConfig(menuCorner, menuBlur, menuGlass, menuOrder)
+    val menuStyle by UnoApplication.instance.settingsDataStore.menuStyleFlow
+        .collectAsState(initial = "uno")
+    val menuConfig = MenuConfig(menuCorner, menuBlur, menuGlass, menuOrder, menuStyle)
     // 液态悬浮会话顶栏开关（Murexide 风格）
     val floatingTopBar by UnoApplication.instance.settingsDataStore.floatingTopBarFlow
         .collectAsState(initial = com.uno.yhchat.data.local.SettingsDataStore.cachedFloatingTopBar)
@@ -2057,8 +2065,10 @@ private fun MessageBubble(
     val outgoing = message.isOutgoing
     // 解析按钮（按行），在正文下方渲染；非法结构已被解析层过滤
     val buttonRows = remember(message.content.buttons) { parseMessageButtons(message.content.buttons) }
-    // 菜单展开状态由气泡自身持有：DropdownMenu 以当前气泡为锚点，自带缩放/淡入淡出动画
+    // 菜单展开状态由气泡自身持有：经典样式用 DropdownMenu 锚定；Mochi 样式用窗口级横排菜单
     var showMenu by remember(message.msgId) { mutableStateOf(false) }
+    // Mochi 横排编辑菜单需要气泡在窗口里的位置作为弹出锚点
+    var bubbleBoundsInWindow by remember(message.msgId) { mutableStateOf(Rect.Zero) }
     // 文件下载安全提示：点文件气泡的下载按钮后确认再下载
     var showDownloadWarning by remember(message.msgId) { mutableStateOf(false) }
     val downloadScope = rememberCoroutineScope()
@@ -2110,6 +2120,33 @@ private fun MessageBubble(
             }
     } else {
         emptyList()
+    }
+    // Mochi 样式：横排玻璃胶囊编辑菜单（文章消息保持长按预览菜单，不受样式切换影响）
+    val useMochiEditMenu = menuConfig.style == "mochi" && !selectionMode && !usePostPreview
+    val mochiEditItems: ImmutableList<MochiEditMenuItem> = remember(
+        useMochiEditMenu, message, menuConfig.order, canModerate, messageMenuHandlers
+    ) {
+        if (!useMochiEditMenu) return@remember persistentListOf()
+        val callbacks = MessageMenuCallbacks(
+            onQuote = { messageMenuHandlers.onQuote(message) },
+            onMention = { messageMenuHandlers.onMention(message) },
+            onCopy = { messageMenuHandlers.onCopy(message) },
+            onEdit = { messageMenuHandlers.onEdit(message) },
+            onRecall = { messageMenuHandlers.onRecall(message) },
+            onSelect = { messageMenuHandlers.onSelect(message) },
+            onRepeat = { messageMenuHandlers.onRepeat(message) }
+        )
+        messageActions(message, callbacks, canModerate, messageMenuHandlers.canMention, menuConfig.order)
+            .map { action ->
+                MochiEditMenuItem(
+                    label = action.label,
+                    destructive = action.destructive
+                ) {
+                    action.onClick()
+                    showMenu = false
+                }
+            }
+            .toPersistentList()
     }
     val isVideo = message.contentType == MessageType.VIDEO && message.content.videoUrl.isNotBlank()
     val isFile = message.contentType == MessageType.FILE &&
@@ -2180,6 +2217,12 @@ private fun MessageBubble(
                         else if (isMx) (dynamicMaxWidth - AvatarSize - 24.dp).coerceAtLeast(160.dp)
                         else dynamicMaxWidth
                     )
+                    // Mochi 横排菜单按气泡窗口坐标定位
+                    .then(
+                        if (useMochiEditMenu) Modifier.onGloballyPositioned {
+                            bubbleBoundsInWindow = it.boundsInWindow()
+                        } else Modifier
+                    )
                     .combinedClickable(
                         // 触发方式可配置：单击或长按气泡本体弹出操作菜单（对齐 Murexide）
                         // 多选模式下点击/长按都切换选中状态
@@ -2214,14 +2257,16 @@ private fun MessageBubble(
                         }
                     }
                     // Material3 DropdownMenu 挂在气泡内作为锚点，动画/定位/点外关闭都由 MD3 处理
-                    MessageMenuDropdown(
-                        message = message,
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        menuConfig = menuConfig,
-                        canModerate = canModerate,
-                        handlers = messageMenuHandlers
-                    )
+                    if (!useMochiEditMenu) {
+                        MessageMenuDropdown(
+                            message = message,
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false },
+                            menuConfig = menuConfig,
+                            canModerate = canModerate,
+                            handlers = messageMenuHandlers
+                        )
+                    }
                     if (showDownloadWarning) {
                         val context = LocalContext.current
                         val fileName = message.content.fileName.ifBlank { "文件" }
@@ -2442,6 +2487,16 @@ private fun MessageBubble(
                         }
                     }
                 }
+            }
+            // Mochi 样式：窗口级横排玻璃胶囊菜单，按气泡窗口坐标弹出，支持点击/长按触发
+            if (useMochiEditMenu) {
+                MochiEditMenu(
+                    visible = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    anchorBoundsInWindow = bubbleBoundsInWindow,
+                    items = mochiEditItems,
+                    colors = unoMochiEditMenuColors()
+                )
             }
     }
 
@@ -3690,7 +3745,9 @@ private data class MenuConfig(
     val cornerDp: Float = 16f,
     val blur: Float = 1f,
     val glass: Boolean = true,
-    val order: String = "quote,mention,copy,edit,repeat,select,recall"
+    val order: String = "quote,mention,copy,edit,repeat,select,recall",
+    // "uno" = 经典竖排下拉菜单；"mochi" = mochi 横向玻璃胶囊编辑菜单
+    val style: String = "uno"
 )
 
 /** 菜单动作回调集合 */

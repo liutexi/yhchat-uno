@@ -1,7 +1,9 @@
 package com.uno.yhchat.ui.common
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -9,6 +11,8 @@ import ui.feice.mochi.basic.MochiContextMenu
 import ui.feice.mochi.basic.MochiDropdownBehavior
 import ui.feice.mochi.basic.MochiDropdownColors
 import ui.feice.mochi.basic.MochiDropdownDefaults
+import ui.feice.mochi.basic.MochiEditMenuColors
+import ui.feice.mochi.basic.MochiEditMenuDefaults
 import ui.feice.mochi.basic.MochiItem
 
 /**
@@ -50,5 +54,20 @@ fun UnoMochiContextMenu(
         onPreviewClick = onPreviewClick,
         preview = preview,
         content = content
+    )
+}
+
+/** Uno 配色的 mochi 横向编辑菜单（消息菜单的 Mochi 样式）：玻璃胶囊跟随主题深浅色 */
+@Composable
+fun unoMochiEditMenuColors(): MochiEditMenuColors {
+    val scheme = MaterialTheme.colorScheme
+    return MochiEditMenuDefaults.colors(
+        container = scheme.surfaceContainerHigh,
+        content = scheme.onSurface,
+        destructive = scheme.error,
+        highlight = scheme.onSurface.copy(alpha = 0.09f),
+        divider = scheme.outlineVariant.copy(alpha = 0.42f),
+        shadow = Color.Black.copy(alpha = 0.24f),
+        border = Color.Transparent
     )
 }

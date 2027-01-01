@@ -74,6 +74,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_MENU_BLUR = floatPreferencesKey("message_menu_blur")
         private val KEY_MENU_GLASS = booleanPreferencesKey("message_menu_glass")
         private val KEY_MENU_ORDER = stringPreferencesKey("message_menu_order")
+        private val KEY_MENU_STYLE = stringPreferencesKey("message_menu_style")
         // 左滑消息引用
         private val KEY_SWIPE_QUOTE = booleanPreferencesKey("swipe_quote")
         // 会话列表顶部模糊（滚动时透出模糊的列表内容）
@@ -283,6 +284,15 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setMenuOrder(order: String) {
         context.settingsStore.edit { it[KEY_MENU_ORDER] = order }
+    }
+
+    /** 消息菜单样式：经典竖排（uno）或 mochi 横排编辑菜单（mochi），默认经典 */
+    val menuStyleFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_MENU_STYLE]?.takeIf { s -> s == "uno" || s == "mochi" } ?: "uno"
+    }
+
+    suspend fun setMenuStyle(style: String) {
+        context.settingsStore.edit { it[KEY_MENU_STYLE] = if (style == "mochi") "mochi" else "uno" }
     }
 
     /** 左滑消息引用：默认开启 */

@@ -10,6 +10,7 @@ import com.uno.yhchat.data.model.BaItem
 import com.uno.yhchat.data.model.BaListData
 import com.uno.yhchat.data.model.BaListRequest
 import com.uno.yhchat.data.model.BoardsByCreateRequest
+import com.uno.yhchat.data.model.CaptchaData
 import com.uno.yhchat.data.model.CollectPostListRequest
 import com.uno.yhchat.data.model.DraftListData
 import com.uno.yhchat.data.model.FollowBaRequest
@@ -36,6 +37,7 @@ import com.uno.yhchat.data.model.EditRecordRequest
 import com.uno.yhchat.data.model.EditAvatarRequest
 import com.uno.yhchat.data.model.EditNicknameRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
+import com.uno.yhchat.data.model.GetVerificationCodeRequest
 import com.uno.yhchat.data.model.FriendApplyRequest
 import com.uno.yhchat.data.model.GroupTagListData
 import com.uno.yhchat.data.model.GroupTagListRequest
@@ -64,6 +66,7 @@ import com.uno.yhchat.data.model.ShareInfoData
 import com.uno.yhchat.data.model.ShareInfoRequest
 import com.uno.yhchat.data.model.UserDataWrapper
 import com.uno.yhchat.data.model.VerificationLoginRequest
+import com.uno.yhchat.data.model.VerificationRegisterRequest
 import kotlinx.serialization.json.JsonObject
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
@@ -85,6 +88,18 @@ interface YhchatApiService {
     /** 短信验证码登录 */
     @POST("v1/user/verification-login")
     suspend fun verificationLogin(@Body request: VerificationLoginRequest): Response<ApiResponse<LoginData>>
+
+    /** 获取人机验证图片（注册 / 短信验证码前置） */
+    @POST("v1/user/captcha")
+    suspend fun getCaptcha(): Response<ApiResponse<CaptchaData>>
+
+    /** 获取短信验证码（图文验证码校验通过后下发） */
+    @POST("v1/verification/get-verification-code")
+    suspend fun getVerificationCode(@Body request: GetVerificationCodeRequest): Response<ApiResponse<Unit>>
+
+    /** 手机号验证码注册（captcha 为短信验证码） */
+    @POST("v1/user/verification-register")
+    suspend fun verificationRegister(@Body request: VerificationRegisterRequest): Response<ApiResponse<LoginData>>
 
     /** 获取用户自身信息（响应体为 Protobuf，见 full.proto UserInfo） */
     @GET("v1/user/info")

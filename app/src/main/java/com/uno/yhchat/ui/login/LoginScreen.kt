@@ -106,6 +106,17 @@ fun LoginScreen(
     val viewModel: LoginViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsState()
 
+    // 登录 / 注册切换（同层体验，不改动外层导航状态机）
+    var showRegister by remember { mutableStateOf(false) }
+    if (showRegister) {
+        RegisterScreen(
+            onRegisterSuccess = onLoginSuccess,
+            onBackToLogin = { showRegister = false },
+            modifier = modifier
+        )
+        return
+    }
+
     val focusManager = LocalFocusManager.current
     val clipboardManager = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
@@ -488,6 +499,27 @@ fun LoginScreen(
                         Text(
                             text = "登 录",
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "还没有账号？",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                    TextButton(onClick = { showRegister = true }) {
+                        Text(
+                            text = "立即注册",
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
