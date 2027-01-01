@@ -91,7 +91,15 @@ android {
 
     buildTypes {
         debug {
-            isMinifyEnabled = false
+            // debug 包也做 R8 代码/资源裁剪：剔除 material-icons-extended 等库中未引用的类与资源，
+            // 体积可显著下降；用 proguard-debug-rules.pro 关闭混淆，保留类名与行号便于调试。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+                "proguard-debug-rules.pro"
+            )
             // applicationId 已在 defaultConfig 按「有无签名」区分，本地统一 com.uno.debug，不再叠加后缀
             versionNameSuffix = "-debug"
         }
@@ -182,7 +190,7 @@ dependencies {
     implementation(libs.androidx.compose.foundation)   // HorizontalPager：表情面板统一分页
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.animation)   // 登录页表单切换动画
     implementation(libs.androidx.compose.material.icons.core) // 登录页输入框/错误条图标
@@ -245,3 +253,27 @@ dependencies {
     // ---- 测试 ----
     testImplementation(libs.junit)
 }
+
+// AGP 9.4.1 在开启 R8 时会向 APK 写入大量约 64KB 的全零 ZIP 对齐占位记录（约 20MB）。
+// 构建完成后自动移除这些占位，重新做标准 zipalign 与 debug 签名，不影响安装与运行。
+val optimizeDebugApk by tasks.registering {
+    group = "build"
+    description = "Strip zero-filled APK padding entries, re-align and re-sign debug APK"
+    doLast {
+        val apk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
+        if (apk.exists()) {
+            val script = rootProject.file("tools/strip_apk_padding.py").absolutePath
+            val process = ProcessBuilder("python3", script, apk.absolutePath)
+                .inheritIO()
+                .start()
+            if (process.waitFor() != 0) {
+                throw GradleException("APK 去填充失败")
+            }
+        }
+    }
+}
+// AGP 9 延迟注册任务，用 configureEach 挂接，避免配置期找不到任务
+tasks.configureEach {
+    if (name == "assembleDebug") finalizedBy(optimizeDebugApk)
+}
+
