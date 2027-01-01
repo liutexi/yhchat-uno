@@ -19,15 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +36,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ui.feice.mochi.basic.MochiSheetDetent
 
 object UnoShapes {
     val Card: Dp = 28.dp
@@ -230,27 +228,18 @@ fun UnoTextField(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Uno 统一操作面板：底层为 mochi 半屏弹出层，短内容停在半屏档，可上拖展开。 */
 @Composable
 fun UnoActionSheet(
     onDismiss: () -> Unit,
     title: String? = null,
+    visible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        scrimColor = Color.Transparent,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 10.dp)
-                    .size(width = 32.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
-            )
-        }
+    UnoMochiSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        initialDetent = MochiSheetDetent.Medium
     ) {
         Column(
             modifier = Modifier

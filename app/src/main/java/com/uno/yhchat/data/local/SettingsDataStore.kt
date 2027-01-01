@@ -30,6 +30,16 @@ data class NfcCard(
 class SettingsDataStore(private val context: Context) {
 
     companion object {
+        // 首帧同步取值缓存：DataStore 是异步流，collectAsState(initial=...) 用默认值会导致
+        // 进入会话时先渲染一帧「未开液态玻璃 / 普通顶栏」，再跳到玻璃顶栏，视觉上就是闪一下。
+        @Volatile
+        var cachedLiquidGlassEnabled: Boolean = false
+            private set
+
+        @Volatile
+        var cachedFloatingTopBar: Boolean = false
+            private set
+
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_WS_ENABLED = booleanPreferencesKey("ws_enabled")
         private val KEY_BUBBLE_STYLE = stringPreferencesKey("bubble_style")
@@ -527,10 +537,13 @@ class SettingsDataStore(private val context: Context) {
 
     /** 液态玻璃效果开关；默认关闭，避免低端设备误开导致绘制负担 */
     val liquidGlassEnabledFlow: Flow<Boolean> = context.settingsStore.data.map {
-        it[KEY_LIQUID_GLASS] ?: false
+        val enabled = it[KEY_LIQUID_GLASS] ?: false
+        cachedLiquidGlassEnabled = enabled
+        enabled
     }
 
     suspend fun setLiquidGlassEnabled(enabled: Boolean) {
+        cachedLiquidGlassEnabled = enabled
         context.settingsStore.edit { it[KEY_LIQUID_GLASS] = enabled }
     }
 
@@ -545,10 +558,13 @@ class SettingsDataStore(private val context: Context) {
 
     /** 会话顶栏液态悬浮玻璃；默认关闭（保持普通顶栏） */
     val floatingTopBarFlow: Flow<Boolean> = context.settingsStore.data.map {
-        it[KEY_FLOATING_TOP_BAR] ?: false
+        val enabled = it[KEY_FLOATING_TOP_BAR] ?: false
+        cachedFloatingTopBar = enabled
+        enabled
     }
 
     suspend fun setFloatingTopBar(enabled: Boolean) {
+        cachedFloatingTopBar = enabled
         context.settingsStore.edit { it[KEY_FLOATING_TOP_BAR] = enabled }
     }
 

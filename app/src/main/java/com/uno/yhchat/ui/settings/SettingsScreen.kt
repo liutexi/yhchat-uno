@@ -773,8 +773,7 @@ fun SettingsScreen(
 
     // ---------- 对话框（外观页）----------
     // ---------- 对话框（会话列表页）----------
-    if (showStickyLayoutDialog) {
-        UnoActionSheet(onDismiss = { showStickyLayoutDialog = false }, title = "置顶布局") {
+        UnoActionSheet(visible = showStickyLayoutDialog, onDismiss = { showStickyLayoutDialog = false }, title = "置顶布局") {
             ThemeOption("单行横滑", stickyLayout == "single_line", {
                 showStickyLayoutDialog = false
                 scope.launch { settings.setStickyLayoutMode("single_line") }
@@ -788,10 +787,8 @@ fun SettingsScreen(
                 scope.launch { settings.setStickyLayoutMode("list") }
             })
         }
-    }
 
-    if (showStickyDisplayDialog) {
-        UnoActionSheet(onDismiss = { showStickyDisplayDialog = false }, title = "显示内容") {
+        UnoActionSheet(visible = showStickyDisplayDialog, onDismiss = { showStickyDisplayDialog = false }, title = "显示内容") {
             ThemeOption("仅头像", stickyDisplay == "no_name", {
                 showStickyDisplayDialog = false
                 scope.launch { settings.setStickyDisplayMode("no_name") }
@@ -805,10 +802,8 @@ fun SettingsScreen(
                 scope.launch { settings.setStickyDisplayMode("no_avatar") }
             })
         }
-    }
 
-    if (showStickyAlignDialog) {
-        UnoActionSheet(onDismiss = { showStickyAlignDialog = false }, title = "平铺对齐") {
+        UnoActionSheet(visible = showStickyAlignDialog, onDismiss = { showStickyAlignDialog = false }, title = "平铺对齐") {
             ThemeOption("居中", stickyAlign == "center", {
                 showStickyAlignDialog = false
                 scope.launch { settings.setStickyAlignment("center") }
@@ -822,10 +817,8 @@ fun SettingsScreen(
                 scope.launch { settings.setStickyAlignment("end") }
             })
         }
-    }
 
-    if (showMenuTriggerDialog) {
-        UnoActionSheet(onDismiss = { showMenuTriggerDialog = false }, title = "触发方式") {
+        UnoActionSheet(visible = showMenuTriggerDialog, onDismiss = { showMenuTriggerDialog = false }, title = "触发方式") {
             ThemeOption("长按气泡", menuTrigger == "long_press", {
                 showMenuTriggerDialog = false
                 scope.launch { settings.setMenuTrigger("long_press") }
@@ -835,7 +828,6 @@ fun SettingsScreen(
                 scope.launch { settings.setMenuTrigger("single_click") }
             })
         }
-    }
 
 
     UnoConfirmDialog(
@@ -2211,8 +2203,7 @@ private fun NfcCardsContent(
         }
     }
 
-    if (renameTarget != null) {
-        UnoActionSheet(onDismiss = { renameTarget = null }, title = "重命名卡片") {
+        UnoActionSheet(visible = renameTarget != null, onDismiss = { renameTarget = null }, title = "重命名卡片") {
             UnoTextField(
                 value = renameText,
                 onValueChange = { renameText = it },
@@ -2229,10 +2220,8 @@ private fun NfcCardsContent(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-    }
 
-    if (showSoundDialog) {
-        UnoActionSheet(onDismiss = { showSoundDialog = false }, title = "刷卡成功音效") {
+        UnoActionSheet(visible = showSoundDialog, onDismiss = { showSoundDialog = false }, title = "刷卡成功音效") {
             UnoActionSheetItem(
                 text = "默认：刷卡成功",
                 onClick = {
@@ -2248,7 +2237,6 @@ private fun NfcCardsContent(
                 }
             )
         }
-    }
 }
 
 // ------------------------------------------------------------
@@ -3806,8 +3794,7 @@ private fun SecretContent(
         }
     }
 
-    if (showStickerIdDialog) {
-        UnoActionSheet(onDismiss = { showStickerIdDialog = false }, title = "表情包 ID") {
+        UnoActionSheet(visible = showStickerIdDialog, onDismiss = { showStickerIdDialog = false }, title = "表情包 ID") {
             Text(
                 text = "输入数字表情包 ID，将打开对应的表情包详情页",
                 style = MaterialTheme.typography.bodySmall,
@@ -3838,10 +3825,8 @@ private fun SecretContent(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-    }
 
-    if (showPostIdDialog) {
-        UnoActionSheet(onDismiss = { showPostIdDialog = false }, title = "文章 ID") {
+        UnoActionSheet(visible = showPostIdDialog, onDismiss = { showPostIdDialog = false }, title = "文章 ID") {
             Text(
                 text = "输入数字文章 ID，将打开对应的社区文章详情页",
                 style = MaterialTheme.typography.bodySmall,
@@ -3872,6 +3857,5 @@ private fun SecretContent(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-    }
 }
 

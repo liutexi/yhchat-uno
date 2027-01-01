@@ -6,6 +6,8 @@
 package com.uno.yhchat.ui.profile
 import com.uno.yhchat.ui.common.UnoConfirmDialog
 import com.uno.yhchat.ui.common.UnoToast
+import com.uno.yhchat.ui.common.UnoMochiSheet
+import ui.feice.mochi.basic.MochiSheetDetent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -60,11 +62,10 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -76,7 +77,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -220,33 +220,30 @@ fun GroupInfoScreen(
         destructive = true
     )
 
-    if (showInviteSheet) {
-        InviteGroupSheet(
-            groupId = groupId,
-            groupName = name,
-            onDismiss = { showInviteSheet = false },
-            onSessionExpired = onSessionExpired
-        )
-    }
-    if (showBotsSheet) {
-        GroupBotsSheet(
-            groupId = groupId,
-            onDismiss = { showBotsSheet = false },
-            onSessionExpired = onSessionExpired
-        )
-    }
-    if (showTagsSheet) {
-        GroupTagsSheet(
-            groupId = groupId,
-            onDismiss = { showTagsSheet = false },
-            onSessionExpired = onSessionExpired
-        )
-    }
+    InviteGroupSheet(
+        visible = showInviteSheet,
+        groupId = groupId,
+        groupName = name,
+        onDismiss = { showInviteSheet = false },
+        onSessionExpired = onSessionExpired
+    )
+    GroupBotsSheet(
+        visible = showBotsSheet,
+        groupId = groupId,
+        onDismiss = { showBotsSheet = false },
+        onSessionExpired = onSessionExpired
+    )
+    GroupTagsSheet(
+        visible = showTagsSheet,
+        groupId = groupId,
+        onDismiss = { showTagsSheet = false },
+        onSessionExpired = onSessionExpired
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InviteGroupSheet(
+    visible: Boolean,
     groupId: String,
     groupName: String,
     onDismiss: () -> Unit,
@@ -287,7 +284,7 @@ private fun InviteGroupSheet(
     val filtered = contacts.filter {
         query.isBlank() || it.name.contains(query, true) || it.chatId.contains(query, true)
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+    UnoMochiSheet(visible = visible, onDismiss = onDismiss, initialDetent = MochiSheetDetent.Medium) {
         Column(
             Modifier.fillMaxWidth().fillMaxHeight(0.9f).navigationBarsPadding()
                 .padding(horizontal = 16.dp)
@@ -728,9 +725,9 @@ private fun InfoRow(
 
 
 /** 群机器人列表弹层：POST /v1/group/bot-list (protobuf) */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GroupBotsSheet(
+    visible: Boolean,
     groupId: String,
     onDismiss: () -> Unit,
     onSessionExpired: () -> Unit
@@ -775,11 +772,10 @@ private fun GroupBotsSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = colors.surfaceContainerLow
+    UnoMochiSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        initialDetent = MochiSheetDetent.Large
     ) {
         Column(
             modifier = Modifier
@@ -898,9 +894,9 @@ private fun GroupBotsSheet(
 }
 
 /** 群标签列表弹层：POST /v1/group-tag/list (JSON) */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GroupTagsSheet(
+    visible: Boolean,
     groupId: String,
     onDismiss: () -> Unit,
     onSessionExpired: () -> Unit
@@ -938,11 +934,10 @@ private fun GroupTagsSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = colors.surfaceContainerLow
+    UnoMochiSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        initialDetent = MochiSheetDetent.Large
     ) {
         Column(
             modifier = Modifier

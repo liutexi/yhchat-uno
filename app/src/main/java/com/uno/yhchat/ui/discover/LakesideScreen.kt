@@ -4,6 +4,9 @@
 // ============================================================
 package com.uno.yhchat.ui.discover
 
+import com.uno.yhchat.ui.common.UnoMochiSheet
+import ui.feice.mochi.basic.MochiSheetDetent
+
 import com.uno.yhchat.ui.common.UnoToast
 
 import androidx.compose.animation.animateColorAsState
@@ -39,19 +42,17 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -291,44 +292,42 @@ fun LakesideScreen(
         }
     }
 
-    if (state.detailLoading || state.detailCard != null) {
-        ModalBottomSheet(
-            onDismissRequest = viewModel::dismissDetail,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = colors.surfaceContainerLow
-        ) {
-            val card = state.detailCard
-            if (card == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AppLoadingIndicator(modifier = Modifier.size(28.dp))
-                }
-            } else {
-                LakesideDetailSheet(
-                    card = card,
-                    onOpenPost = { id ->
-                        viewModel.dismissDetail()
-                        onOpenPost(id)
-                    },
-                    onOpenGroup = { chatId, nickname, avatar ->
-                        viewModel.dismissDetail()
-                        onOpenGroupInfo(chatId, nickname, avatar)
-                    },
-                    onOpenUrl = { url ->
-                        viewModel.dismissDetail()
-                        runCatching { uriHandler.openUri(url) }.onFailure {
-                            UnoToast.show("无法打开链接")
-                        }
-                    },
-                    onUnavailable = {
-                        UnoToast.show("原内容暂不可用")
-                    }
-                )
+    UnoMochiSheet(
+        visible = state.detailLoading || state.detailCard != null,
+        onDismiss = viewModel::dismissDetail,
+        initialDetent = MochiSheetDetent.Large
+    ) {
+        val card = state.detailCard
+        if (card == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                AppLoadingIndicator(modifier = Modifier.size(28.dp))
             }
+        } else {
+            LakesideDetailSheet(
+                card = card,
+                onOpenPost = { id ->
+                    viewModel.dismissDetail()
+                    onOpenPost(id)
+                },
+                onOpenGroup = { chatId, nickname, avatar ->
+                    viewModel.dismissDetail()
+                    onOpenGroupInfo(chatId, nickname, avatar)
+                },
+                onOpenUrl = { url ->
+                    viewModel.dismissDetail()
+                    runCatching { uriHandler.openUri(url) }.onFailure {
+                        UnoToast.show("无法打开链接")
+                    }
+                },
+                onUnavailable = {
+                    UnoToast.show("原内容暂不可用")
+                }
+            )
         }
     }
 }

@@ -9,6 +9,9 @@
 // ============================================================
 package com.uno.yhchat.ui.community
 
+import com.uno.yhchat.ui.common.UnoMochiSheet
+import ui.feice.mochi.basic.MochiSheetDetent
+
 import com.uno.yhchat.ui.common.UnoIconDropdownMenu
 import com.uno.yhchat.ui.common.UnoToast
 import com.uno.yhchat.ui.common.unoMochiDropdownColors
@@ -57,18 +60,16 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -613,19 +614,15 @@ fun PostDetailScreen(
         }
     }
     }
-    if (showRewardDialog) {
-        ModalBottomSheet(
-            onDismissRequest = { showRewardDialog = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = colors.surfaceContainerLow,
-            scrimColor = Color.Transparent
-        ) {
-            RewardSheet(
-                busy = rewardBusy,
-                onReward = { rewardPost(it) }
-            )
-        }
+    UnoMochiSheet(
+        visible = showRewardDialog,
+        onDismiss = { showRewardDialog = false },
+        initialDetent = MochiSheetDetent.Medium
+    ) {
+        RewardSheet(
+            busy = rewardBusy,
+            onReward = { rewardPost(it) }
+        )
     }
 }
 

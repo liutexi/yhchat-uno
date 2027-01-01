@@ -6,6 +6,9 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import com.uno.yhchat.ui.common.UnoMochiSheet
+import ui.feice.mochi.basic.MochiSheetDetent
+
 import com.uno.yhchat.ui.common.UnoToast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,16 +39,14 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -207,21 +208,10 @@ fun StickerDetailSheet(
         else -> ""
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        containerColor = colors.surfaceContainerLow,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 4.dp)
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.onSurfaceVariant.copy(alpha = 0.35f))
-            )
-        }
+    UnoMochiSheet(
+        visible = true,
+        onDismiss = onDismiss,
+        initialDetent = MochiSheetDetent.Large
     ) {
         Column(
             modifier = Modifier

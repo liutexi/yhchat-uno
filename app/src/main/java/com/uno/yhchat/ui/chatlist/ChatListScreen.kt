@@ -55,6 +55,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
@@ -82,6 +84,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -109,6 +113,9 @@ import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.CertificationBadge
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.UnoPopupMenuList
+import com.uno.yhchat.ui.common.UnoMochiContextMenu
+import com.uno.yhchat.ui.common.ConversationRecentPreviewPlatter
+import com.uno.yhchat.ui.common.UnoToast
 import com.uno.yhchat.ui.common.unoMochiPopoverColors
 import com.uno.yhchat.ui.common.formatConversationTime
 import com.uno.yhchat.ui.theme.LocalHazeState
@@ -540,7 +547,32 @@ private fun ConversationRow(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val clipboard = LocalClipboardManager.current
+    val menuItems = listOf(
+        MochiItem(
+            label = "打开会话",
+            icon = { tint -> Icon(Icons.Default.Chat, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) },
+            onClick = onClick
+        ),
+        MochiItem(
+            label = "复制会话名",
+            icon = { tint -> Icon(Icons.Default.ContentCopy, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) },
+            onClick = {
+                clipboard.setText(AnnotatedString(conversation.name.ifBlank { conversation.chatId }))
+                UnoToast.show("已复制")
+            }
+        )
+    )
 
+    // 长按会话：mochi 富预览舞台浮起，自动加载最近三条消息；点预览直接进入会话
+    UnoMochiContextMenu(
+        items = menuItems,
+        shape = RoundedCornerShape(16.dp),
+        cornerRadius = 16.dp,
+        previewCornerRadius = 24.dp,
+        onPreviewClick = onClick,
+        preview = { ConversationRecentPreviewPlatter(conversation) }
+    ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -586,6 +618,7 @@ private fun ConversationRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
     }
 }
 

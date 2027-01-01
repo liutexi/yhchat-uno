@@ -73,7 +73,9 @@ class MainActivity : FragmentActivity() {
             val appFontFamily = remember(customFont) { fontRepo.fontFamily(customFont) }
             val fontScale by settings.fontScaleFlow.collectAsState(initial = 1f)
             // 液态玻璃开关：全局提供，聊天页 / 悬浮底栏 / 预览页统一联动
-            val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
+            val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(
+                initial = com.uno.yhchat.data.local.SettingsDataStore.cachedLiquidGlassEnabled
+            )
             // 动效强度 / 玻璃模糊倍率：设置页调节后整棵树重组，实时生效
             val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
             val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)

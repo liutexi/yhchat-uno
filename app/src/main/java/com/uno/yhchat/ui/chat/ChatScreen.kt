@@ -8,6 +8,8 @@
 package com.uno.yhchat.ui.chat
 
 import com.uno.yhchat.ui.common.UnoDropdownMenu
+import com.uno.yhchat.ui.common.UnoMochiContextMenu
+import com.uno.yhchat.ui.common.ArticlePreviewPlatter
 import com.uno.yhchat.ui.common.UnoPopupMenuList
 import com.uno.yhchat.ui.common.UnoToast
 import com.uno.yhchat.ui.common.unoMochiDropdownColors
@@ -387,7 +389,7 @@ fun ChatScreen(
     val menuConfig = MenuConfig(menuCorner, menuBlur, menuGlass, menuOrder)
     // 液态悬浮会话顶栏开关（Murexide 风格）
     val floatingTopBar by UnoApplication.instance.settingsDataStore.floatingTopBarFlow
-        .collectAsState(initial = false)
+        .collectAsState(initial = com.uno.yhchat.data.local.SettingsDataStore.cachedFloatingTopBar)
     val appBackgroundUrl by UnoApplication.instance.settingsDataStore.appBackgroundUrlFlow
         .collectAsState(initial = "")
     // 气泡外观设置（移植自 Murexide）：圆角 / 不透明度 / 头像配色 / 我的头像 / 用户标签
@@ -647,7 +649,10 @@ fun ChatScreen(
             )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            val floatingTopBarActive = floatingTopBar && liquidGlassEnabled && liquidBackdrop != null
+            // 只要开了液态玻璃且开了悬浮顶栏，首帧就直接走玻璃顶栏布局；
+            // messages 还没加载完时 backdrop 为 null，玻璃控件会退化成实色胶囊，
+            // 不会先闪一帧「关闭液态玻璃」的普通顶栏。
+            val floatingTopBarActive = floatingTopBar && liquidGlassEnabled
 
             // 顶栏「更多」：群聊进群详情，机器人进机器人资料，私聊进对方资料
             val onMoreClick: () -> Unit = {
@@ -1083,7 +1088,7 @@ private fun ChatTopBar(
     onBack: () -> Unit,
     onMoreClick: () -> Unit
 ) {
-    if (floating && liquidBackdrop != null) {
+    if (floating) {
         FloatingChatTopBar(
             name = name,
             avatarUrl = avatarUrl,
@@ -1100,103 +1105,82 @@ private fun ChatTopBar(
         return
     }
 
-    // ---- 普通顶栏（关闭液态玻璃）：通栏毛玻璃，下沿柔和淡出，裸白色图标 + 大字群名 + 人像图标人数 ----
+    // ---- 普通顶栏（关闭液态玻璃）：MD3e 紧凑布局，顶部纯色渐隐 + 头像 + 两行标题 + 圆形 tonal 按钮 ----
     val colors = MaterialTheme.colorScheme
-    val isLightTheme = colors.background.luminance() > 0.5f
-    // 标题区接近不透明，彻底盖住下方滚动的消息文字；只在最下沿淡出过渡
-    val baseColor = if (isLightTheme) Color(0xFFFAFAFA) else Color(0xFF141416)
+    val subtitle = chatSubtitle(isGroup, memberCount)
+    // 顶部不透明遮住滚上去的消息，底部一小段渐隐，避免出现硬边
     val fadeBrush = Brush.verticalGradient(
-        0f to baseColor.copy(alpha = 0.97f),
-        0.82f to baseColor.copy(alpha = 0.93f),
-        1f to Color.Transparent
+        0f to colors.background,
+        0.7f to colors.background.copy(alpha = 0.96f),
+        1f to colors.background.copy(alpha = 0f)
     )
-    val blurStyle = HazeMaterials.thin().then {
-        blurRadius(32.dp)
-        noiseFactor(0f)
-        // 模糊同样只在最下沿淡出，保证标题区不会被下方文字透出干扰
-        mask(
-            Brush.verticalGradient(
-                0f to Color.White,
-                0.82f to Color.White,
-                1f to Color.Transparent
-            )
-        )
-    }
-    val subtitle = when {
-        isGroup && memberCount > 0 -> "$memberCount"
-        isGroup -> "群聊"
-        else -> "私聊"
-    }
-    // 模糊与渐变背景铺满含状态栏的整个顶栏，避免状态栏区域露出下方文字；
-    // 状态栏避让交给内层 Row，只影响内容位置不影响背景覆盖范围。
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .materialBlur(state = hazeState, style = blurStyle)
             .background(fadeBrush)
     ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .heightIn(min = 78.dp)
-            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // 返回：裸白色箭头
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "返回",
-                tint = colors.onSurface,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-
-        Spacer(Modifier.width(8.dp))
-
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .heightIn(min = 64.dp)
+                .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 返回：圆形 tonal 按钮
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceContainerHigh)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Spacer(Modifier.width(10.dp))
+
+            RemoteAvatar(
+                url = avatarUrl,
+                size = 36.dp,
+                contentDescription = name.takeIf { it.isNotBlank() }
+            )
+
+            Spacer(Modifier.width(10.dp))
+
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = name.ifBlank { "会话" },
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Normal),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.1).sp
+                    ),
                     color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = colors.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-                        color = colors.onSurface.copy(alpha = 0.6f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            // 看板展开 / 收起箭头集成在标题区右侧
+            // 看板展开 / 收起箭头集成在标题右侧
             if (hasBoard) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onToggleBoard),
                     contentAlignment = Alignment.Center
@@ -1204,29 +1188,30 @@ private fun ChatTopBar(
                     Icon(
                         imageVector = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = if (boardExpanded) "收起看板" else "展开看板",
-                        tint = colors.onSurface,
-                        modifier = Modifier.size(24.dp)
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
+                Spacer(Modifier.width(2.dp))
+            }
+
+            // 更多：圆形 tonal 按钮
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceContainerHigh)
+                    .clickable(onClick = onMoreClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "更多",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
-
-        // 更多：裸白色三点
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onMoreClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.MoreVert,
-                contentDescription = "更多",
-                tint = colors.onSurface,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-    }
     }
 }
 
@@ -1241,7 +1226,7 @@ private fun FloatingChatTopBar(
     avatarUrl: String,
     isGroup: Boolean,
     memberCount: Long,
-    liquidBackdrop: Backdrop,
+    liquidBackdrop: Backdrop?,
     hazeState: HazeState,
     hasBoard: Boolean,
     boardExpanded: Boolean,
@@ -1251,6 +1236,10 @@ private fun FloatingChatTopBar(
 ) {
     val colors = MaterialTheme.colorScheme
     val controlSize = 48.dp
+    // 消息还没加载完时 backdrop 尚未建立：此时用不透明度更高的实色胶囊，
+    // 布局与玻璃版完全一致，数据到位后直接切到玻璃采样，不改变布局、不闪跳。
+    val glassActive = liquidBackdrop != null
+    val surfaceAlpha = if (glassActive) 0.28f else 0.88f
     Box(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -1268,8 +1257,8 @@ private fun FloatingChatTopBar(
                         shape = CircleShape,
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
-                        useGlassBar = true,
-                        surfaceAlpha = 0.28f,
+                        useGlassBar = glassActive,
+                        surfaceAlpha = surfaceAlpha,
                         staticHighlightAlpha = 0.55f
                     )
                     .clickable(onClick = onBack),
@@ -1292,8 +1281,8 @@ private fun FloatingChatTopBar(
                         shape = RoundedCornerShape(controlSize / 2),
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
-                        useGlassBar = true,
-                        surfaceAlpha = 0.28f,
+                        useGlassBar = glassActive,
+                        surfaceAlpha = surfaceAlpha,
                         staticHighlightAlpha = 0.4f
                     )
                     .clip(RoundedCornerShape(controlSize / 2))
@@ -1354,8 +1343,8 @@ private fun FloatingChatTopBar(
                         shape = CircleShape,
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
-                        useGlassBar = true,
-                        surfaceAlpha = 0.28f,
+                        useGlassBar = glassActive,
+                        surfaceAlpha = surfaceAlpha,
                         staticHighlightAlpha = 0.55f
                     )
                     .clickable(onClick = onMoreClick),
@@ -2080,6 +2069,40 @@ private fun MessageBubble(
     val isMarkdown = message.contentType == MessageType.MARKDOWN
     val isHtml = message.contentType == MessageType.HTML
     val isPost = message.contentType == MessageType.POST
+    // 文章消息长按：用 mochi 富预览舞台浮起并自动加载全文（对齐 Canary）；其余消息沿用原菜单
+    val usePostPreview = isPost && !selectionMode && !message.isRecalled
+    val postPreviewId = message.content.postId.toLongOrNull()
+        ?: message.content.postId.toIntOrNull()?.toLong() ?: 0L
+    val postMochiItems = if (usePostPreview) {
+        val postCallbacks = MessageMenuCallbacks(
+            onQuote = { messageMenuHandlers.onQuote(message) },
+            onMention = { messageMenuHandlers.onMention(message) },
+            onCopy = { messageMenuHandlers.onCopy(message) },
+            onEdit = { messageMenuHandlers.onEdit(message) },
+            onRecall = { messageMenuHandlers.onRecall(message) },
+            onSelect = { messageMenuHandlers.onSelect(message) },
+            onRepeat = { messageMenuHandlers.onRepeat(message) }
+        )
+        messageActions(message, postCallbacks, canModerate, messageMenuHandlers.canMention, menuConfig.order)
+            .map { action ->
+                MochiItem(
+                    label = action.label,
+                    destructive = action.destructive,
+                    divider = action.destructive,
+                    icon = { tint ->
+                        Icon(
+                            imageVector = action.icon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = action.onClick
+                )
+            }
+    } else {
+        emptyList()
+    }
     val isVideo = message.contentType == MessageType.VIDEO && message.content.videoUrl.isNotBlank()
     val isFile = message.contentType == MessageType.FILE &&
             (message.content.fileUrl.isNotBlank() || message.content.fileName.isNotBlank())
@@ -2129,6 +2152,291 @@ private fun MessageBubble(
     val shadowColor = if (outgoing) colors.primary.copy(alpha = 0.28f)
     else Color.Black.copy(alpha = 0.08f)
 
+    val bubbleContent: @Composable () -> Unit = {
+            Surface(
+                color = bubbleColor,
+                shape = bubbleShape,
+                modifier = Modifier
+                    .then(
+                        if (isUno) Modifier.shadow(
+                            elevation = 2.dp,
+                            shape = bubbleShape,
+                            ambientColor = shadowColor,
+                            spotColor = shadowColor
+                        ) else Modifier
+                    )
+                    // HTML 富卡片（如频道邀请）需要更宽才能放下「图片 + 文字」横向布局，
+                    // 普通气泡仍用 272dp，避免窄屏下大片留白。
+                    .widthIn(
+                        max = if (isHtml) HtmlBubbleMaxWidth.coerceAtLeast(dynamicMaxWidth)
+                        else if (isMx) (dynamicMaxWidth - AvatarSize - 24.dp).coerceAtLeast(160.dp)
+                        else dynamicMaxWidth
+                    )
+                    .combinedClickable(
+                        // 触发方式可配置：单击或长按气泡本体弹出操作菜单（对齐 Murexide）
+                        // 多选模式下点击/长按都切换选中状态
+                        onClick = {
+                            if (selectionMode) onToggleSelect()
+                            else if (menuTrigger == "single_click") showMenu = true
+                        },
+                        onLongClick = {
+                            if (selectionMode) onToggleSelect()
+                            else if (menuTrigger != "single_click" && !usePostPreview) showMenu = true
+                        }
+                    )
+            ) {
+                Column {
+                    if (selectionMode) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 10.dp, top = 6.dp),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Icon(
+                                imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                contentDescription = if (selected) "已选择" else "未选择",
+                                tint = if (selected) {
+                                    if (outgoing) colors.onPrimary else colors.primary
+                                } else {
+                                    textColor.copy(alpha = 0.55f)
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    // Material3 DropdownMenu 挂在气泡内作为锚点，动画/定位/点外关闭都由 MD3 处理
+                    MessageMenuDropdown(
+                        message = message,
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        menuConfig = menuConfig,
+                        canModerate = canModerate,
+                        handlers = messageMenuHandlers
+                    )
+                    if (showDownloadWarning) {
+                        val context = LocalContext.current
+                        val fileName = message.content.fileName.ifBlank { "文件" }
+                        FileDownloadWarningDialog(
+                            fileName = fileName,
+                            isApk = fileName.endsWith(".apk", ignoreCase = true),
+                            onDismiss = { showDownloadWarning = false },
+                            onConfirm = {
+                                showDownloadWarning = false
+                                downloadScope.launch {
+                                    val handled = com.uno.yhchat.data.network.splitfile.SplitFileController
+                                        .handleDownloadWithToast(context, fileName, message.content.fileUrl) { status ->
+                                            downloadStatus = status
+                                        }
+                                    if (!handled) {
+                                        startFileDownload(context, message.content.fileUrl, fileName)
+                                    }
+                                    downloadStatus = null
+                                }
+                            }
+                        )
+                    }
+                    // 发送者名称 + 用户标签（仅群聊组首显示）；TextBubble 内部不再重复绘制名称
+                    if (showSenderName && settings.showSender) {
+                        SenderHeader(
+                            name = message.sender.name.ifBlank { "对方" },
+                            isBot = message.sender.type == 3,
+                            roleLabel = roleLabel,
+                            tags = message.sender.tags,
+                            showTags = settings.showTags,
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                        )
+                    }
+                    // 机器人指令名角标：如 "/帮助"，对齐 Murexide 指令消息展示
+                    if (message.cmdName.isNotBlank()) {
+                        Text(
+                            text = "/${message.cmdName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = textColor.copy(alpha = 0.65f),
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)
+                        )
+                    }
+                    // 引用卡片：有引用文本或引用图片时才显示，贴着气泡顶部
+                    if (message.quoteMsgText.isNotBlank() || message.quoteImageUrl.isNotBlank()) {
+                        QuoteCard(
+                            quoteText = message.quoteMsgText,
+                            quoteImageUrl = message.quoteImageUrl,
+                            contentColor = textColor,
+                            // 自己的实心气泡用正文色派生的柔和强调条，
+                            // 对方气泡用主色，深色下是一条淡紫引号条而不是刺眼白条
+                            accentColor = if (outgoing) {
+                                textColor.copy(alpha = 0.65f)
+                            } else {
+                                colors.primary
+                            },
+                            onClick = {
+                                if (message.quoteMsgId.isNotBlank()) onQuoteClick(message.quoteMsgId)
+                            }
+                        )
+                    }
+
+                    if (isVideo) {
+                        VideoBubble(
+                            message = message,
+                            shape = bubbleShape,
+                            bubbleColor = bubbleColor,
+                            contentColor = textColor,
+                            onVideoClick = onVideoClick
+                        )
+                    } else if (isImage) {
+                        val stickerLike = isStickerMessage(message)
+                        ImageBubble(
+                            message = message,
+                            shape = bubbleShape,
+                            bubbleColor = bubbleColor,
+                            contentColor = textColor,
+                            isSticker = stickerLike,
+                            onImageClick = { url ->
+                                // 对方发来的表情：点击查看单个表情详情 + 表情包合集；其余仍看大图
+                                if (!outgoing && stickerLike) onStickerClick(message)
+                                else onImageClick(url)
+                            }
+                        )
+                    } else if (isMarkdown) {
+                        MarkdownBubble(
+                            text = message.content.text,
+                            padding = bubblePaddingDp,
+                            textColor = textColor,
+                            linkColor = if (outgoing) textColor else colors.primary,
+                            contentColor = textColor,
+                            onImageClick = onImageClick
+                        )
+                    } else if (isHtml) {
+                        // HTML 消息（contentType 8）：canary htmltext 引擎渲染全部标签，
+                        // 图片带 Referer、链接可点、深浅色自适应。
+                        val uriHandler = LocalUriHandler.current
+                        HtmlTextMessage(
+                            html = message.content.text,
+                            modifier = Modifier.padding(horizontal = bubblePaddingDp, vertical = bubblePaddingDp * 0.8f),
+                            color = textColor,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 14.sp, lineHeight = 20.sp
+                            ),
+                            onUriClick = { url -> runCatching { uriHandler.openUri(url) } },
+                            onImageClick = onImageClick
+                        )
+                    } else if (isPost) {
+                        // 文章消息（contentType 6）：参照 Murexide 的 PostCard，
+                        // 展示标题 + 摘要 + 可点击的「查看文章详情」。
+                        PostBubble(
+                            postId = message.content.postId.toLongOrNull()
+                                ?: message.content.postId.toIntOrNull()?.toLong() ?: 0L,
+                            title = message.content.postTitle,
+                            summary = message.content.postContent,
+                            contentColor = textColor,
+                            accentColor = if (outgoing) textColor else colors.primary,
+                            onOpenPost = onOpenPost
+                        )
+                    } else if (isFile) {
+                        FileBubble(
+                            message = message,
+                            contentColor = textColor,
+                            accentColor = if (outgoing) textColor else colors.primary,
+                            onDownloadClick = { showDownloadWarning = true }
+                        )
+                        downloadStatus?.let { status ->
+                            Text(
+                                text = status,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                            )
+                        }
+                    } else if (isA2ui) {
+                        BotInstructionBubble(
+                            raw = message.content.text.ifBlank { message.content.buttons },
+                            contentColor = textColor,
+                            accentColor = if (outgoing) textColor else colors.primary
+                        )
+                    } else if (!MessageType.isTextual(message.contentType)) {
+                        UnsupportedBubble(contentColor = textColor)
+                    } else {
+                        TextBubble(
+                            message = message,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp
+                            ),
+                            textColor = textColor,
+                            linkColor = if (outgoing) textColor else colors.primary,
+                            timeColor = when {
+                                outgoing && isMx -> textColor.copy(alpha = 0.7f)
+                                outgoing && isUno -> colors.onPrimary.copy(alpha = 0.7f)
+                                outgoing -> colors.onPrimaryContainer.copy(alpha = 0.6f)
+                                else -> colors.onSurfaceVariant.copy(alpha = 0.7f)
+                            },
+                            showSenderName = false,
+                            showTime = settings.showTime,
+                            padding = bubblePaddingDp,
+                            fillWidth = message.quoteMsgText.isNotBlank() ||
+                                    message.quoteImageUrl.isNotBlank(),
+                            onOpenPost = onOpenPost
+                        )
+                    }
+
+                    // 消息按钮：解析 content.buttons，按行渲染可点击按钮
+                    if (buttonRows.isNotEmpty()) {
+                        MessageButtonGroup(
+                            rows = buttonRows,
+                            contentColor = textColor,
+                            accentColor = if (outgoing) textColor else colors.primary,
+                            onButtonClick = { button -> onButtonClick(button, message) }
+                        )
+                    }
+
+                    // 富文本角标 + 时间：markdown 标「MD」、HTML 标「</>」，都在右下角显示发送时间
+                    if (isMarkdown || isHtml) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (settings.showTime) {
+                                Text(
+                                    text = formatBubbleTime(message.sendTimestampMs),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = textColor.copy(alpha = 0.6f),
+                                    modifier = Modifier.padding(end = 6.dp)
+                                )
+                            }
+                            Text(
+                                text = if (isHtml) "</>" else "MD",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp
+                                ),
+                                color = textColor.copy(alpha = 0.55f),
+                                modifier = Modifier.padding(end = 12.dp, bottom = 6.dp)
+                            )
+                        }
+                    }
+
+                    // 已编辑标记：编辑过的消息显示「已编辑」，点击展开编辑历史
+                    if (message.isEdited) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Text(
+                                text = "已编辑",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = textColor.copy(alpha = 0.7f),
+                                modifier = Modifier
+                                    .padding(start = 8.dp, end = 12.dp, bottom = 4.dp)
+                                    .clickable(onClick = onEditClick)
+                            )
+                        }
+                    }
+                }
+            }
+    }
+
     Row(verticalAlignment = Alignment.Bottom) {
         // 靠头像一侧的尾巴：Uno 为三角、经典为四分之一圆；没有尾巴时用 12dp 空位对齐
         if (!outgoing) {
@@ -2140,288 +2448,25 @@ private fun MessageBubble(
             }
         }
 
-        Surface(
-            color = bubbleColor,
-            shape = bubbleShape,
-            modifier = Modifier
-                .then(
-                    if (isUno) Modifier.shadow(
-                        elevation = 2.dp,
-                        shape = bubbleShape,
-                        ambientColor = shadowColor,
-                        spotColor = shadowColor
-                    ) else Modifier
-                )
-                // HTML 富卡片（如频道邀请）需要更宽才能放下「图片 + 文字」横向布局，
-                // 普通气泡仍用 272dp，避免窄屏下大片留白。
-                .widthIn(
-                    max = if (isHtml) HtmlBubbleMaxWidth.coerceAtLeast(dynamicMaxWidth)
-                    else if (isMx) (dynamicMaxWidth - AvatarSize - 24.dp).coerceAtLeast(160.dp)
-                    else dynamicMaxWidth
-                )
-                .combinedClickable(
-                    // 触发方式可配置：单击或长按气泡本体弹出操作菜单（对齐 Murexide）
-                    // 多选模式下点击/长按都切换选中状态
-                    onClick = {
-                        if (selectionMode) onToggleSelect()
-                        else if (menuTrigger == "single_click") showMenu = true
-                    },
-                    onLongClick = {
-                        if (selectionMode) onToggleSelect()
-                        else if (menuTrigger != "single_click") showMenu = true
-                    }
-                )
-        ) {
-            Column {
-                if (selectionMode) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 10.dp, end = 10.dp, top = 6.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Icon(
-                            imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                            contentDescription = if (selected) "已选择" else "未选择",
-                            tint = if (selected) {
-                                if (outgoing) colors.onPrimary else colors.primary
-                            } else {
-                                textColor.copy(alpha = 0.55f)
-                            },
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                // Material3 DropdownMenu 挂在气泡内作为锚点，动画/定位/点外关闭都由 MD3 处理
-                MessageMenuDropdown(
-                    message = message,
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                    menuConfig = menuConfig,
-                    canModerate = canModerate,
-                    handlers = messageMenuHandlers
-                )
-                if (showDownloadWarning) {
-                    val context = LocalContext.current
-                    val fileName = message.content.fileName.ifBlank { "文件" }
-                    FileDownloadWarningDialog(
-                        fileName = fileName,
-                        isApk = fileName.endsWith(".apk", ignoreCase = true),
-                        onDismiss = { showDownloadWarning = false },
-                        onConfirm = {
-                            showDownloadWarning = false
-                            downloadScope.launch {
-                                val handled = com.uno.yhchat.data.network.splitfile.SplitFileController
-                                    .handleDownloadWithToast(context, fileName, message.content.fileUrl) { status ->
-                                        downloadStatus = status
-                                    }
-                                if (!handled) {
-                                    startFileDownload(context, message.content.fileUrl, fileName)
-                                }
-                                downloadStatus = null
-                            }
-                        }
+        if (usePostPreview) {
+            UnoMochiContextMenu(
+                items = postMochiItems,
+                shape = bubbleShape,
+                cornerRadius = settings.cornerRadius.dp,
+                onPreviewClick = { if (postPreviewId > 0L) onOpenPost(postPreviewId) },
+                preview = {
+                    ArticlePreviewPlatter(
+                        postId = postPreviewId,
+                        fallbackTitle = message.content.postTitle,
+                        fallbackContent = message.content.postContent
                     )
-                }
-                // 发送者名称 + 用户标签（仅群聊组首显示）；TextBubble 内部不再重复绘制名称
-                if (showSenderName && settings.showSender) {
-                    SenderHeader(
-                        name = message.sender.name.ifBlank { "对方" },
-                        isBot = message.sender.type == 3,
-                        roleLabel = roleLabel,
-                        tags = message.sender.tags,
-                        showTags = settings.showTags,
-                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)
-                    )
-                }
-                // 机器人指令名角标：如 "/帮助"，对齐 Murexide 指令消息展示
-                if (message.cmdName.isNotBlank()) {
-                    Text(
-                        text = "/${message.cmdName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = textColor.copy(alpha = 0.65f),
-                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)
-                    )
-                }
-                // 引用卡片：有引用文本或引用图片时才显示，贴着气泡顶部
-                if (message.quoteMsgText.isNotBlank() || message.quoteImageUrl.isNotBlank()) {
-                    QuoteCard(
-                        quoteText = message.quoteMsgText,
-                        quoteImageUrl = message.quoteImageUrl,
-                        contentColor = textColor,
-                        // 自己的实心气泡用正文色派生的柔和强调条，
-                        // 对方气泡用主色，深色下是一条淡紫引号条而不是刺眼白条
-                        accentColor = if (outgoing) {
-                            textColor.copy(alpha = 0.65f)
-                        } else {
-                            colors.primary
-                        },
-                        onClick = {
-                            if (message.quoteMsgId.isNotBlank()) onQuoteClick(message.quoteMsgId)
-                        }
-                    )
-                }
-
-                if (isVideo) {
-                    VideoBubble(
-                        message = message,
-                        shape = bubbleShape,
-                        bubbleColor = bubbleColor,
-                        contentColor = textColor,
-                        onVideoClick = onVideoClick
-                    )
-                } else if (isImage) {
-                    val stickerLike = isStickerMessage(message)
-                    ImageBubble(
-                        message = message,
-                        shape = bubbleShape,
-                        bubbleColor = bubbleColor,
-                        contentColor = textColor,
-                        isSticker = stickerLike,
-                        onImageClick = { url ->
-                            // 对方发来的表情：点击查看单个表情详情 + 表情包合集；其余仍看大图
-                            if (!outgoing && stickerLike) onStickerClick(message)
-                            else onImageClick(url)
-                        }
-                    )
-                } else if (isMarkdown) {
-                    MarkdownBubble(
-                        text = message.content.text,
-                        padding = bubblePaddingDp,
-                        textColor = textColor,
-                        linkColor = if (outgoing) textColor else colors.primary,
-                        contentColor = textColor,
-                        onImageClick = onImageClick
-                    )
-                } else if (isHtml) {
-                    // HTML 消息（contentType 8）：canary htmltext 引擎渲染全部标签，
-                    // 图片带 Referer、链接可点、深浅色自适应。
-                    val uriHandler = LocalUriHandler.current
-                    HtmlTextMessage(
-                        html = message.content.text,
-                        modifier = Modifier.padding(horizontal = bubblePaddingDp, vertical = bubblePaddingDp * 0.8f),
-                        color = textColor,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 14.sp, lineHeight = 20.sp
-                        ),
-                        onUriClick = { url -> runCatching { uriHandler.openUri(url) } },
-                        onImageClick = onImageClick
-                    )
-                } else if (isPost) {
-                    // 文章消息（contentType 6）：参照 Murexide 的 PostCard，
-                    // 展示标题 + 摘要 + 可点击的「查看文章详情」。
-                    PostBubble(
-                        postId = message.content.postId.toLongOrNull()
-                            ?: message.content.postId.toIntOrNull()?.toLong() ?: 0L,
-                        title = message.content.postTitle,
-                        summary = message.content.postContent,
-                        contentColor = textColor,
-                        accentColor = if (outgoing) textColor else colors.primary,
-                        onOpenPost = onOpenPost
-                    )
-                } else if (isFile) {
-                    FileBubble(
-                        message = message,
-                        contentColor = textColor,
-                        accentColor = if (outgoing) textColor else colors.primary,
-                        onDownloadClick = { showDownloadWarning = true }
-                    )
-                    downloadStatus?.let { status ->
-                        Text(
-                            text = status,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                        )
-                    }
-                } else if (isA2ui) {
-                    BotInstructionBubble(
-                        raw = message.content.text.ifBlank { message.content.buttons },
-                        contentColor = textColor,
-                        accentColor = if (outgoing) textColor else colors.primary
-                    )
-                } else if (!MessageType.isTextual(message.contentType)) {
-                    UnsupportedBubble(contentColor = textColor)
-                } else {
-                    TextBubble(
-                        message = message,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
-                        ),
-                        textColor = textColor,
-                        linkColor = if (outgoing) textColor else colors.primary,
-                        timeColor = when {
-                            outgoing && isMx -> textColor.copy(alpha = 0.7f)
-                            outgoing && isUno -> colors.onPrimary.copy(alpha = 0.7f)
-                            outgoing -> colors.onPrimaryContainer.copy(alpha = 0.6f)
-                            else -> colors.onSurfaceVariant.copy(alpha = 0.7f)
-                        },
-                        showSenderName = false,
-                        showTime = settings.showTime,
-                        padding = bubblePaddingDp,
-                        fillWidth = message.quoteMsgText.isNotBlank() ||
-                                message.quoteImageUrl.isNotBlank(),
-                        onOpenPost = onOpenPost
-                    )
-                }
-
-                // 消息按钮：解析 content.buttons，按行渲染可点击按钮
-                if (buttonRows.isNotEmpty()) {
-                    MessageButtonGroup(
-                        rows = buttonRows,
-                        contentColor = textColor,
-                        accentColor = if (outgoing) textColor else colors.primary,
-                        onButtonClick = { button -> onButtonClick(button, message) }
-                    )
-                }
-
-                // 富文本角标 + 时间：markdown 标「MD」、HTML 标「</>」，都在右下角显示发送时间
-                if (isMarkdown || isHtml) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (settings.showTime) {
-                            Text(
-                                text = formatBubbleTime(message.sendTimestampMs),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = textColor.copy(alpha = 0.6f),
-                                modifier = Modifier.padding(end = 6.dp)
-                            )
-                        }
-                        Text(
-                            text = if (isHtml) "</>" else "MD",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
-                            ),
-                            color = textColor.copy(alpha = 0.55f),
-                            modifier = Modifier.padding(end = 12.dp, bottom = 6.dp)
-                        )
-                    }
-                }
-
-                // 已编辑标记：编辑过的消息显示「已编辑」，点击展开编辑历史
-                if (message.isEdited) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Text(
-                            text = "已编辑",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = textColor.copy(alpha = 0.7f),
-                            modifier = Modifier
-                                .padding(start = 8.dp, end = 12.dp, bottom = 4.dp)
-                                .clickable(onClick = onEditClick)
-                        )
-                    }
-                }
-            }
+                },
+                content = bubbleContent
+            )
+        } else {
+            bubbleContent()
         }
+
 
         // outgoing：头像在右，尾巴画在气泡右侧
         if (outgoing) {
