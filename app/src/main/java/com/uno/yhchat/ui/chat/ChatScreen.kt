@@ -1144,48 +1144,53 @@ private fun ChatTopBar(
 
         Spacer(Modifier.width(8.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name.ifBlank { "会话" },
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Normal),
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    tint = colors.onSurface.copy(alpha = 0.6f),
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(5.dp))
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-                    color = colors.onSurface.copy(alpha = 0.6f),
+                    text = name.ifBlank { "会话" },
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Normal),
+                    color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        tint = colors.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                        color = colors.onSurface.copy(alpha = 0.6f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
 
-        // 看板展开 / 收起箭头（有看板时显示）
-        if (hasBoard) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onToggleBoard),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = if (boardExpanded) "收起看板" else "展开看板",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(24.dp)
-                )
+            // 看板展开 / 收起箭头集成在标题区右侧
+            if (hasBoard) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleBoard),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (boardExpanded) "收起看板" else "展开看板",
+                        tint = colors.onSurface,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
 
@@ -1261,33 +1266,33 @@ private fun FloatingChatTopBar(
 
             Spacer(Modifier.width(4.dp))
 
-            // 标题：圆角玻璃胶囊（头像 + 名称 + 类型）
+            // 标题：圆角玻璃胶囊（头像 + 名称 + 类型，看板箭头内嵌在胶囊右侧）
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(controlSize)
+                    .height(56.dp)
                     .glassControl(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(28.dp),
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
                         useGlassBar = true,
                         surfaceAlpha = 0.28f,
                         staticHighlightAlpha = 0.4f
                     )
-                    .clip(RoundedCornerShape(24.dp))
-                    .padding(start = 5.dp, end = 10.dp),
+                    .clip(RoundedCornerShape(28.dp))
+                    .padding(start = 6.dp, end = if (hasBoard) 6.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RemoteAvatar(
                     url = avatarUrl,
-                    size = 34.dp,
+                    size = 40.dp,
                     contentDescription = name.takeIf { it.isNotBlank() }
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = name.ifBlank { "会话" },
-                        style = MaterialTheme.typography.titleSmall.copy(
+                        style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp
                         ),
                         color = colors.onSurface,
@@ -1302,35 +1307,26 @@ private fun FloatingChatTopBar(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                if (hasBoard) {
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleBoard),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (boardExpanded) "收起看板" else "展开看板",
+                            tint = colors.onSurface,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.width(4.dp))
-
-            // 看板展开 / 收起：圆形玻璃按钮
-            if (hasBoard) {
-                Box(
-                    modifier = Modifier
-                        .size(controlSize)
-                        .glassControl(
-                            shape = CircleShape,
-                            liquidBackdrop = liquidBackdrop,
-                            hazeState = hazeState,
-                            useGlassBar = true,
-                            surfaceAlpha = 0.28f,
-                            staticHighlightAlpha = 0.55f
-                        )
-                        .clickable(onClick = onToggleBoard),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = if (boardExpanded) "收起看板" else "展开看板",
-                        tint = colors.onSurface,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-            }
 
             // 更多：圆形玻璃按钮
             Box(

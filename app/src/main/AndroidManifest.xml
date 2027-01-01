@@ -55,7 +55,15 @@
             android:exported="true"
             android:label="Uno"
             android:theme="@style/Theme.Uno.Starting"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <!-- 接收系统外部分享的文本、图片、视频与文件 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
 
         <!-- 外部打开 yhfx 群聊分享链接时，应用列表中显示为「添加群聊」 -->
         <activity-alias

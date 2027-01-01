@@ -117,12 +117,16 @@ import com.uno.yhchat.ui.mine.CoinRecordScreen
 import com.uno.yhchat.ui.mine.MineScreen
 import com.uno.yhchat.ui.settings.ChatBackgroundScreen
 import com.uno.yhchat.ui.settings.SettingsScreen
+import com.uno.yhchat.ui.share.SharePayload
+import com.uno.yhchat.ui.share.ShareSendScreen
 
 @Composable
 fun MainScreen(
     onSessionExpired: () -> Unit,
     shareParams: Pair<String, String>? = null,
     onShareHandled: () -> Unit = {},
+    sharePayload: SharePayload? = null,
+    onSharePayloadHandled: () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -150,6 +154,8 @@ fun MainScreen(
     var addEntryContext by remember { mutableStateOf<Pair<Int, String>?>(null) }
     // 文章详情页：文章 ID，null=未打开（社区列表 / 会话链接 / 神必设置进入）
     var openPostId by remember { mutableStateOf<Long?>(null) }
+    // 独立「发送至」页面：来自文章分享或系统外部分享
+    var pendingShare by remember { mutableStateOf<SharePayload?>(null) }
     // 表情包详情页：表情包 ID，null=未打开（神必设置 ID 直达进入）
     var openStickerPackId by remember { mutableStateOf<Long?>(null) }
     // 资料保存成功后递增，通知「我的」页刷新
@@ -191,6 +197,12 @@ fun MainScreen(
         }
     }
 
+    LaunchedEffect(sharePayload) {
+        val incoming = sharePayload ?: return@LaunchedEffect
+        onSharePayloadHandled()
+        pendingShare = incoming
+    }
+
     // 大屏模式：设置里可强制手机布局；大屏时底部导航变侧边栏
     val configuration = LocalConfiguration.current
     val largeScreenMode by UnoApplication.instance.settingsDataStore.largeScreenModeFlow
@@ -204,8 +216,9 @@ fun MainScreen(
     val layers = rememberSaveableStateHolder()
 
     // 返回键：先退背景页，再退聊天页/设置页，最后才退出 App
-    BackHandler(enabled = openStickerPackId != null || coinRecordBalance != null || openPostId != null || bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || showAddConversation || openedChat != null || showSettings) {
+    BackHandler(enabled = pendingShare != null || openStickerPackId != null || coinRecordBalance != null || openPostId != null || bgPage != null || userProfilePage != null || botProfilePage != null || groupInfoPage != null || editProfileTarget != null || showStickerManager || showAddConversation || openedChat != null || showSettings) {
         when {
+            pendingShare != null -> pendingShare = null
             openStickerPackId != null -> openStickerPackId = null
             coinRecordBalance != null -> coinRecordBalance = null
             openPostId != null -> openPostId = null
@@ -521,6 +534,7 @@ fun MainScreen(
                 PostDetailScreen(
                     postId = id,
                     onBack = { openPostId = null },
+                    onSharePost = { pendingShare = SharePayload.Post(it) },
                     onSessionExpired = onSessionExpired,
                     modifier = overlayPageModifier()
                 )
@@ -542,6 +556,28 @@ fun MainScreen(
                 StickerPackDetailScreen(
                     packId = id,
                     onBack = { openStickerPackId = null },
+                    onSessionExpired = onSessionExpired,
+                    modifier = overlayPageModifier()
+                )
+            }
+        }
+
+        // 独立「发送至」页面：文章分享 / 系统外部分享文件
+        androidx.compose.animation.AnimatedContent(
+            targetState = pendingShare,
+            transitionSpec = {
+                val forward = targetState != null
+                Motion.tabPushIn(forward, screenSlidePx, motionConfig) togetherWith
+                    Motion.tabPushOut(forward, screenSlidePx, motionConfig)
+            },
+            label = "share-send-layer",
+            modifier = Modifier.fillMaxSize().clipToBounds()
+        ) { share ->
+            if (share != null) {
+                ShareSendScreen(
+                    payload = share,
+                    onBack = { pendingShare = null },
+                    onDone = { pendingShare = null },
                     onSessionExpired = onSessionExpired,
                     modifier = overlayPageModifier()
                 )

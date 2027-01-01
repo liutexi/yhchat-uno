@@ -38,6 +38,7 @@ import com.uno.yhchat.ui.common.canUseBiometric
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.UnoTheme
+import com.uno.yhchat.ui.share.SharePayload
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -45,11 +46,20 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
     private var startDestination by mutableStateOf<String?>(null)
     private var shareParams by mutableStateOf<Pair<String, String>?>(null)
+    private var sharePayload by mutableStateOf<SharePayload?>(null)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        shareParams = readShareParams(intent)
+        sharePayload = readSharePayload(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { startDestination == null }
         super.onCreate(savedInstanceState)
         shareParams = readShareParams(intent)
+        sharePayload = readSharePayload(intent)
         val store = (application as UnoApplication).tokenDataStore
         val settings = (application as UnoApplication).settingsDataStore
         val fontRepo = (application as UnoApplication).fontRepository
@@ -178,6 +188,8 @@ class MainActivity : FragmentActivity() {
                             },
                             shareParams = shareParams,
                             onShareHandled = { shareParams = null },
+                            sharePayload = sharePayload,
+                            onSharePayloadHandled = { sharePayload = null },
                             onReplayOnboarding = { navController.navigate("onboarding") }
                         )
                     }
@@ -206,5 +218,39 @@ class MainActivity : FragmentActivity() {
             ?: uri?.getQueryParameter("share_ts")
         if (key.isNullOrBlank() || ts.isNullOrBlank()) return null
         return key to ts
+    }
+
+    /** 读取系统外部分享的文本 / 文件（ACTION_SEND / ACTION_SEND_MULTIPLE） */
+    private fun readSharePayload(intent: android.content.Intent?): SharePayload? {
+        if (intent == null) return null
+        val action = intent.action
+        if (action != android.content.Intent.ACTION_SEND &&
+            action != android.content.Intent.ACTION_SEND_MULTIPLE
+        ) return null
+        // 群聊分享链接由 readShareParams 处理，不当作普通文本
+        if (readShareParams(intent) != null) return null
+
+        val uris = LinkedHashSet<android.net.Uri>()
+        @Suppress("DEPRECATION")
+        (intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM) as? android.net.Uri)
+            ?.let { uris.add(it) }
+        intent.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i).uri?.let { uris.add(it) }
+            }
+        }
+        if (uris.isNotEmpty()) {
+            val items = uris.map { uri ->
+                SharePayload.FileItem(
+                    uri = uri,
+                    mimeType = intent.type,
+                    fileName = com.uno.yhchat.data.network.QiniuUploader.displayFileName(this, uri),
+                    size = com.uno.yhchat.data.network.QiniuUploader.fileSize(this, uri)
+                )
+            }
+            return SharePayload.Files(items)
+        }
+        val text = intent.getStringExtra(android.content.Intent.EXTRA_TEXT)
+        return text?.takeIf { it.isNotBlank() }?.let { SharePayload.Text(it) }
     }
 }

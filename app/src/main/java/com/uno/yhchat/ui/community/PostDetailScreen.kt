@@ -132,6 +132,7 @@ import kotlinx.coroutines.launch
 fun PostDetailScreen(
     postId: Long,
     onBack: () -> Unit,
+    onSharePost: (PostItem) -> Unit = {},
     onSessionExpired: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -448,14 +449,7 @@ fun PostDetailScreen(
     }
 
     fun sharePost() {
-        val current = post ?: return
-        val url = "https://www.yhchat.com/c/p/${current.id}"
-        val shareText = "${current.title.ifBlank { "云湖社区文章" }}\n$url"
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
-        }
-        runCatching { context.startActivity(android.content.Intent.createChooser(intent, "分享文章")) }
+        post?.let(onSharePost)
     }
 
     val hazeState = rememberHazeState()
