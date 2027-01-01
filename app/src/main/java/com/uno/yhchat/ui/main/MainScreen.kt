@@ -14,11 +14,19 @@ package com.uno.yhchat.ui.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,15 +45,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Waves
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -55,12 +69,14 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.getValue
@@ -70,11 +86,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -92,6 +110,7 @@ import com.uno.yhchat.ui.profile.GroupInfoScreen
 import com.uno.yhchat.ui.profile.EditProfileScreen
 import com.uno.yhchat.ui.contacts.ContactsScreen
 import com.uno.yhchat.ui.discover.DiscoverScreen
+import com.uno.yhchat.ui.discover.LakesideScreen
 import com.uno.yhchat.ui.community.CommunityScreen
 import com.uno.yhchat.ui.community.PostDetailScreen
 import com.uno.yhchat.ui.common.Motion
@@ -104,6 +123,7 @@ import coil.compose.AsyncImage
 import com.uno.yhchat.data.model.ShareInfoRequest
 import com.uno.yhchat.data.network.ApiClient
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
 import com.uno.yhchat.ui.theme.LocalAppBackgroundUrl
 import com.uno.yhchat.ui.theme.overlayPageModifier
@@ -587,6 +607,7 @@ fun MainScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainTabs(
     onSessionExpired: () -> Unit,
@@ -633,7 +654,30 @@ private fun MainTabs(
         Triple(pageItems[pageIdx].first, pageItems[pageIdx].second, pos)
     }
     val selectedPos = orderedPages.indexOf(selectedTab).coerceAtLeast(0)
-    val onSelectPos: (Int) -> Unit = { pos -> selectedTab = orderedPages[pos] }
+    // 「发现」Tab 承载发现 / 湖畔两个页面：指示器在别的 Tab 时长按发现弹出选择器
+    var discoverVariant by remember { mutableStateOf("discover") }
+    var showDiscoverPicker by remember { mutableStateOf(false) }
+    val variantScope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        discoverVariant = UnoApplication.instance.settingsDataStore.discoverVariantFlow.firstOrNull()
+            ?: "discover"
+    }
+    fun selectDiscoverVariant(variant: String) {
+        discoverVariant = variant
+        variantScope.launch { UnoApplication.instance.settingsDataStore.setDiscoverVariant(variant) }
+    }
+    fun onDiscoverTabLongClick(pos: Int) {
+        if (orderedPages[pos] == 3 && selectedTab != 3) showDiscoverPicker = true
+    }
+    BackHandler(enabled = showDiscoverPicker) { showDiscoverPicker = false }
+    val onSelectPos: (Int) -> Unit = { pos ->
+        val page = orderedPages[pos]
+        if (page == 3 && selectedTab == 3 && discoverVariant == "lakeside") {
+            selectDiscoverVariant("discover")
+        } else {
+            selectedTab = page
+        }
+    }
 
     // 悬浮底栏开关：关闭后改用标准 Material3 底部导航，保证仍能切 Tab
     val floatingNavEnabled by UnoApplication.instance.settingsDataStore.floatingNavEnabledFlow
@@ -670,7 +714,15 @@ private fun MainTabs(
                         onClick = { onSelectPos(index) },
                         icon = { Icon(icon, contentDescription = null) },
                         label = { Text(label) },
-                        colors = railColors
+                        colors = railColors,
+                        modifier = Modifier.then(
+                            if (label == "发现") {
+                                Modifier.combinedClickable(
+                                    onClick = {},
+                                    onLongClick = { onDiscoverTabLongClick(index) }
+                                )
+                            } else Modifier
+                        )
                     )
                 }
             }
@@ -688,7 +740,8 @@ private fun MainTabs(
                         StandardNavBar(
                             items = navItems,
                             selectedTab = selectedPos,
-                            onSelect = onSelectPos
+                            onSelect = onSelectPos,
+                            onTabLongClick = ::onDiscoverTabLongClick
                         )
                     } else {
                         Spacer(Modifier.height(0.dp))
@@ -715,7 +768,7 @@ private fun MainTabs(
                         },
                         label = "tab-switch"
                     ) { tab ->
-                        tabs.SaveableStateProvider(tab) {
+                        tabs.SaveableStateProvider(if (tab == 3) "3-$discoverVariant" else tab) {
                             when (tab) {
                                 0 -> ChatListScreen(
                                     onSessionExpired = onSessionExpired,
@@ -731,11 +784,21 @@ private fun MainTabs(
                                     onSessionExpired = onSessionExpired,
                                     onOpenPost = onOpenPost
                                 )
-                                3 -> DiscoverScreen(
-                                    onSessionExpired = onSessionExpired,
-                                    onOpenBotProfile = onOpenBotProfile,
-                                    onOpenGroupInfo = onOpenGroupInfo
-                                )
+                                3 -> if (discoverVariant == "lakeside") {
+                                    LakesideScreen(
+                                        onSessionExpired = onSessionExpired,
+                                        onOpenPost = onOpenPost,
+                                        onOpenGroupInfo = onOpenGroupInfo,
+                                        onOpenDiscover = { selectDiscoverVariant("discover") }
+                                    )
+                                } else {
+                                    DiscoverScreen(
+                                        onSessionExpired = onSessionExpired,
+                                        onOpenBotProfile = onOpenBotProfile,
+                                        onOpenGroupInfo = onOpenGroupInfo,
+                                        onOpenLakeside = { selectDiscoverVariant("lakeside") }
+                                    )
+                                }
 
                                 else -> MineScreen(
                                     onLoggedOut = onSessionExpired,
@@ -755,6 +818,7 @@ private fun MainTabs(
                     LiquidBottomTabs(
                         selectedTabIndex = selectedPos,
                         onTabSelected = onSelectPos,
+                        onTabLongClick = ::onDiscoverTabLongClick,
                         backdrop = navBackdrop,
                         tabsCount = navItems.size,
                         modifier = Modifier
@@ -776,6 +840,7 @@ private fun MainTabs(
                         items = navItems,
                         selectedTab = selectedPos,
                         onSelect = onSelectPos,
+                        onTabLongClick = ::onDiscoverTabLongClick,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 16.dp)
@@ -786,6 +851,163 @@ private fun MainTabs(
                     )
                 }
             }
+
+            DiscoverVariantPicker(
+                visible = showDiscoverPicker,
+                selected = discoverVariant,
+                bottomOffset = if (!isLargeScreen && floatingNavEnabled) 90.dp else 24.dp,
+                onDismiss = { showDiscoverPicker = false },
+                onSelect = { variant ->
+                    selectDiscoverVariant(variant)
+                    showDiscoverPicker = false
+                    selectedTab = 3
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscoverVariantPicker(
+    visible: Boolean,
+    selected: String,
+    bottomOffset: Dp,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(120)),
+        exit = fadeOut(tween(110))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                .padding(bottom = bottomOffset),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = colors.surfaceContainerHigh,
+                shadowElevation = 14.dp,
+                tonalElevation = 0.dp,
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 340.dp)
+                    .fillMaxWidth()
+                    .animateEnterExit(
+                        enter = scaleIn(
+                            initialScale = 0.92f,
+                            animationSpec = tween(160),
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                        ) + fadeIn(tween(140)),
+                        exit = scaleOut(
+                            targetScale = 0.96f,
+                            animationSpec = tween(120),
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                        ) + fadeOut(tween(100))
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                    Text(
+                        text = "打开发现",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.onSurface,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)
+                    )
+                    HorizontalDivider(
+                        color = colors.outlineVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    DiscoverVariantRow(
+                        title = "发现",
+                        subtitle = "机器人、群聊与表情包",
+                        icon = Icons.Default.Star,
+                        selected = selected == "discover",
+                        onClick = { onSelect("discover") }
+                    )
+                    DiscoverVariantRow(
+                        title = "湖畔",
+                        subtitle = "群聊、作品与产品推荐",
+                        icon = Icons.Default.Waves,
+                        selected = selected == "lakeside",
+                        onClick = { onSelect("lakeside") }
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoverVariantRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(
+                    if (selected) colors.primaryContainer else colors.surfaceContainerHighest
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+        }
+        if (selected) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }
@@ -827,6 +1049,7 @@ private fun FloatingNavBar(
     items: List<Triple<ImageVector, String, Int>>,
     selectedTab: Int,
     onSelect: (Int) -> Unit,
+    onTabLongClick: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -880,7 +1103,12 @@ private fun FloatingNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .clip(Capsule())
-                        .clickable(onClick = { onSelect(index) })
+                        .combinedClickable(
+                            onClick = { onSelect(index) },
+                            onLongClick = if (label == "发现") {
+                                onTabLongClick?.let { { it(index) } }
+                            } else null
+                        )
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -910,7 +1138,8 @@ private fun FloatingNavBar(
 private fun StandardNavBar(
     items: List<Triple<ImageVector, String, Int>>,
     selectedTab: Int,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    onTabLongClick: ((Int) -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val itemColors = NavigationBarItemDefaults.colors(
@@ -930,7 +1159,15 @@ private fun StandardNavBar(
                 onClick = { onSelect(index) },
                 icon = { Icon(icon, contentDescription = null) },
                 label = { Text(label) },
-                colors = itemColors
+                colors = itemColors,
+                modifier = Modifier.then(
+                    if (label == "发现" && onTabLongClick != null) {
+                        Modifier.combinedClickable(
+                            onClick = {},
+                            onLongClick = { onTabLongClick(index) }
+                        )
+                    } else Modifier
+                )
             )
         }
     }

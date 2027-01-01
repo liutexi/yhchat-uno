@@ -47,6 +47,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_SHOW_BUBBLE_TIME = booleanPreferencesKey("show_bubble_time")
         private val KEY_SHOW_SENDER_NAME = booleanPreferencesKey("show_sender_name")
         private val KEY_LARGE_SCREEN_MODE = stringPreferencesKey("large_screen_mode")
+        private val KEY_DISCOVER_VARIANT = stringPreferencesKey("discover_variant")
         private val KEY_LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
         private val KEY_FLOATING_NAV = booleanPreferencesKey("floating_nav")
         // 会话顶栏：液态悬浮玻璃顶栏（Murexide 风格）
@@ -715,5 +716,14 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setLargeScreenMode(mode: String) {
         context.settingsStore.edit { it[KEY_LARGE_SCREEN_MODE] = mode }
+    }
+
+    /** 「发现」Tab 承载的页面：discover=发现 / lakeside=湖畔 */
+    val discoverVariantFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_DISCOVER_VARIANT] ?: "discover"
+    }
+
+    suspend fun setDiscoverVariant(variant: String) {
+        context.settingsStore.edit { it[KEY_DISCOVER_VARIANT] = variant }
     }
 }

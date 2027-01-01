@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,6 +95,7 @@ fun DiscoverScreen(
     onSessionExpired: () -> Unit = {},
     onOpenBotProfile: (String, String, String) -> Unit = { _, _, _ -> },
     onOpenGroupInfo: (String, String, String) -> Unit = { _, _, _ -> },
+    onOpenLakeside: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val factory = remember {
@@ -128,18 +130,48 @@ fun DiscoverScreen(
                 .padding(horizontal = 18.dp)
                 .padding(top = 10.dp)
         ) {
-            Text(
-                text = "发现",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = colors.onSurface
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "发现值得一试的机器人、群聊与表情包",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "发现",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "发现值得一试的机器人、群聊与表情包",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+                if (onOpenLakeside != null) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(colors.surfaceContainerHigh)
+                            .clickable(onClick = onOpenLakeside)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Waves,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "湖畔",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onSurface
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             DiscoverTabSwitcher(
                 selected = state.tab,

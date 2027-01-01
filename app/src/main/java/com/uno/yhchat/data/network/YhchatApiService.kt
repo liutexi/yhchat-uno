@@ -21,6 +21,9 @@ import com.uno.yhchat.data.model.DiscoverGroupRecommendData
 import com.uno.yhchat.data.model.DiscoverGroupCategoryData
 import com.uno.yhchat.data.model.DiscoverBotStoreData
 import com.uno.yhchat.data.model.DiscoverBannerData
+import com.uno.yhchat.data.model.LakesideCard
+import com.uno.yhchat.data.model.LakesideIdRequest
+import com.uno.yhchat.data.model.LakesideListData
 import com.uno.yhchat.data.model.CoinRecordData
 import com.uno.yhchat.data.model.CoinRecordRequest
 import com.uno.yhchat.data.model.CommentLikeRequest
@@ -61,6 +64,7 @@ import com.uno.yhchat.data.model.ShareInfoData
 import com.uno.yhchat.data.model.ShareInfoRequest
 import com.uno.yhchat.data.model.UserDataWrapper
 import com.uno.yhchat.data.model.VerificationLoginRequest
+import kotlinx.serialization.json.JsonObject
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -394,6 +398,22 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: DiscoverGroupRecommendRequest
     ): Response<ApiResponse<DiscoverGroupRecommendData>>
+
+    // ---------------- 湖畔（JSON）----------------
+
+    /** 湖畔首页：栏目 / 搜索 / 游标翻页 */
+    @POST("v1/lakeside/list")
+    suspend fun getLakesideList(
+        @Header("token") token: String,
+        @Body request: JsonObject
+    ): Response<ApiResponse<LakesideListData>>
+
+    /** 湖畔卡片详情 */
+    @POST("v1/lakeside/detail")
+    suspend fun getLakesideDetail(
+        @Header("token") token: String,
+        @Body request: LakesideIdRequest
+    ): Response<ApiResponse<LakesideCard>>
 
     // ---------------- 社区文章（JSON）----------------
 
