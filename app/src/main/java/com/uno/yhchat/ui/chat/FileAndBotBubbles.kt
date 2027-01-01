@@ -5,14 +5,15 @@
 // APK 下载前弹出「安全风险提示」，确认后交由系统 DownloadManager 下载。
 // ============================================================
 package com.uno.yhchat.ui.chat
-
+import com.uno.yhchat.ui.common.UnoMochiDialog
+import com.uno.yhchat.ui.common.UnoToast
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,14 +44,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.ui.common.fileDisplayUrl
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+
+
 
 /** 文件消息气泡：扩展名徽章 + 文件名/大小 + 圆形下载按钮 */
 @Composable
@@ -142,36 +147,16 @@ internal fun FileDownloadWarningDialog(
     val colors = MaterialTheme.colorScheme
     val ext = remember(fileName) { fileExtensionLabel(fileName) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerHigh,
-            modifier = Modifier.widthIn(max = 420.dp)
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.errorContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = colors.onErrorContainer,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        text = "安全风险提示",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
-                        color = colors.onSurface
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
+    UnoMochiDialog(
+        visible = true,
+        onDismiss = onDismiss,
+        title = "安全风险提示",
+        actions = persistentListOf(
+            MochiDialogAction("取消下载", MochiDialogActionRole.Cancel),
+            MochiDialogAction("继续下载", MochiDialogActionRole.Destructive) { onConfirm() }
+        ),
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = if (isApk) {
                         "您即将下载应用安装包(APK)。请仅从官方或可信渠道下载安装。"
@@ -181,7 +166,6 @@ internal fun FileDownloadWarningDialog(
                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
                     color = colors.onSurface
                 )
-                Spacer(Modifier.height(12.dp))
                 Text(
                     text = if (isApk) {
                         "来源不明的安装包可能导致隐私泄露、恶意扣费、病毒木马感染或系统损坏。请谨慎下载。"
@@ -191,8 +175,6 @@ internal fun FileDownloadWarningDialog(
                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
                     color = colors.onSurface
                 )
-                Spacer(Modifier.height(20.dp))
-                // 文件卡片
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -223,46 +205,16 @@ internal fun FileDownloadWarningDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.height(24.dp))
-                Row {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(colors.surfaceContainerHighest)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("取消下载", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(colors.onErrorContainer)
-                            .clickable(onClick = onConfirm),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "继续下载",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                            color = colors.errorContainer
-                        )
-                    }
-                }
             }
         }
-    }
+    )
 }
 
 /** 交由系统 DownloadManager 下载到公共 Downloads 目录 */
 internal fun startFileDownload(context: Context, rawUrl: String, fileName: String) {
     val url = fileDisplayUrl(rawUrl)
     if (url.isBlank()) {
-        Toast.makeText(context, "文件地址无效", Toast.LENGTH_SHORT).show()
+        UnoToast.show("文件地址无效")
         return
     }
     val safeName = fileName.replace(Regex("[/\\\\:*?\"<>|]"), "_").ifBlank { "download" }
@@ -275,7 +227,7 @@ internal fun startFileDownload(context: Context, rawUrl: String, fileName: Strin
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         manager.enqueue(request)
     }.onFailure {
-        Toast.makeText(context, "开始下载失败：${it.message ?: "未知错误"}", Toast.LENGTH_SHORT).show()
+        UnoToast.show("开始下载失败：${it.message ?: "未知错误"}")
     }
 }
 
@@ -346,3 +298,4 @@ private fun formatFileSize(bytes: Long): String = when {
     bytes < 1024L * 1024L * 1024L -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
     else -> "%.2f GB".format(bytes / (1024.0 * 1024.0 * 1024.0))
 }
+

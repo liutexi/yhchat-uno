@@ -1,6 +1,7 @@
 package com.uno.yhchat.ui.share
-
-import android.widget.Toast
+import com.uno.yhchat.ui.common.UnoBarBackButton
+import com.uno.yhchat.ui.common.UnoSegmentedControl
+import com.uno.yhchat.ui.common.UnoToast
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,11 +66,14 @@ import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.proto.AddressBookListRequest
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.theme.materialOutline
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import androidx.compose.animation.core.animateDpAsState
+
+
 
 private const val MAX_TARGETS = 10
 private val TAB_LABELS = listOf("好友", "群聊", "机器人")
@@ -133,7 +137,7 @@ fun ShareSendScreen(
         val idx = selected.indexOfFirst { it.chatType to it.chatId == key }
         if (idx >= 0) selected.removeAt(idx)
         else if (selected.size < MAX_TARGETS) selected.add(contact)
-        else Toast.makeText(context, "最多选择 $MAX_TARGETS 个会话", Toast.LENGTH_SHORT).show()
+        else UnoToast.show("最多选择 $MAX_TARGETS 个会话")
     }
 
     fun submit() {
@@ -167,12 +171,8 @@ fun ShareSendScreen(
             if (expired) {
                 onSessionExpired()
             } else {
-                Toast.makeText(
-                    context,
-                    if (ok == selected.size) "已发送给 $ok 个会话"
-                    else "已发送 $ok / ${selected.size} 个会话",
-                    Toast.LENGTH_SHORT
-                ).show()
+                UnoToast.show(if (ok == selected.size) "已发送给 $ok 个会话"
+                    else "已发送 $ok / ${selected.size} 个会话")
                 if (ok > 0) onDone() else error = "发送失败，请重试"
             }
         }
@@ -192,20 +192,7 @@ fun ShareSendScreen(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            UnoBarBackButton(onBack = onBack, navId = "uno.share.back")
             Text(
                 text = "发送至",
                 style = MaterialTheme.typography.titleLarge,
@@ -406,54 +393,11 @@ private fun SharePillTabRow(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    val isLight = colors.background.luminance() > 0.5f
-    val containerColor = if (isLight) Color(0xFFFAFAFA).copy(alpha = 0.72f) else Color(0xFF121212).copy(alpha = 0.72f)
-    val markerColor = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.10f)
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .clip(Capsule())
-            .background(containerColor)
-            .materialOutline(Capsule()),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val tabWidthPx = constraints.maxWidth.toFloat() / TAB_LABELS.size
-        val markerWidth = with(density) { (tabWidthPx - 8.dp.toPx()).coerceAtLeast(0f).toDp() }
-        val markerOffset by animateDpAsState(
-            targetValue = with(density) { (selected * tabWidthPx + 4.dp.toPx()).toDp() },
-            animationSpec = spring(dampingRatio = 1f, stiffness = 340f),
-            label = "share_tab_indicator"
-        )
-        Box(
-            Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = markerOffset)
-                .size(width = markerWidth, height = 44.dp)
-                .clip(Capsule())
-                .background(markerColor)
-        )
-        Row(modifier = Modifier.fillMaxWidth()) {
-            TAB_LABELS.forEachIndexed { index, label ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .clip(Capsule())
-                        .clickable { onSelect(index) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = if (selected == index) colors.primary else colors.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
+    UnoSegmentedControl(
+        selectedIndex = selected,
+        onSelect = onSelect,
+        items = TAB_LABELS.toImmutableList(),
+        modifier = modifier.fillMaxWidth(),
+        height = 48.dp
+    )
 }

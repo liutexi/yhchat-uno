@@ -4,14 +4,21 @@
 // ============================================================
 package com.uno.yhchat.ui.common
 
-/** 统一补协议：//xxx 或裸域名 → 完整 http(s) 地址 */
+/** 头像图片 CDN（与 QiniuUploader.IMAGE_BASE_URL 一致） */
+private const val AVATAR_CDN = "https://chat-img.jwznb.com/"
+
+/**
+ * 统一补协议：//xxx 或裸域名 → 完整 http(s) 地址；
+ * 服务端若直接下发七牛 key（不含域名），补头像 CDN 域名，避免拼成 https://<key> 而 404。
+ */
 private fun withScheme(raw: String): String? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return null
     return when {
         trimmed.startsWith("//") -> "https:$trimmed"
-        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
-        else -> "https://$trimmed"
+        trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true) -> trimmed
+        trimmed.substringBefore('/').contains('.') -> "https://$trimmed"
+        else -> "$AVATAR_CDN${trimmed.trimStart('/')}"
     }
 }
 

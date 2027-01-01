@@ -4,7 +4,6 @@
 // 下拉刷新、滚动到底加载更多，点击文章进详情页。
 // ============================================================
 package com.uno.yhchat.ui.community
-
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.materialOutline
 import com.uno.yhchat.ui.theme.materialSource
@@ -45,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import coil.compose.AsyncImage
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -82,8 +82,10 @@ import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.BaItem
 import com.uno.yhchat.data.model.PostItem
+import com.uno.yhchat.ui.common.UnoSegmentedControl
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -355,68 +357,13 @@ private fun PillTabRow(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    val isLightTheme = colors.background.luminance() > 0.5f
-    val containerColor = if (isLightTheme) {
-        Color(0xFFFAFAFA).copy(alpha = 0.72f)
-    } else {
-        Color(0xFF121212).copy(alpha = 0.72f)
-    }
-    val markerColor = if (isLightTheme) {
-        Color.Black.copy(alpha = 0.08f)
-    } else {
-        Color.White.copy(alpha = 0.10f)
-    }
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .clip(Capsule())
-            .background(containerColor)
-            .materialOutline(Capsule()),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        val density = LocalDensity.current
-        val tabWidthPx = constraints.maxWidth.toFloat() / labels.size.coerceAtLeast(1)
-        val markerWidth = with(density) {
-            (tabWidthPx - 8.dp.toPx()).coerceAtLeast(0f).toDp()
-        }
-        val markerOffset by animateDpAsState(
-            targetValue = with(density) { (selected * tabWidthPx + 4.dp.toPx()).toDp() },
-            animationSpec = spring(dampingRatio = 1f, stiffness = 340f),
-            label = "pill_tab_indicator"
-        )
-        Box(
-            Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = markerOffset)
-                .width(markerWidth)
-                .height(44.dp)
-                .clip(Capsule())
-                .background(markerColor)
-        )
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            labels.forEachIndexed { index, label ->
-                val active = selected == index
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(Capsule())
-                        .clickable { onSelect(index) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal
-                        ),
-                        color = if (active) colors.primary else colors.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
+    UnoSegmentedControl(
+        selectedIndex = selected,
+        onSelect = onSelect,
+        items = labels.toImmutableList(),
+        modifier = modifier.fillMaxWidth(),
+        height = 48.dp
+    )
 }
 
 @Composable
@@ -430,7 +377,6 @@ private fun MineContent(
     onTriplePost: (PostItem) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val hazeState = LocalHazeState.current ?: rememberHazeState()
     var subTab by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val subLabels = listOf("我创建的板块", "收藏的文章", "文章草稿")
 

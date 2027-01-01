@@ -44,6 +44,8 @@ kyantShapes = "1.2.1"
 haze = "2.2.0"
 # Expressive 图形变换加载动画所需的形状 morph 库（稳定版，不依赖 material3 Expressive API）
 graphicsShapes = "1.0.1"
+# Mochi Compose：iOS 风格弹簧开关等组件
+mochi = "0.8.8"
 
 # 测试
 junit = "4.13.2"
@@ -119,6 +121,7 @@ haze-blur-materials = { module = "dev.chrisbanes.haze:haze-blur-materials", vers
 
 # ---- Expressive 图形变换加载动画 ----
 graphics-shapes = { module = "androidx.graphics:graphics-shapes", version.ref = "graphicsShapes" }
+mochi-compose = { module = "io.github.feice11:mochi-compose", version.ref = "mochi" }
 
 # ---- 测试 ----
 junit = { group = "junit", name = "junit", version.ref = "junit" }

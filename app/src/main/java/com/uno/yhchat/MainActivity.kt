@@ -33,6 +33,7 @@ import com.uno.yhchat.ui.onboarding.OnboardingScreen
 import com.uno.yhchat.ui.common.LaunchAnimationOverlay
 import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.MotionConfig
+import com.uno.yhchat.ui.common.UnoToastHost
 import com.uno.yhchat.ui.common.UnoUnlockScreen
 import com.uno.yhchat.ui.common.canUseBiometric
 import com.uno.yhchat.ui.theme.LocalHazeState
@@ -67,7 +68,6 @@ class MainActivity : FragmentActivity() {
         setContent {
             // 主题模式存 DataStore，改设置后整棵树重组，立刻生效
             val themeMode by settings.themeModeFlow.collectAsState(initial = "dark")
-            val themeColor by settings.themeColorFlow.collectAsState(initial = "default")
             // 自定义字体：空 = 系统字体；改字体后整棵树重组，全局立即生效
             val customFont by settings.customFontFlow.collectAsState(initial = "")
             val appFontFamily = remember(customFont) { fontRepo.fontFamily(customFont) }
@@ -94,8 +94,7 @@ class MainActivity : FragmentActivity() {
                 glassBlur = glassBlur,
                 fontFamily = appFontFamily,
                 fontScale = fontScale,
-                themeTransitionMs = themeTransitionMs,
-                themeColor = themeColor
+                themeTransitionMs = themeTransitionMs
             ) {
                 LaunchedEffect(Unit) {
                     val token = store.tokenFlow.firstOrNull()
@@ -201,6 +200,7 @@ class MainActivity : FragmentActivity() {
                         onFinished = { launchAnimationSpec = null }
                     )
                 }
+                UnoToastHost()
                 }
             }
             }

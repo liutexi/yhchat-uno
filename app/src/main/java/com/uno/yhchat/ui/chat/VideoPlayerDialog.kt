@@ -36,8 +36,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -70,6 +68,7 @@ import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
 import com.google.common.util.concurrent.ListenableFuture
 import com.uno.yhchat.ui.common.ImmersiveDialogEffect
+import com.uno.yhchat.ui.common.UnoMochiSlider
 import kotlinx.coroutines.delay
 
 /** 全屏播放视频。url 为可直接播放的完整地址。 */
@@ -301,7 +300,7 @@ fun VideoPlayerDialog(
                     val progress = if (duration > 0f) {
                         (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
                     } else 0f
-                    Slider(
+                    UnoMochiSlider(
                         value = if (seeking) seekValue else progress,
                         onValueChange = {
                             seeking = true
@@ -311,11 +310,7 @@ fun VideoPlayerDialog(
                             if (duration > 0) currentController?.seekTo((seekValue * duration).toLong())
                             seeking = false
                         },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.3f)
-                        )
+                        onDarkMedia = true
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = {

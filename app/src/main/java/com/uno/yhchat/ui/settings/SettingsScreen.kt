@@ -5,11 +5,10 @@
 // 只放真的能生效的项，未实现的统一标「开发中」，不做假开关。
 // ============================================================
 package com.uno.yhchat.ui.settings
-
+import com.uno.yhchat.ui.common.UnoToast
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -101,7 +100,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.Surface
@@ -164,6 +162,18 @@ import com.uno.yhchat.ui.common.LoadingStyleOptions
 import com.uno.yhchat.ui.common.LoadingStyle
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.common.UnoActionSheet
+import com.uno.yhchat.ui.common.UnoConfirmDialog
+import com.uno.yhchat.ui.common.UnoMochiDialog
+import com.uno.yhchat.ui.common.UnoBarBackButton
+import com.uno.yhchat.ui.common.UnoBarIconButton
+import com.uno.yhchat.ui.common.UnoActionSheetItem
+import com.uno.yhchat.ui.common.UnoButton
+import com.uno.yhchat.ui.common.UnoButtonStyle
+import com.uno.yhchat.ui.common.UnoTextField
+import com.uno.yhchat.ui.common.UnoCounterText
+import com.uno.yhchat.ui.common.UnoMochiSlider
+import com.uno.yhchat.ui.common.rememberCounterDirection
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.buildCustomColorScheme
 import com.uno.yhchat.ui.theme.LocalHazeState
@@ -171,21 +181,23 @@ import com.uno.yhchat.ui.theme.materialBlur
 import com.uno.yhchat.ui.theme.materialOutline
 import com.uno.yhchat.ui.theme.materialSource
 import com.uno.yhchat.ui.theme.ThemeMode
-import com.uno.yhchat.ui.theme.ThemeColorOptions
-import com.uno.yhchat.ui.theme.themeColorSeed
 import com.uno.yhchat.ui.theme.unoColorSchemeFor
-import com.uno.yhchat.ui.theme.themeColorScheme
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import com.uno.yhchat.ui.chat.MENU_ACTION_META
 import com.uno.yhchat.ui.chat.resolveBubblePalette
 import com.uno.yhchat.ui.chat.resolveBubbleShape
 import com.uno.yhchat.ui.chat.sortMenuOrder
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+
+
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 private const val PROJECT_URL = "https://github.com/liutexi/yhchat-uno"
 
 // 页面 id
@@ -201,7 +213,6 @@ private const val PAGE_MENU_PREVIEW = 8
 private const val PAGE_FONT = 9
 private const val PAGE_SECRET = 10
 private const val PAGE_THEME_PREVIEW = 11
-private const val PAGE_THEME_COLOR = 13
 private const val PAGE_LOADING_STYLE = 14
 private const val PAGE_NFC_CARDS = 15
 private const val PAGE_BOTTOM_TABS = 16
@@ -215,7 +226,7 @@ private val LocalSettingsLiquidGlass = compositionLocalOf { false }
 private fun pageDepth(page: Int): Int = when (page) {
     PAGE_HOME -> 0
     PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW, PAGE_THEME_PREVIEW,
-    PAGE_THEME_COLOR, PAGE_LOADING_STYLE, PAGE_NFC_CARDS, PAGE_BOTTOM_TABS -> 2
+    PAGE_LOADING_STYLE, PAGE_NFC_CARDS, PAGE_BOTTOM_TABS -> 2
     else -> 1
 }
 
@@ -284,7 +295,6 @@ fun SettingsScreen(
 
     // 共享设置值（子页面与对话框共用）
     val themeMode by settings.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
-    val themeColor by settings.themeColorFlow.collectAsState(initial = "default")
     val loadingStyle by settings.loadingStyleFlow.collectAsState(initial = "morph")
     val fingerprintUnlock by settings.fingerprintUnlockFlow.collectAsState(initial = false)
     val biometricSupported = remember { canUseBiometric(context) }
@@ -293,8 +303,6 @@ fun SettingsScreen(
     val nfcSuccessSoundUri by settings.nfcSuccessSoundUriFlow.collectAsState(initial = null)
     val nfcSupported = remember { canUseNfc(context) }
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
-    val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
-    val iconTone by settings.iconToneFlow.collectAsState(initial = IconSwitcher.TONE_FOLLOW)
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
     val bubbleCornerRadius by settings.bubbleCornerRadiusFlow.collectAsState(initial = 18f)
     val bubbleOpacity by settings.bubbleOpacityFlow.collectAsState(initial = 0.9f)
@@ -367,9 +375,6 @@ fun SettingsScreen(
     var wsTestState by remember { mutableStateOf<WsTestState>(WsTestState.Idle) }
 
     // 外观页的对话框
-    var showIconDialog by remember { mutableStateOf(false) }
-    var showIconToneDialog by remember { mutableStateOf(false) }
-
     // 会话列表页的对话框
     var showStickyLayoutDialog by remember { mutableStateOf(false) }
     var showStickyDisplayDialog by remember { mutableStateOf(false) }
@@ -441,20 +446,14 @@ fun SettingsScreen(
                 ) {
                     AppearanceContent(
                         themeMode = themeMode,
-                        themeColor = themeColor,
                         loadingStyle = loadingStyle,
                         bubbleStyle = bubbleStyle,
-                        iconColor = iconColor,
-                        iconTone = iconTone,
                         largeScreenMode = largeScreenMode,
                         liquidGlassEnabled = liquidGlassEnabled,
                         motionIntensity = motionIntensity,
                         onTheme = { page = PAGE_THEME_PREVIEW },
-                        onThemeColor = { page = PAGE_THEME_COLOR },
                         onLoadingStyle = { page = PAGE_LOADING_STYLE },
                         onBubble = { page = PAGE_BUBBLE_PREVIEW },
-                        onIcon = { showIconDialog = true },
-                        onIconTone = { showIconToneDialog = true },
                         onFont = { page = PAGE_FONT },
                         onBackground = { onOpenBackground("all", "全局背景") },
                         onLargeScreen = { enabled ->
@@ -503,17 +502,6 @@ fun SettingsScreen(
                     ThemePreviewContent(
                         currentMode = themeMode,
                         onSelect = { mode -> scope.launch { settings.setThemeMode(mode) } }
-                    )
-                }
-
-                PAGE_THEME_COLOR -> SettingsSubPage(
-                    title = "主题颜色",
-                    onBack = { page = PAGE_APPEARANCE }
-                ) {
-                    ThemeColorPickerContent(
-                        current = themeColor,
-                        dark = themeMode != ThemeMode.LIGHT,
-                        onSelect = { key -> scope.launch { settings.setThemeColor(key) } }
                     )
                 }
 
@@ -584,7 +572,7 @@ fun SettingsScreen(
                         biometricSupported = biometricSupported,
                         onFingerprintToggle = { enabled ->
                             if (!biometricSupported && enabled) {
-                                Toast.makeText(context, "此设备不支持指纹解锁", Toast.LENGTH_SHORT).show()
+                                UnoToast.show("此设备不支持指纹解锁")
                             } else {
                                 scope.launch { settings.setFingerprintUnlock(enabled) }
                             }
@@ -639,7 +627,7 @@ fun SettingsScreen(
                         cards = nfcCards,
                         onToggle = { enabled ->
                             if (enabled && nfcCards.isEmpty()) {
-                                Toast.makeText(context, "请先录入至少一张 NFC 卡片", Toast.LENGTH_SHORT).show()
+                                UnoToast.show("请先录入至少一张 NFC 卡片")
                             } else {
                                 scope.launch { settings.setNfcUnlock(enabled) }
                             }
@@ -739,7 +727,7 @@ fun SettingsScreen(
                                 imageLoader.memoryCache?.clear()
                                 scope.launch {
                                     imageLoader.diskCache?.clear()
-                                    Toast.makeText(context, "已清除图片缓存", Toast.LENGTH_SHORT).show()
+                                    UnoToast.show("已清除图片缓存")
                                 }
                             },
                             showArrow = true
@@ -784,240 +772,86 @@ fun SettingsScreen(
     }
 
     // ---------- 对话框（外观页）----------
-    if (showIconDialog) {
-        AlertDialog(
-            onDismissRequest = { showIconDialog = false },
-            title = { Text("图标配色") },
-            text = {
-                Column {
-                    Text(
-                        text = "「跟随系统」会随壁纸取色（需系统开启主题图标）；其余为固定配色。切换后桌面图标会短暂刷新。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    ICON_COLORS.forEach { (key, label, argb) ->
-                        IconColorOption(
-                            label = label,
-                            argb = argb,
-                            selected = iconColor == key,
-                            onSelect = {
-                                showIconDialog = false
-                                IconSwitcher.switch(context, key, iconTone)
-                                scope.launch { settings.setIconColor(key) }
-                            }
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showIconDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
-    }
-
-    if (showIconToneDialog) {
-        AlertDialog(
-            onDismissRequest = { showIconToneDialog = false },
-            title = { Text("图标明暗") },
-            text = {
-                Column {
-                    Text(
-                        text = "决定桌面图标使用浅色底还是深色底，不受应用内主题和系统深色模式影响。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    IconToneOptions.forEach { (tone, label) ->
-                        ThemeOption(label, iconTone == tone) {
-                            showIconToneDialog = false
-                            IconSwitcher.switch(context, iconColor, tone)
-                            scope.launch { settings.setIconTone(tone) }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showIconToneDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
-    }
-
     // ---------- 对话框（会话列表页）----------
     if (showStickyLayoutDialog) {
-        AlertDialog(
-            onDismissRequest = { showStickyLayoutDialog = false },
-            title = { Text("置顶布局") },
-            text = {
-                Column {
-                    ThemeOption("单行横滑", stickyLayout == "single_line", {
-                        showStickyLayoutDialog = false
-                        scope.launch { settings.setStickyLayoutMode("single_line") }
-                    })
-                    ThemeOption("平铺", stickyLayout == "grid", {
-                        showStickyLayoutDialog = false
-                        scope.launch { settings.setStickyLayoutMode("grid") }
-                    })
-                    ThemeOption("列表", stickyLayout == "list", {
-                        showStickyLayoutDialog = false
-                        scope.launch { settings.setStickyLayoutMode("list") }
-                    })
-                }
-            },
-            confirmButton = { TextButton(onClick = { showStickyLayoutDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
+        UnoActionSheet(onDismiss = { showStickyLayoutDialog = false }, title = "置顶布局") {
+            ThemeOption("单行横滑", stickyLayout == "single_line", {
+                showStickyLayoutDialog = false
+                scope.launch { settings.setStickyLayoutMode("single_line") }
+            })
+            ThemeOption("平铺", stickyLayout == "grid", {
+                showStickyLayoutDialog = false
+                scope.launch { settings.setStickyLayoutMode("grid") }
+            })
+            ThemeOption("列表", stickyLayout == "list", {
+                showStickyLayoutDialog = false
+                scope.launch { settings.setStickyLayoutMode("list") }
+            })
+        }
     }
 
     if (showStickyDisplayDialog) {
-        AlertDialog(
-            onDismissRequest = { showStickyDisplayDialog = false },
-            title = { Text("显示内容") },
-            text = {
-                Column {
-                    ThemeOption("仅头像", stickyDisplay == "no_name", {
-                        showStickyDisplayDialog = false
-                        scope.launch { settings.setStickyDisplayMode("no_name") }
-                    })
-                    ThemeOption("头像与名称", stickyDisplay == "with_name", {
-                        showStickyDisplayDialog = false
-                        scope.launch { settings.setStickyDisplayMode("with_name") }
-                    })
-                    ThemeOption("仅名称", stickyDisplay == "no_avatar", {
-                        showStickyDisplayDialog = false
-                        scope.launch { settings.setStickyDisplayMode("no_avatar") }
-                    })
-                }
-            },
-            confirmButton = { TextButton(onClick = { showStickyDisplayDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
+        UnoActionSheet(onDismiss = { showStickyDisplayDialog = false }, title = "显示内容") {
+            ThemeOption("仅头像", stickyDisplay == "no_name", {
+                showStickyDisplayDialog = false
+                scope.launch { settings.setStickyDisplayMode("no_name") }
+            })
+            ThemeOption("头像与名称", stickyDisplay == "with_name", {
+                showStickyDisplayDialog = false
+                scope.launch { settings.setStickyDisplayMode("with_name") }
+            })
+            ThemeOption("仅名称", stickyDisplay == "no_avatar", {
+                showStickyDisplayDialog = false
+                scope.launch { settings.setStickyDisplayMode("no_avatar") }
+            })
+        }
     }
 
     if (showStickyAlignDialog) {
-        AlertDialog(
-            onDismissRequest = { showStickyAlignDialog = false },
-            title = { Text("平铺对齐") },
-            text = {
-                Column {
-                    ThemeOption("居中", stickyAlign == "center", {
-                        showStickyAlignDialog = false
-                        scope.launch { settings.setStickyAlignment("center") }
-                    })
-                    ThemeOption("靠左", stickyAlign == "start", {
-                        showStickyAlignDialog = false
-                        scope.launch { settings.setStickyAlignment("start") }
-                    })
-                    ThemeOption("靠右", stickyAlign == "end", {
-                        showStickyAlignDialog = false
-                        scope.launch { settings.setStickyAlignment("end") }
-                    })
-                }
-            },
-            confirmButton = { TextButton(onClick = { showStickyAlignDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
+        UnoActionSheet(onDismiss = { showStickyAlignDialog = false }, title = "平铺对齐") {
+            ThemeOption("居中", stickyAlign == "center", {
+                showStickyAlignDialog = false
+                scope.launch { settings.setStickyAlignment("center") }
+            })
+            ThemeOption("靠左", stickyAlign == "start", {
+                showStickyAlignDialog = false
+                scope.launch { settings.setStickyAlignment("start") }
+            })
+            ThemeOption("靠右", stickyAlign == "end", {
+                showStickyAlignDialog = false
+                scope.launch { settings.setStickyAlignment("end") }
+            })
+        }
     }
 
     if (showMenuTriggerDialog) {
-        AlertDialog(
-            onDismissRequest = { showMenuTriggerDialog = false },
-            title = { Text("触发方式") },
-            text = {
-                Column {
-                    ThemeOption("长按气泡", menuTrigger == "long_press", {
-                        showMenuTriggerDialog = false
-                        scope.launch { settings.setMenuTrigger("long_press") }
-                    })
-                    ThemeOption("单击气泡", menuTrigger == "single_click", {
-                        showMenuTriggerDialog = false
-                        scope.launch { settings.setMenuTrigger("single_click") }
-                    })
-                }
-            },
-            confirmButton = { TextButton(onClick = { showMenuTriggerDialog = false }) { Text("取消") } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
-    }
-
-
-    // 退出登录确认弹窗：MD3e 定制卡片，危险操作用 error 色强调
-    if (showLogoutDialog) {
-        Dialog(
-            onDismissRequest = { showLogoutDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                shape = squircleShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.errorContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Logout, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        "退出登录",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "将清除本机登录凭证，下次打开需要重新登录。你的聊天记录不会被删除。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Spacer(Modifier.height(24.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = { showLogoutDialog = false },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = squircleShape(14.dp)
-                        ) { Text("取消") }
-                        androidx.compose.material3.Button(
-                            onClick = {
-                                showLogoutDialog = false
-                                scope.launch {
-                                    UnoApplication.instance.tokenDataStore.clear()
-                                    onLogout()
-                                }
-                            },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = squircleShape(14.dp),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            )
-                        ) { Text("退出") }
-                    }
-                }
-            }
+        UnoActionSheet(onDismiss = { showMenuTriggerDialog = false }, title = "触发方式") {
+            ThemeOption("长按气泡", menuTrigger == "long_press", {
+                showMenuTriggerDialog = false
+                scope.launch { settings.setMenuTrigger("long_press") }
+            })
+            ThemeOption("单击气泡", menuTrigger == "single_click", {
+                showMenuTriggerDialog = false
+                scope.launch { settings.setMenuTrigger("single_click") }
+            })
         }
     }
+
+
+    UnoConfirmDialog(
+        visible = showLogoutDialog,
+        onDismiss = { showLogoutDialog = false },
+        title = "退出登录",
+        message = "将清除本机登录凭证，下次打开需要重新登录。你的聊天记录不会被删除。",
+        confirmLabel = "退出",
+        onConfirm = {
+            scope.launch {
+                UnoApplication.instance.tokenDataStore.clear()
+                onLogout()
+            }
+        },
+        destructive = true
+    )
 }
 
 // ------------------------------------------------------------
@@ -1143,7 +977,7 @@ private fun SettingsHomePage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .heightIn(min = 64.dp)
+                    .heightIn(min = 56.dp)
                     .padding(horizontal = 8.dp)
                     .zIndex(1f),
                 verticalAlignment = Alignment.CenterVertically
@@ -1365,15 +1199,8 @@ private fun MxSettingsTopBar(
             .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "返回",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(Modifier.size(4.dp))
+        UnoBarBackButton(onBack = onBack, navId = "uno.settings.back")
+        Spacer(Modifier.size(8.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -1381,7 +1208,11 @@ private fun MxSettingsTopBar(
             modifier = Modifier.weight(1f)
         )
         if (!isSearching) {
-            IconButton(onClick = onSearch) {
+            UnoBarIconButton(
+                onClick = onSearch,
+                navId = "uno.settings.search",
+                contentKey = "search"
+            ) {
                 Icon(
                     Icons.Default.Search,
                     contentDescription = "搜索",
@@ -1488,7 +1319,7 @@ private fun LiquidSettingsTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .heightIn(min = 64.dp)
+                .heightIn(min = 56.dp)
                 .padding(horizontal = 8.dp)
                 .zIndex(1f),
             verticalAlignment = Alignment.CenterVertically
@@ -1534,20 +1365,14 @@ private fun LiquidSettingsTopBar(
 @Composable
 private fun AppearanceContent(
     themeMode: String,
-    themeColor: String,
     loadingStyle: String,
     bubbleStyle: String,
-    iconColor: String,
-    iconTone: String,
     largeScreenMode: String,
     liquidGlassEnabled: Boolean,
     motionIntensity: Float,
     onTheme: () -> Unit,
-    onThemeColor: () -> Unit,
     onLoadingStyle: () -> Unit,
     onBubble: () -> Unit,
-    onIcon: () -> Unit,
-    onIconTone: () -> Unit,
     onFont: () -> Unit,
     onBackground: () -> Unit,
     onLargeScreen: (Boolean) -> Unit,
@@ -1556,38 +1381,20 @@ private fun AppearanceContent(
     onBottomTabOrder: () -> Unit = {}
 ) {
     MxGroupHeader("显示")
-    MxSettingsGroup(count = 7) { index, isTop, isBottom ->
+    MxSettingsGroup(count = 4) { index, isTop, isBottom ->
         when (index) {
             0 -> MxSettingsItem(
                 title = "主题", subtitle = themeModeLabel(themeMode),
                 isTop = isTop, isBottom = isBottom, onClick = onTheme, showArrow = true
             )
             1 -> MxSettingsItem(
-                title = "主题颜色",
-                subtitle = ThemeColorOptions.firstOrNull { it.first == themeColor }?.second ?: "默认紫",
-                isTop = isTop, isBottom = isBottom, onClick = onThemeColor, showArrow = true,
-                trailing = {
-                    Box(
-                        Modifier.size(20.dp).clip(CircleShape).background(themeColorSeed(themeColor))
-                    )
-                }
-            )
-            2 -> MxSettingsItem(
                 title = "加载圈样式", subtitle = loadingStyleLabel(loadingStyle),
                 isTop = isTop, isBottom = isBottom, onClick = onLoadingStyle, showArrow = true
             )
-            3 -> MxSettingsItem(
+            2 -> MxSettingsItem(
                 title = "气泡",
                 subtitle = "${bubbleStyleLabel(bubbleStyle)} · 圆角、透明度与头像配色",
                 isTop = isTop, isBottom = isBottom, onClick = onBubble, showArrow = true
-            )
-            4 -> MxSettingsItem(
-                title = "图标配色", subtitle = "${iconColorLabel(iconColor)} · ${iconToneLabel(iconTone)}图标",
-                isTop = isTop, isBottom = isBottom, onClick = onIcon, showArrow = true
-            )
-            5 -> MxSettingsItem(
-                title = "图标明暗", subtitle = iconToneLabel(iconTone),
-                isTop = isTop, isBottom = isBottom, onClick = onIconTone, showArrow = true
             )
             else -> MxSettingsItem(
                 title = "字体", subtitle = "系统字体或自定义字体",
@@ -1820,14 +1627,21 @@ private fun MessageContent(
                     .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), settingsItemShape(isTop, isBottom))
                     .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
-                Text("分块大小", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("分块大小", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Spacer(Modifier.weight(1f))
+                    UnoCounterText(
+                        text = "${splitChunkMib.roundToInt()} MiB",
+                        direction = rememberCounterDirection(splitChunkMib)
+                    )
+                }
                 Text(
-                    text = "每块 ${splitChunkMib.roundToInt()} MiB（1–64 MiB）",
+                    text = "每块大小（1–64 MiB）",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
-                Slider(
+                UnoMochiSlider(
                     value = splitChunkMib,
                     onValueChange = onChunkMibChange,
                     valueRange = 1f..64f,
@@ -1843,14 +1657,21 @@ private fun MessageContent(
                     .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), settingsItemShape(isTop, isBottom))
                     .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
-                Text("自动分块阈值", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("自动分块阈值", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Spacer(Modifier.weight(1f))
+                    UnoCounterText(
+                        text = "${splitThresholdMb.roundToInt()} MB",
+                        direction = rememberCounterDirection(splitThresholdMb)
+                    )
+                }
                 Text(
-                    text = "文件大于 ${splitThresholdMb.roundToInt()} MB 时启用分块（5–200 MB）",
+                    text = "文件大于该大小时启用分块（5–200 MB）",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
-                Slider(
+                UnoMochiSlider(
                     value = splitThresholdMb,
                     onValueChange = onThresholdMbChange,
                     valueRange = 5f..200f,
@@ -1912,19 +1733,18 @@ private fun MessageContent(
                             color = colors.onSurface
                         )
                         Text(
-                            text = "${launchAnimationDuration.roundToInt()} ms · 启动动画播放时长",
+                            text = "启动动画播放时长",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant
                         )
                     }
-                    Text(
+                    UnoCounterText(
                         text = "${launchAnimationDuration.roundToInt()} ms",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.primary
+                        direction = rememberCounterDirection(launchAnimationDuration)
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                Slider(
+                UnoMochiSlider(
                     value = launchAnimationDuration,
                     onValueChange = onLaunchAnimationDuration,
                     valueRange = 200f..2000f,
@@ -1959,48 +1779,13 @@ private fun LaunchAnimationStyleDialog(
         Triple("slide_up", "上滑", "从底部轻轻滑入"),
         Triple("none", "无动画", "立即进入，不做过渡")
     )
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = squircleShape(30.dp),
-            color = colors.surfaceContainerHigh,
-            tonalElevation = 4.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f), squircleShape(30.dp))
-        ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(colors.primary.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "启动动画样式",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            color = colors.onSurface
-                        )
-                        Text(
-                            text = "选择应用启动时的过渡效果",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
+    UnoMochiDialog(
+        visible = true,
+        onDismiss = onDismiss,
+        title = "启动动画样式",
+        message = "选择应用启动时的过渡效果",
+        actions = persistentListOf(MochiDialogAction("关闭", MochiDialogActionRole.Cancel)),
+        content = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     options.forEach { (key, label, desc) ->
                         val selected = currentStyle == key
@@ -2070,14 +1855,8 @@ private fun LaunchAnimationStyleDialog(
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.End)
-                ) { Text("关闭") }
-            }
         }
-    }
+    )
 }
 
 /**
@@ -2341,7 +2120,7 @@ private fun NfcCardsContent(
             onClick = if (enrolling) null else {
                 {
                     if (!supported) {
-                        Toast.makeText(context, "此设备不支持或未开启 NFC", Toast.LENGTH_SHORT).show()
+                        UnoToast.show("此设备不支持或未开启 NFC")
                     } else {
                         statusText = null
                         enrolling = true
@@ -2433,53 +2212,42 @@ private fun NfcCardsContent(
     }
 
     if (renameTarget != null) {
-        AlertDialog(
-            onDismissRequest = { renameTarget = null },
-            title = { Text("重命名卡片") },
-            text = {
-                TextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    singleLine = true,
-                    label = { Text("卡片名称") }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
+        UnoActionSheet(onDismiss = { renameTarget = null }, title = "重命名卡片") {
+            UnoTextField(
+                value = renameText,
+                onValueChange = { renameText = it },
+                placeholder = "卡片名称",
+                singleLine = true
+            )
+            UnoButton(
+                text = "保存",
+                onClick = {
                     renameTarget?.let { onRename(it.uid, renameText) }
                     renameTarget = null
-                }) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameTarget = null }) { Text("取消") }
-            }
-        )
+                },
+                style = UnoButtonStyle.Filled,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     if (showSoundDialog) {
-        AlertDialog(
-            onDismissRequest = { showSoundDialog = false },
-            title = { Text("刷卡成功音效") },
-            text = {
-                Column {
-                    TextButton(
-                        onClick = {
-                            onSoundUriChange(null)
-                            showSoundDialog = false
-                        }
-                    ) { Text("默认：刷卡成功") }
-                    TextButton(
-                        onClick = {
-                            showSoundDialog = false
-                            soundPicker.launch(arrayOf("audio/*"))
-                        }
-                    ) { Text("选择本地音频…") }
+        UnoActionSheet(onDismiss = { showSoundDialog = false }, title = "刷卡成功音效") {
+            UnoActionSheetItem(
+                text = "默认：刷卡成功",
+                onClick = {
+                    onSoundUriChange(null)
+                    showSoundDialog = false
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSoundDialog = false }) { Text("关闭") }
-            }
-        )
+            )
+            UnoActionSheetItem(
+                text = "选择本地音频…",
+                onClick = {
+                    showSoundDialog = false
+                    soundPicker.launch(arrayOf("audio/*"))
+                }
+            )
+        }
     }
 }
 
@@ -2577,65 +2345,6 @@ private fun stickyAlignLabel(v: String): String = when (v) {
 // ------------------------------------------------------------
 // 对话框选项 + 复用组件（沿用原版式）
 // ------------------------------------------------------------
-
-/** 图标配色候选项：key、名称、色值（ARGB 长整型）。system 用主色紫表示。 */
-private val ICON_COLORS = listOf(
-    Triple(IconSwitcher.SYSTEM, "跟随系统（动态取色）", 0xFF6750A4.toInt()),
-    Triple(IconSwitcher.BLUE, "蓝色", 0xFF3B6EA8.toInt()),
-    Triple(IconSwitcher.CYAN, "青色", 0xFF007B83.toInt()),
-    Triple(IconSwitcher.GREEN, "绿色", 0xFF4A7C3F.toInt()),
-    Triple(IconSwitcher.ORANGE, "橙色", 0xFFB2651A.toInt()),
-    Triple(IconSwitcher.RED, "红色", 0xFFB3261E.toInt())
-)
-
-private fun iconColorLabel(key: String): String = when (key) {
-    IconSwitcher.BLUE -> "蓝色"
-    IconSwitcher.CYAN -> "青色"
-    IconSwitcher.GREEN -> "绿色"
-    IconSwitcher.ORANGE -> "橙色"
-    IconSwitcher.RED -> "红色"
-    else -> "跟随系统"
-}
-
-/** 图标明暗候选项：跟随系统 / 固定浅色 / 固定深色 */
-private val IconToneOptions = listOf(
-    IconSwitcher.TONE_FOLLOW to "跟随系统",
-    IconSwitcher.TONE_LIGHT to "浅色",
-    IconSwitcher.TONE_DARK to "深色"
-)
-
-private fun iconToneLabel(tone: String): String = when (tone) {
-    IconSwitcher.TONE_LIGHT -> "浅色"
-    IconSwitcher.TONE_DARK -> "深色"
-    else -> "跟随系统"
-}
-
-@Composable
-private fun IconColorOption(
-    label: String,
-    argb: Int,
-    selected: Boolean,
-    onSelect: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(selected = selected, onClick = onSelect)
-        Spacer(Modifier.size(10.dp))
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .background(androidx.compose.ui.graphics.Color(argb), CircleShape)
-                .then(
-                    if (selected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier
-                )
-        )
-        Spacer(Modifier.size(12.dp))
-        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
-    }
-}
 
 /**
  * 主题预览：选择深/浅/跟随系统，并排展示两套配色的迷你界面实时对比。
@@ -2806,87 +2515,6 @@ private fun ThemePreviewCard(
     }
 }
 
-/** 主题颜色选择：横向色板 + 选中配色的迷你预览（参照 Murexide） */
-@Composable
-private fun ThemeColorPickerContent(
-    current: String,
-    dark: Boolean,
-    onSelect: (String) -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    MxGroupHeader("选择颜色")
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 4.dp)
-    ) {
-        items(ThemeColorOptions) { (key, label) ->
-            val selected = key == current
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    modifier = Modifier
-                        .size(if (selected) 52.dp else 44.dp)
-                        .clip(CircleShape)
-                        .background(themeColorSeed(key))
-                        .border(
-                            width = if (selected) 3.dp else 1.dp,
-                            color = if (selected) colors.onSurface else colors.outlineVariant,
-                            shape = CircleShape
-                        )
-                        .clickable { onSelect(key) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selected) {
-                        Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) colors.onSurface else colors.onSurfaceVariant
-                )
-            }
-        }
-    }
-
-    MxGroupHeader("效果预览")
-    val previewScheme = themeColorScheme(current, dark)
-    MaterialTheme(colorScheme = previewScheme) {
-        val c = MaterialTheme.colorScheme
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(c.surfaceContainerLow)
-                .padding(16.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(20.dp).clip(CircleShape).background(c.primary))
-                    Spacer(Modifier.width(8.dp))
-                    Text("消息", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
-                }
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(c.primaryContainer)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Text("这是主色容器的预览效果", style = MaterialTheme.typography.bodyMedium, color = c.onPrimaryContainer)
-                }
-                Button(onClick = {}) { Text("主色按钮") }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppLoadingIndicator(modifier = Modifier.size(24.dp), color = c.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Text("加载动画也会跟随主题色", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
 /** 加载圈样式选择：每项右侧实时播放对应动画 */
 @Composable
 private fun LoadingStylePickerContent(
@@ -2938,6 +2566,7 @@ private fun themeModeLabel(mode: String): String = when (mode) {
 
 private fun bubbleStyleLabel(style: String): String = when (style) {
     BubbleStyle.CLASSIC -> "Telegram"
+    BubbleStyle.MX -> "Murexide"
     else -> "Uno 原创"
 }
 
@@ -2982,9 +2611,9 @@ private fun MxSliderRow(
                 color = if (enabled) colors.onSurface else colors.onSurfaceVariant
             )
             Spacer(Modifier.weight(1f))
-            Text(
+            UnoCounterText(
                 text = valueLabel,
-                style = MaterialTheme.typography.labelLarge,
+                direction = rememberCounterDirection(value),
                 color = if (enabled) colors.primary else colors.onSurfaceVariant
             )
         }
@@ -2996,20 +2625,13 @@ private fun MxSliderRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Slider(
+        UnoMochiSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
             steps = steps,
             enabled = enabled,
-            colors = androidx.compose.material3.SliderDefaults.colors(
-                activeTrackColor = colors.primary,
-                inactiveTrackColor = colors.surfaceContainerHighest,
-                thumbColor = colors.primary,
-                disabledActiveTrackColor = colors.surfaceContainerHighest,
-                disabledThumbColor = colors.outline
-            ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -3060,6 +2682,7 @@ private fun BubblePreviewContent(
 ) {
     val colors = MaterialTheme.colorScheme
     val isUno = style == BubbleStyle.UNO
+    val isMx = style == BubbleStyle.MX
 
     MxGroupHeader("实时预览")
     Box(
@@ -3075,6 +2698,7 @@ private fun BubblePreviewContent(
                 PreviewBubble(
                     sample = sample,
                     isUno = isUno,
+                    isMx = isMx,
                     cornerRadius = cornerRadius,
                     opacity = opacity,
                     avatarTheme = avatarTheme,
@@ -3091,22 +2715,28 @@ private fun BubblePreviewContent(
     }
 
     MxGroupHeader("气泡样式")
-    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
-        if (index == 0) {
-            MxSettingsItem(
+    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
                 title = "Uno 原创",
                 subtitle = "单侧收角卡片 · 三角尾巴 · 实心主色气泡",
                 isTop = isTop, isBottom = isBottom,
                 trailing = if (isUno) {{ Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary) }} else null,
                 onClick = { onSelect(BubbleStyle.UNO) }
             )
-        } else {
-            MxSettingsItem(
+            1 -> MxSettingsItem(
                 title = "Telegram",
                 subtitle = "经典圆角 · 弯曲尖角尾巴 · 浅绿/白气泡",
                 isTop = isTop, isBottom = isBottom,
-                trailing = if (!isUno) {{ Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary) }} else null,
+                trailing = if (!isUno && !isMx) {{ Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary) }} else null,
                 onClick = { onSelect(BubbleStyle.CLASSIC) }
+            )
+            else -> MxSettingsItem(
+                title = "Murexide",
+                subtitle = "四分之一圆尾巴 · 组内粘连 · 悬浮头像",
+                isTop = isTop, isBottom = isBottom,
+                trailing = if (isMx) {{ Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary) }} else null,
+                onClick = { onSelect(BubbleStyle.MX) }
             )
         }
     }
@@ -3266,6 +2896,7 @@ private val PreviewBubbleSamples = listOf(
 private fun PreviewBubble(
     sample: PreviewBubbleSample,
     isUno: Boolean,
+    isMx: Boolean,
     cornerRadius: Float,
     opacity: Float,
     avatarTheme: Boolean,
@@ -3288,7 +2919,8 @@ private fun PreviewBubble(
         isDay = isDay,
         isUno = isUno,
         outgoing = sample.outgoing,
-        opacity = opacity
+        opacity = opacity,
+        mx = isMx
     )
     val shape = resolveBubbleShape(
         isUno = isUno,
@@ -3297,7 +2929,8 @@ private fun PreviewBubble(
         isGroupBottom = false,
         isImage = false,
         cornerRadius = cornerRadius,
-        standalone = true
+        standalone = true,
+        mx = isMx
     )
     val avatarColor = if (avatarTheme) sample.seedColor else colors.primary
     val avatarUrl = if (sample.useMyAvatar) myAvatarUrl else ""
@@ -3915,11 +3548,11 @@ private fun FontContent(
         if (uri != null) {
             val saved = fontRepo.saveFont(uri)
             if (saved != null) {
-                Toast.makeText(context, "字体已导入", Toast.LENGTH_SHORT).show()
+                UnoToast.show("字体已导入")
                 refresh()
                 onSelect(saved)
             } else {
-                Toast.makeText(context, "导入失败，请选择 .ttf / .otf 文件", Toast.LENGTH_SHORT).show()
+                UnoToast.show("导入失败，请选择 .ttf / .otf 文件")
             }
         }
     }
@@ -4000,7 +3633,7 @@ private fun FontContent(
                                 if (fontRepo.deleteFont(name)) {
                                     if (wasCurrent) onSelect("")
                                     refresh()
-                                    Toast.makeText(context, "已删除", Toast.LENGTH_SHORT).show()
+                                    UnoToast.show("已删除")
                                 }
                             }
                         )
@@ -4055,7 +3688,7 @@ private fun SecretContent(
     fun copy(label: String, value: String) {
         if (value.isBlank()) return
         clipboard.setText(AnnotatedString(value))
-        Toast.makeText(context, "$label 已复制", Toast.LENGTH_SHORT).show()
+        UnoToast.show("$label 已复制")
     }
 
     fun share(text: String) {
@@ -4174,98 +3807,71 @@ private fun SecretContent(
     }
 
     if (showStickerIdDialog) {
-        AlertDialog(
-            onDismissRequest = { showStickerIdDialog = false },
-            title = { Text("表情包 ID") },
-            text = {
-                Column {
-                    Text(
-                        text = "输入数字表情包 ID，将打开对应的表情包详情页",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = stickerIdInput,
-                        onValueChange = { value ->
-                            stickerIdInput = value.filter { it.isDigit() }
-                        },
-                        singleLine = true,
-                        label = { Text("表情包 ID") },
-                        placeholder = { Text("例如 12345") },
-                        shape = squircleShape(14.dp),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
+        UnoActionSheet(onDismiss = { showStickerIdDialog = false }, title = "表情包 ID") {
+            Text(
+                text = "输入数字表情包 ID，将打开对应的表情包详情页",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+            UnoTextField(
+                value = stickerIdInput,
+                onValueChange = { value -> stickerIdInput = value.filter { it.isDigit() } },
+                placeholder = "例如 12345",
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done
+                )
+            )
+            UnoButton(
+                text = "打开",
+                onClick = {
                     val id = stickerIdInput.trim().toLongOrNull()
                     if (id == null || id <= 0L) {
-                        Toast.makeText(context, "请输入有效的表情包 ID", Toast.LENGTH_SHORT).show()
+                        UnoToast.show("请输入有效的表情包 ID")
                     } else {
                         showStickerIdDialog = false
                         onOpenStickerPack(id)
                     }
-                }) { Text("打开") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showStickerIdDialog = false }) { Text("取消") }
-            },
-            containerColor = colors.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
+                },
+                style = UnoButtonStyle.Filled,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     if (showPostIdDialog) {
-        AlertDialog(
-            onDismissRequest = { showPostIdDialog = false },
-            title = { Text("文章 ID") },
-            text = {
-                Column {
-                    Text(
-                        text = "输入数字文章 ID，将打开对应的社区文章详情页",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = postIdInput,
-                        onValueChange = { value ->
-                            postIdInput = value.filter { it.isDigit() }
-                        },
-                        singleLine = true,
-                        label = { Text("文章 ID") },
-                        placeholder = { Text("例如 12345") },
-                        shape = squircleShape(14.dp),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
+        UnoActionSheet(onDismiss = { showPostIdDialog = false }, title = "文章 ID") {
+            Text(
+                text = "输入数字文章 ID，将打开对应的社区文章详情页",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+            UnoTextField(
+                value = postIdInput,
+                onValueChange = { value -> postIdInput = value.filter { it.isDigit() } },
+                placeholder = "例如 12345",
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done
+                )
+            )
+            UnoButton(
+                text = "打开",
+                onClick = {
                     val id = postIdInput.trim().toLongOrNull()
                     if (id == null || id <= 0L) {
-                        Toast.makeText(context, "请输入有效的文章 ID", Toast.LENGTH_SHORT).show()
+                        UnoToast.show("请输入有效的文章 ID")
                     } else {
                         showPostIdDialog = false
                         onOpenPost(id)
                     }
-                }) { Text("打开") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPostIdDialog = false }) { Text("取消") }
-            },
-            containerColor = colors.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
+                },
+                style = UnoButtonStyle.Filled,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
+

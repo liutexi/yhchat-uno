@@ -27,9 +27,17 @@ internal fun resolveBubblePalette(
     isDay: Boolean,
     isUno: Boolean,
     outgoing: Boolean,
-    opacity: Float
+    opacity: Float,
+    mx: Boolean = false
 ): BubblePalette {
     val alpha = opacity.coerceIn(0.4f, 1f)
+    if (mx) {
+        return BubblePalette(
+            background = if (outgoing) colors.primaryContainer.copy(alpha = alpha)
+            else colors.surfaceContainerHigh.copy(alpha = alpha),
+            content = colors.onSurface
+        )
+    }
     return when {
         outgoing && isUno -> BubblePalette(
             background = colors.primary.copy(alpha = alpha),
@@ -69,8 +77,28 @@ internal fun resolveBubbleShape(
     isGroupBottom: Boolean,
     isImage: Boolean,
     cornerRadius: Float,
-    standalone: Boolean = false
+    standalone: Boolean = false,
+    mx: Boolean = false
 ): RoundedCornerShape {
+    if (mx) {
+        val safeRadius = cornerRadius.coerceIn(0f, 24f)
+        val full = safeRadius.dp
+        val small = (safeRadius / 4f).dp
+        return if (standalone) {
+            RoundedCornerShape(full, full, full, small)
+        } else {
+            RoundedCornerShape(
+                topStart = if (isGroupTop) full else small,
+                topEnd = full,
+                bottomEnd = full,
+                bottomStart = when {
+                    isGroupBottom && isImage -> full
+                    isGroupBottom -> 0.dp
+                    else -> small
+                }
+            )
+        }
+    }
     if (isUno) {
         val safeRadius = cornerRadius.coerceIn(0f, 24f)
         val full = safeRadius.dp

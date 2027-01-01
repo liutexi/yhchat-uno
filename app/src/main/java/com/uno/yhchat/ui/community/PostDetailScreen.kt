@@ -9,7 +9,9 @@
 // ============================================================
 package com.uno.yhchat.ui.community
 
-import android.widget.Toast
+import com.uno.yhchat.ui.common.UnoIconDropdownMenu
+import com.uno.yhchat.ui.common.UnoToast
+import com.uno.yhchat.ui.common.unoMochiDropdownColors
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -57,8 +59,6 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -115,14 +115,26 @@ import com.uno.yhchat.data.network.SessionExpiredException
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.common.CoilImageTransformer
+import com.uno.yhchat.ui.common.CommentImageTransformer
 import com.uno.yhchat.ui.common.LatexMarkdown
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.common.LocalPageScroll
+import com.uno.yhchat.ui.common.pageScroll
+import com.uno.yhchat.ui.common.rememberPageScrollState
+import com.uno.yhchat.ui.common.rememberScrollProgress
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBackdrop
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import com.uno.yhchat.ui.theme.materialSource
 import dev.chrisbanes.haze.rememberHazeState
+import ui.feice.mochi.basic.MochiAlign
+import ui.feice.mochi.basic.MochiDropdownDefaults
+import ui.feice.mochi.basic.MochiItem
+import ui.feice.mochi.basic.MochiOpenMode
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -311,12 +323,12 @@ fun PostDetailScreen(
                 }
                 rewardAmount += amount
                 showRewardDialog = false
-                Toast.makeText(context, "投币成功", Toast.LENGTH_SHORT).show()
+                UnoToast.show("投币成功")
             } catch (e: SessionExpiredException) {
                 onBack()
                 onSessionExpired()
             } catch (e: Exception) {
-                Toast.makeText(context, e.message ?: "投币失败", Toast.LENGTH_SHORT).show()
+                UnoToast.show(e.message ?: "投币失败")
             } finally {
                 rewardBusy = false
             }
@@ -387,7 +399,7 @@ fun PostDetailScreen(
                 collected = prevCollected
                 collectNum = prevCollectNum
                 rewardAmount = prevReward
-                Toast.makeText(context, e.message ?: "一键三连失败", Toast.LENGTH_SHORT).show()
+                UnoToast.show(e.message ?: "一键三连失败")
             } finally {
                 tripleBusy = false
             }
@@ -460,15 +472,19 @@ fun PostDetailScreen(
             drawContent()
         }
     } else null
+    val pageScroll = rememberPageScrollState()
+    val barHidden = rememberScrollProgress(away = 64.dp, page = pageScroll)
 
     CompositionLocalProvider(
         LocalLiquidGlassBackdrop provides liquidBackdrop,
-        LocalHazeState provides hazeState
+        LocalHazeState provides hazeState,
+        LocalPageScroll provides pageScroll
     ) {
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(pageBackgroundColor())
+            .nestedScroll(pageScroll.scrollWatcher)
     ) {
         // 正文铺满全屏并作为 backdrop 源，顶栏/底栏悬浮叠在正文之上，滚动时正文从玻璃按钮后透出
         Box(
@@ -496,7 +512,12 @@ fun PostDetailScreen(
 
             post != null -> {
                 // 正文 + 评论区（同一滚动容器）
-                LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .pageScroll(listState)
+                ) {
                     item { Spacer(Modifier.statusBarsPadding().height(64.dp)) }
                     item { ArticleHeader(post!!, colors) }
                     item {
@@ -549,6 +570,7 @@ fun PostDetailScreen(
             ArticleTopBar(
                 title = post?.title.orEmpty(),
                 shareUrl = "https://www.yhchat.com/c/p/$postId",
+                hidden = barHidden,
                 onBack = onBack,
                 onShare = ::sharePost
             )
@@ -971,6 +993,7 @@ private fun ActionButton(
 private fun ArticleTopBar(
     title: String,
     shareUrl: String,
+    hidden: com.uno.yhchat.ui.common.ScrollProgress,
     onBack: () -> Unit,
     onShare: () -> Unit
 ) {
@@ -981,13 +1004,19 @@ private fun ArticleTopBar(
     val liquidBackdrop = LocalLiquidGlassBackdrop.current
     val hazeState = LocalHazeState.current ?: rememberHazeState()
     val glassActive = liquidEnabled && liquidBackdrop != null
+    val hidePx = with(LocalDensity.current) { 80.dp.toPx() }
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 8.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 8.dp)
+            .graphicsLayer {
+                val p = hidden.value
+                translationY = -hidePx * p
+                alpha = 1f - p
+            },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -1022,49 +1051,50 @@ private fun ArticleTopBar(
             modifier = Modifier.weight(1f)
         )
         Spacer(Modifier.width(8.dp))
-        Box {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .glassControl(
-                        shape = CircleShape,
-                        liquidBackdrop = liquidBackdrop,
-                        hazeState = hazeState,
-                        useGlassBar = glassActive,
-                        isInteractive = true,
-                        surfaceAlpha = if (glassActive) 0.24f else 0.85f,
-                        staticHighlightAlpha = 0.6f
-                    )
-                    .clickable { menuExpanded = true },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = "更多",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text("分享文章") },
-                    onClick = {
-                        menuExpanded = false
-                        onShare()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("复制链接") },
-                    onClick = {
-                        menuExpanded = false
-                        clipboard.setText(AnnotatedString(shareUrl))
-                        Toast.makeText(context, "已复制链接", Toast.LENGTH_SHORT).show()
-                    }
-                )
-            }
+        UnoIconDropdownMenu(
+            expanded = menuExpanded,
+            onExpandedChange = { menuExpanded = it },
+            items = persistentListOf(
+                MochiItem("分享文章"),
+                MochiItem("复制链接")
+            ),
+            onItemClick = { index ->
+                menuExpanded = false
+                if (index == 0) {
+                    onShare()
+                } else {
+                    clipboard.setText(AnnotatedString(shareUrl))
+                    UnoToast.show("已复制链接")
+                }
+            },
+            modifier = Modifier
+                .size(48.dp)
+                .glassControl(
+                    shape = CircleShape,
+                    liquidBackdrop = liquidBackdrop,
+                    hazeState = hazeState,
+                    useGlassBar = glassActive,
+                    isInteractive = true,
+                    surfaceAlpha = if (glassActive) 0.24f else 0.85f,
+                    staticHighlightAlpha = 0.6f
+                ),
+            colors = unoMochiDropdownColors(
+                buttonColor = if (glassActive) Color.Transparent else colors.surfaceContainer.copy(alpha = 0.85f),
+                buttonContentColor = colors.onSurface
+            ),
+            behavior = MochiDropdownDefaults.iconBehavior(
+                openMode = MochiOpenMode.Detach,
+                align = MochiAlign.End
+            ),
+            size = 48.dp,
+            menuWidth = 176.dp
+        ) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = "更多",
+                tint = colors.onSurface,
+                modifier = Modifier.size(21.dp)
+            )
         }
     }
 }
@@ -1138,10 +1168,40 @@ private fun ArticleBody(post: PostItem, colors: androidx.compose.material3.Color
     }
 }
 
+private val COMMENT_MARKDOWN = Regex(
+    """!\[|\[[^\]]+\]\(|`|\*\*|__|^#{1,6}\s|^>\s|^\s*[-*+]\s|^\s*\d+\.\s""",
+    RegexOption.MULTILINE
+)
+
 @Composable
 private fun CommentRow(comment: CommentItem, onLike: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val liked = comment.isLiked == 1
+    val hasMarkdown = remember(comment.content) { COMMENT_MARKDOWN.containsMatchIn(comment.content) }
+    val commentStyle = TextStyle(fontSize = 14.sp, lineHeight = 21.sp)
+    val commentTypography = markdownTypography(
+        h1 = commentStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
+        h2 = commentStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+        h3 = commentStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+        h4 = commentStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+        h5 = commentStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+        h6 = commentStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+        text = commentStyle,
+        paragraph = commentStyle,
+        bullet = commentStyle,
+        ordered = commentStyle,
+        list = commentStyle,
+        quote = commentStyle.copy(fontStyle = FontStyle.Italic),
+        code = commentStyle.copy(fontFamily = FontFamily.Monospace),
+        inlineCode = commentStyle.copy(fontFamily = FontFamily.Monospace),
+        table = commentStyle.copy(fontSize = 12.sp)
+    )
+    val commentColors = markdownColor(
+        text = colors.onSurface,
+        codeBackground = colors.surfaceContainerHigh,
+        inlineCodeBackground = colors.surfaceContainerHigh,
+        dividerColor = colors.outlineVariant
+    )
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
         RemoteAvatar(url = comment.senderAvatar, size = 36.dp, contentDescription = comment.senderNickname)
         Spacer(Modifier.width(10.dp))
@@ -1162,7 +1222,17 @@ private fun CommentRow(comment: CommentItem, onLike: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(4.dp))
-            Text(comment.content, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+            if (hasMarkdown) {
+                LatexMarkdown(
+                    content = comment.content,
+                    colors = commentColors,
+                    typography = commentTypography,
+                    imageTransformer = CommentImageTransformer,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                Text(comment.content, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+            }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(

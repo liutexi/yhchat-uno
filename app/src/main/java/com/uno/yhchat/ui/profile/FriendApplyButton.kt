@@ -5,11 +5,13 @@
 // ============================================================
 package com.uno.yhchat.ui.profile
 
-import android.widget.Toast
+import com.uno.yhchat.ui.common.UnoToast
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,8 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.FriendApplyRequest
@@ -60,7 +64,9 @@ fun FriendApplyButton(
     onApplied: () -> Unit = {},
     onBack: () -> Unit = {},
     onSessionExpired: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = squircleShape(16.dp),
+    height: androidx.compose.ui.unit.Dp = 52.dp
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -99,7 +105,7 @@ fun FriendApplyButton(
                         }
                         when {
                             body.isSuccess -> {
-                                Toast.makeText(context, "已发送添加申请", Toast.LENGTH_SHORT).show()
+                                UnoToast.show("已发送添加申请")
                                 onApplied()
                                 onBack()
                             }
@@ -119,8 +125,8 @@ fun FriendApplyButton(
                 }
             },
             enabled = !loading,
-            shape = squircleShape(16.dp),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = shape,
+            modifier = Modifier.fillMaxWidth().heightIn(min = height),
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.primary,
                 contentColor = colors.onPrimary

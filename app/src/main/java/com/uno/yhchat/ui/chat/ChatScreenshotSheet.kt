@@ -5,6 +5,7 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import com.uno.yhchat.ui.common.UnoToast
 import android.Manifest
 import android.app.Activity
 import android.content.ContentValues
@@ -19,7 +20,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import android.view.View
-import android.widget.Toast
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -175,15 +176,11 @@ fun ChatScreenshotSheet(
                 if (ok) onDismiss()
             } catch (e: OutOfMemoryError) {
                 Log.e(SHOT_TAG, "OOM while rendering screenshot", e)
-                Toast.makeText(context, "截图生成失败：内存不足，请减少截图消息数量后重试", Toast.LENGTH_LONG).show()
+                UnoToast.show("截图生成失败：内存不足，请减少截图消息数量后重试", durationMillis = 3200L)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(SHOT_TAG, "Failed to render screenshot", e)
-                Toast.makeText(
-                    context,
-                    "截图生成失败：${e.message?.takeIf { it.isNotBlank() } ?: "未知错误"}",
-                    Toast.LENGTH_LONG
-                ).show()
+                UnoToast.show("截图生成失败：${e.message?.takeIf { it.isNotBlank() } ?: "未知错误"}", durationMillis = 3200L)
             } finally {
                 busy = false
             }
@@ -196,7 +193,7 @@ fun ChatScreenshotSheet(
         val action = pendingAction
         pendingAction = null
         if (granted && action != null) performAction(action)
-        else if (action != null) Toast.makeText(context, "需要存储权限才能保存截图", Toast.LENGTH_SHORT).show()
+        else if (action != null) UnoToast.show("需要存储权限才能保存截图")
     }
 
     fun requestAction(action: ShotAction) {
@@ -811,14 +808,10 @@ private suspend fun saveBitmapToGallery(context: Context, bitmap: Bitmap): Boole
     val result = saveBitmapToMediaStore(context, bitmap, "uno_screenshot")
     return withContext(Dispatchers.Main) {
         if (result.isSuccess) {
-            Toast.makeText(context, "截图已保存到相册", Toast.LENGTH_SHORT).show()
+            UnoToast.show("截图已保存到相册")
             true
         } else {
-            Toast.makeText(
-                context,
-                "保存失败：${result.exceptionOrNull()?.message ?: "未知错误"}",
-                Toast.LENGTH_LONG
-            ).show()
+            UnoToast.show("保存失败：${result.exceptionOrNull()?.message ?: "未知错误"}", durationMillis = 3200L)
             false
         }
     }
@@ -843,7 +836,7 @@ private suspend fun shareBitmap(context: Context, bitmap: Bitmap): Boolean {
         }
     }.getOrElse { error ->
         withContext(Dispatchers.Main) {
-            Toast.makeText(context, "分享失败：${error.message ?: "未知错误"}", Toast.LENGTH_LONG).show()
+            UnoToast.show("分享失败：${error.message ?: "未知错误"}", durationMillis = 3200L)
         }
         return false
     }
@@ -869,7 +862,7 @@ private suspend fun shareBitmap(context: Context, bitmap: Bitmap): Boolean {
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             file.delete()
-            Toast.makeText(context, "分享失败：${e.message ?: "未知错误"}", Toast.LENGTH_LONG).show()
+            UnoToast.show("分享失败：${e.message ?: "未知错误"}", durationMillis = 3200L)
             false
         }
     }

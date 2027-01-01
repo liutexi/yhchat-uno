@@ -6,6 +6,7 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import com.uno.yhchat.ui.common.UnoToast
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -13,7 +14,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.widget.Toast
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -338,7 +339,7 @@ fun ImageViewerDialog(
                             IconButton(
                                 onClick = {
                                     clipboard.setText(AnnotatedString(baseUrl))
-                                    Toast.makeText(context, "已复制图片链接", Toast.LENGTH_SHORT).show()
+                                    UnoToast.show("已复制图片链接")
                                 }
                             ) {
                                 Icon(
@@ -362,11 +363,7 @@ fun ImageViewerDialog(
                                     scope.launch {
                                         saving = true
                                         val ok = saveImageToGallery(context, modelUrl)
-                                        Toast.makeText(
-                                            context,
-                                            if (ok) "已保存到相册" else "保存失败",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        UnoToast.show(if (ok) "已保存到相册" else "保存失败")
                                         saving = false
                                     }
                                 },

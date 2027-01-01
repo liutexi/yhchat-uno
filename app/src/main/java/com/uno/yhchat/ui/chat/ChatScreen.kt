@@ -7,9 +7,15 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
-import android.widget.Toast
+import com.uno.yhchat.ui.common.UnoDropdownMenu
+import com.uno.yhchat.ui.common.UnoPopupMenuList
+import com.uno.yhchat.ui.common.UnoToast
+import com.uno.yhchat.ui.common.unoMochiDropdownColors
+import com.uno.yhchat.ui.common.unoMochiPopoverColors
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -64,6 +70,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -95,6 +102,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FloatingActionButton
@@ -137,6 +145,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -149,6 +158,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Rect
@@ -199,6 +209,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import com.mikepenz.markdown.m3.Markdown
@@ -208,6 +219,12 @@ import com.mikepenz.markdown.model.MarkdownColors
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.uno.yhchat.ui.chat.htmltext.HtmlTextMessage
 import com.uno.yhchat.UnoApplication
+import ui.feice.mochi.basic.MochiAlign
+import ui.feice.mochi.basic.MochiDropdownDefaults
+import ui.feice.mochi.basic.MochiItem
+import ui.feice.mochi.basic.MochiOpenMode
+import ui.feice.mochi.basic.MochiPopoverBox
+import ui.feice.mochi.basic.MochiTrigger
 import com.uno.yhchat.data.model.ForwardMessageRequest
 import com.uno.yhchat.data.model.ForwardReceiveRequest
 import com.uno.yhchat.data.network.ApiClient
@@ -423,13 +440,9 @@ fun ChatScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // 选图发送：系统图库选择器（图片 + 视频统一入口，按 mime 分流）
-    val imagePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri -> if (uri != null) viewModel.sendImage(context, uri) }
-    // 视频单独入口
-    val videoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
+    // 媒体：系统相册选择器，一次可选图片或视频（按 mime 分流上传）
+    val mediaPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
     ) { uri -> if (uri != null) viewModel.sendImage(context, uri) }
     // 文件单独入口
     val filePicker = rememberLauncherForActivityResult(
@@ -483,7 +496,7 @@ fun ChatScreen(
         canMention = conversation.chatType == 2,
         onCopy = { msg ->
             clipboardManager.setText(AnnotatedString(msg.content.text))
-            Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+            UnoToast.show("已复制")
         },
         onEdit = { msg ->
             input = msg.content.text
@@ -517,10 +530,10 @@ fun ChatScreen(
                     )
                     val body = resp.body()
                     if (!resp.isSuccessful || body == null || body.code != 1) {
-                        Toast.makeText(context, "+1 失败：${body?.msg ?: "转发失败"}", Toast.LENGTH_SHORT).show()
+                        UnoToast.show("+1 失败：${body?.msg ?: "转发失败"}")
                     }
                 } catch (_: Exception) {
-                    Toast.makeText(context, "+1 失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                    UnoToast.show("+1 失败，请稍后重试")
                 }
             }
         },
@@ -538,12 +551,12 @@ fun ChatScreen(
         when (button.actionType) {
             BUTTON_ACTION_OPEN_URL -> {
                 runCatching { uriHandler.openUri(button.url) }
-                    .onFailure { Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show() }
+                    .onFailure { UnoToast.show("无法打开链接") }
             }
 
             BUTTON_ACTION_COPY -> {
                 clipboardManager.setText(AnnotatedString(button.value))
-                Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                UnoToast.show("已复制")
             }
 
             BUTTON_ACTION_REPORT -> {
@@ -552,12 +565,12 @@ fun ChatScreen(
         }
     }
 
-    // 发送：输入栏与表情面板共用（表情面板发送后不关闭，方便继续选表情）
-    val doSend = {
+    // 发送：短按恒发纯文本；长按格式菜单可指定 Markdown / HTML；编辑消息默认沿用原格式
+    val doSend = { formatOverride: Int? ->
         val text = input
         input = ""
         val editing = editingMsg
-        val contentType = inputContentType
+        val contentType = formatOverride ?: inputContentType
         if (editing != null) {
             viewModel.editMessage(editing.msgId, text, contentType)
             editingMsg = null
@@ -581,7 +594,7 @@ fun ChatScreen(
     // 一次性 toast（上传失败等）
     LaunchedEffect(state.toast) {
         state.toast?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            UnoToast.show(it)
             viewModel.consumeToast()
         }
     }
@@ -706,7 +719,7 @@ fun ChatScreen(
                             onJumpConsumed = { viewModel.consumeJump() },
                             topSpacing = 6.dp,
                             bottomSpacing = if (bottomBarHeightPx > 0) {
-                                bottomBarHeightDp + 18.dp
+                                bottomBarHeightDp + if (bubbleStyle == BubbleStyle.MX) 6.dp else 18.dp
                             } else if (selectionMode) {
                                 98.dp
                             } else {
@@ -724,7 +737,8 @@ fun ChatScreen(
                                 }
                             },
                             consumeFreshMessage = { msgId -> viewModel.consumeFreshMessage(msgId) },
-                            onOpenPost = onOpenPost
+                            onOpenPost = onOpenPost,
+                            composerHeightPx = bottomBarHeightPx
                         )
 
                         state.error != null && !state.isLoading -> ChatHint(
@@ -926,7 +940,7 @@ fun ChatScreen(
                         viewModel.sendStickerImage(key, url)
                         showExpressionPicker = false
                     },
-                    onToast = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+                    onToast = { msg -> UnoToast.show(msg) },
                     onOpenManager = {
                         showExpressionPicker = false
                         onOpenStickerManager()
@@ -940,9 +954,13 @@ fun ChatScreen(
             ChatInputBar(
                 value = input,
                 onValueChange = { input = it },
-                onSend = doSend,
-                onPickImage = { imagePicker.launch("image/*") },
-                onPickVideo = { videoPicker.launch("video/*") },
+                onSend = { doSend(if (editingMsg != null) null else MessageType.TEXT) },
+                onSendWithFormat = { type -> doSend(type) },
+                onPickMedia = {
+                    mediaPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                    )
+                },
                 onPickFile = { filePicker.launch("*/*") },
                 onExpressionClick = { showExpressionPicker = !showExpressionPicker },
                 quote = quoteTarget,
@@ -952,12 +970,11 @@ fun ChatScreen(
                     editingMsg = null
                     inputContentType = MessageType.TEXT
                 },
-                contentType = inputContentType,
-                onContentTypeChange = { inputContentType = it },
                 isUploading = state.isUploadingImage,
                 uploadProgress = state.uploadProgress,
                 isLargeScreen = isLargeScreen,
                 hazeState = hazeState,
+                liquidBackdrop = liquidBackdrop,
                 focusRequester = inputFocusRequester,
                 focusToken = focusInputToken
             )
@@ -1004,7 +1021,7 @@ fun ChatScreen(
                 if (historyMsg != null) handleButtonClick(button, historyMsg)
                 else if (button.actionType == BUTTON_ACTION_COPY) {
                     clipboardManager.setText(AnnotatedString(button.value))
-                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                    UnoToast.show("已复制")
                 }
                 Unit
             }
@@ -1238,7 +1255,7 @@ private fun FloatingChatTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
+                .heightIn(min = controlSize + 8.dp)
                 .padding(horizontal = 4.dp)
                 .zIndex(1f),
             verticalAlignment = Alignment.CenterVertically
@@ -1270,29 +1287,30 @@ private fun FloatingChatTopBar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(56.dp)
+                    .height(controlSize)
                     .glassControl(
-                        shape = RoundedCornerShape(28.dp),
+                        shape = RoundedCornerShape(controlSize / 2),
                         liquidBackdrop = liquidBackdrop,
                         hazeState = hazeState,
                         useGlassBar = true,
                         surfaceAlpha = 0.28f,
                         staticHighlightAlpha = 0.4f
                     )
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(controlSize / 2))
                     .padding(start = 6.dp, end = if (hasBoard) 6.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RemoteAvatar(
                     url = avatarUrl,
-                    size = 40.dp,
+                    size = 36.dp,
                     contentDescription = name.takeIf { it.isNotBlank() }
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = name.ifBlank { "会话" },
                         style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp
                         ),
                         color = colors.onSurface,
@@ -1301,7 +1319,7 @@ private fun FloatingChatTopBar(
                     )
                     Text(
                         text = chatSubtitle(isGroup, memberCount),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1311,7 +1329,7 @@ private fun FloatingChatTopBar(
                     Spacer(Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .clickable(onClick = onToggleBoard),
                         contentAlignment = Alignment.Center
@@ -1320,7 +1338,7 @@ private fun FloatingChatTopBar(
                             imageVector = if (boardExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                             contentDescription = if (boardExpanded) "收起看板" else "展开看板",
                             tint = colors.onSurface,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -1411,11 +1429,20 @@ private fun MessageList(
     selectedIds: Set<String> = emptySet(),
     onToggleSelection: (ChatMessage) -> Unit = {},
     consumeFreshMessage: (String) -> Boolean = { false },
-    onOpenPost: (Long) -> Unit = {}
+    onOpenPost: (Long) -> Unit = {},
+    composerHeightPx: Int = 0
 ) {
     // 悬浮输入栏占据底部空间，列表内容需要让出这段距离，避免最后一条被遮挡
     // reverseLayout：index 0 贴在底部；最旧的消息在 ordered 的最后一个
     val ordered = remember(messages) { messages.asReversed() }
+    val isMx = LocalBubbleStyle.current == BubbleStyle.MX
+    val floatingItems = remember(ordered) { ordered.map { FloatingAvatarItemData(it) } }
+    // 实测每条消息在列表容器内的纵向位置，供悬浮头像精确吸附（不依赖 reverseLayout 的 offset 语义）
+    val avatarAnchors = remember { mutableStateMapOf<String, FloatingAvatarAnchor>() }
+    LaunchedEffect(ordered) {
+        val activeIds = ordered.mapTo(HashSet()) { it.msgId }
+        avatarAnchors.keys.retainAll(activeIds)
+    }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -1530,6 +1557,15 @@ private fun MessageList(
                     selectionMode = selectionMode,
                     selected = message.msgId in selectedIds,
                     onToggleSelect = { onToggleSelection(message) },
+                    onBoundsChanged = if (isMx) { msgId, anchor ->
+                        val prev = avatarAnchors[msgId]
+                        if (prev == null ||
+                            kotlin.math.abs(prev.topPx - anchor.topPx) > 0.5f ||
+                            kotlin.math.abs(prev.bottomPx - anchor.bottomPx) > 0.5f
+                        ) {
+                            avatarAnchors[msgId] = anchor
+                        }
+                    } else null,
                     roleLabel = when {
                         isGroup && !message.isOutgoing && groupOwnerId.isNotBlank() &&
                                 message.sender.id == groupOwnerId -> "群主"
@@ -1570,6 +1606,28 @@ private fun MessageList(
                     }
                 }
             }
+        }
+
+        if (isMx) {
+            val openProfile = LocalOpenUserProfile.current
+            val openBotProfile = LocalOpenBotProfile.current
+            FloatingAvatarsLayer(
+                listState = listState,
+                items = floatingItems,
+                anchors = avatarAnchors,
+                composerHeightPx = composerHeightPx,
+                myAvatarUrl = myAvatarUrl,
+                showMyAvatar = settings.showMyAvatar,
+                onAvatarClick = { msg ->
+                    if (msg.isOutgoing) return@FloatingAvatarsLayer
+                    if (msg.sender.type == 3) {
+                        openBotProfile(msg.sender.id, msg.sender.name, msg.sender.avatarUrl)
+                    } else {
+                        openProfile(msg.sender.id, msg.sender.name, msg.sender.avatarUrl)
+                    }
+                },
+                modifier = Modifier.matchParentSize()
+            )
         }
 
         // 回到底部（最新消息）：翻看更早消息离开底部时出现在右下角
@@ -1709,11 +1767,13 @@ private fun MessageRow(
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onToggleSelect: () -> Unit = {},
-    onOpenPost: (Long) -> Unit = {}
+    onOpenPost: (Long) -> Unit = {},
+    onBoundsChanged: ((String, FloatingAvatarAnchor) -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
+    val isMx = LocalBubbleStyle.current == BubbleStyle.MX
     val openProfile = LocalOpenUserProfile.current
     val openBotProfile = LocalOpenBotProfile.current
     // Uno 原创气泡带三角尾巴，头像贴底与尾巴对齐才连成一体；
@@ -1784,6 +1844,7 @@ private fun MessageRow(
     LaunchedEffect(message.msgId) {
         if (swipeOffsetX.value != 0f) swipeOffsetX.snapTo(0f)
     }
+    val currentBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
     Row(
         modifier = modifier
@@ -1796,13 +1857,24 @@ private fun MessageRow(
                 translationY = (1f - progress) * enterSlidePx
             }
             .clip(RoundedCornerShape(12.dp))
-            .background(colors.primary.copy(alpha = 0.16f * highlightAlpha)),
+            .background(colors.primary.copy(alpha = 0.16f * highlightAlpha))
+            .then(
+                if (currentBoundsChanged != null) Modifier.onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    currentBoundsChanged?.invoke(
+                        message.msgId,
+                        FloatingAvatarAnchor(pos.y, pos.y + coords.size.height)
+                    )
+                } else Modifier
+            ),
         horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
         verticalAlignment = rowAlignment
     ) {
         if (!outgoing) {
+            // Murexide 风格：行内头像交给悬浮层，但保留 44dp 头像槽，气泡不会压到头像上
+            if (isMx) Spacer(Modifier.width(AvatarSize + 8.dp))
             // Uno 风格：每条消息旁都带头像；经典风格只在组首显示，其余留等宽占位
-            if (isUno || isGroupTop) {
+            else if (isUno || isGroupTop) {
                 InlineAvatar(
                     url = message.sender.avatarUrl,
                     label = message.sender.name,
@@ -1907,8 +1979,10 @@ private fun MessageRow(
         if (outgoing) {
             // 「显示我的头像」关闭时完全隐藏，不留空位（对齐 Murexide）
             if (settings.showMyAvatar) {
+                // Murexide 风格：行内头像交给悬浮层，留 44dp 头像槽避免气泡与头像重叠
+                if (isMx) Spacer(Modifier.width(AvatarSize + 8.dp))
                 // Uno 风格：自己的头像每条都带；经典风格只在组首显示
-                if (isUno || isGroupTop) {
+                else if (isUno || isGroupTop) {
                     InlineAvatar(
                         url = myAvatarUrl.takeIf { it.isNotBlank() }
                             ?: message.sender.avatarUrl,
@@ -1928,7 +2002,7 @@ private fun MessageRow(
  * 无地址时用「珊瑚红（对方）/ 紫色（自己）+ 名字首字」兜底。
  */
 @Composable
-private fun InlineAvatar(
+internal fun InlineAvatar(
     url: String,
     label: String,
     modifier: Modifier = Modifier,
@@ -1994,6 +2068,7 @@ private fun MessageBubble(
     var downloadStatus by remember(message.msgId) { mutableStateOf<String?>(null) }
     // 两种风格的核心差异：经典用淡紫容器色，Uno 原创用实心主色气泡
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
+    val isMx = LocalBubbleStyle.current == BubbleStyle.MX
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
     val dynamicMaxWidth = (screenWidthDp * settings.maxWidth).coerceIn(200.dp, 420.dp)
     val bubblePaddingDp = settings.padding.dp
@@ -2021,9 +2096,10 @@ private fun MessageBubble(
         isGroupTop = isGroupTop,
         isGroupBottom = isGroupBottom,
         isImage = isMedia,
-        cornerRadius = settings.cornerRadius
+        cornerRadius = settings.cornerRadius,
+        mx = isMx
     )
-    // Uno 每条非媒体消息都带三角尾巴；Telegram 风格只有组底才有尾巴
+    // Uno 每条非媒体消息都带三角尾巴；Telegram / Murexide 只有组底才有尾巴
     val hasTail = !isMedia && (isUno || isGroupBottom)
     val isDayTheme = baseColors.background.luminance() > 0.5f
     val avatarUrlForTheme = if (outgoing) {
@@ -2044,7 +2120,8 @@ private fun MessageBubble(
         isDay = isDayTheme,
         isUno = isUno,
         outgoing = outgoing,
-        opacity = settings.opacity
+        opacity = settings.opacity,
+        mx = isMx
     )
     val bubbleColor = palette.background
     val textColor = palette.content
@@ -2057,6 +2134,7 @@ private fun MessageBubble(
         if (!outgoing) {
             when {
                 !hasTail -> Spacer(Modifier.width(12.dp))
+                isMx -> BubbleTail(color = bubbleColor, isMine = false)
                 isUno -> TriangleTail(color = bubbleColor, isMine = false)
                 else -> TelegramTail(color = bubbleColor, isMine = false)
             }
@@ -2076,7 +2154,11 @@ private fun MessageBubble(
                 )
                 // HTML 富卡片（如频道邀请）需要更宽才能放下「图片 + 文字」横向布局，
                 // 普通气泡仍用 272dp，避免窄屏下大片留白。
-                .widthIn(max = if (isHtml) HtmlBubbleMaxWidth.coerceAtLeast(dynamicMaxWidth) else dynamicMaxWidth)
+                .widthIn(
+                    max = if (isHtml) HtmlBubbleMaxWidth.coerceAtLeast(dynamicMaxWidth)
+                    else if (isMx) (dynamicMaxWidth - AvatarSize - 24.dp).coerceAtLeast(160.dp)
+                    else dynamicMaxWidth
+                )
                 .combinedClickable(
                     // 触发方式可配置：单击或长按气泡本体弹出操作菜单（对齐 Murexide）
                     // 多选模式下点击/长按都切换选中状态
@@ -2270,6 +2352,7 @@ private fun MessageBubble(
                         textColor = textColor,
                         linkColor = if (outgoing) textColor else colors.primary,
                         timeColor = when {
+                            outgoing && isMx -> textColor.copy(alpha = 0.7f)
                             outgoing && isUno -> colors.onPrimary.copy(alpha = 0.7f)
                             outgoing -> colors.onPrimaryContainer.copy(alpha = 0.6f)
                             else -> colors.onSurfaceVariant.copy(alpha = 0.7f)
@@ -2344,6 +2427,7 @@ private fun MessageBubble(
         if (outgoing) {
             when {
                 !hasTail -> Spacer(Modifier.width(12.dp))
+                isMx -> BubbleTail(color = bubbleColor, isMine = true)
                 isUno -> TriangleTail(color = bubbleColor, isMine = true)
                 else -> TelegramTail(color = bubbleColor, isMine = true)
             }
@@ -3245,24 +3329,24 @@ private fun ChatInputBar(
     value: String,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
-    onPickImage: () -> Unit,
-    onPickVideo: () -> Unit,
+    onSendWithFormat: (Int) -> Unit,
+    onPickMedia: () -> Unit,
     onPickFile: () -> Unit = {},
     onExpressionClick: () -> Unit,
     quote: QuoteTarget? = null,
     onCancelQuote: () -> Unit = {},
     editingTarget: String? = null,
     onCancelEdit: () -> Unit = {},
-    contentType: Int = 1,
-    onContentTypeChange: (Int) -> Unit = {},
     isUploading: Boolean,
     uploadProgress: Float,
     isLargeScreen: Boolean = false,
     hazeState: dev.chrisbanes.haze.HazeState,
+    liquidBackdrop: com.kyant.backdrop.Backdrop? = null,
     focusRequester: FocusRequester? = null,
     focusToken: Int = 0
 ) {
     val colors = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
     val hasText = value.isNotEmpty()
     val isEditing = editingTarget != null
     // 有引用/编辑提示条时，输入胶囊与上方提示条连通：顶部圆角收平、贴合无断层
@@ -3403,132 +3487,142 @@ private fun ChatInputBar(
             )
         }
 
-        // 当前富文本格式提示：Markdown / HTML 时显示可点按的格式胶囊，点一下回到文本
-        if (contentType != MessageType.TEXT) {
-            Box(
-                modifier = Modifier
-                    .padding(end = 4.dp, bottom = 6.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.primaryContainer)
-                    .clickable { onContentTypeChange(MessageType.TEXT) }
-                    .padding(horizontal = 7.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (contentType == MessageType.HTML) "HTML" else "MD",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onPrimaryContainer
-                )
-            }
-        }
-
         Spacer(Modifier.size(4.dp))
 
-        // 发送 / 加号按钮：未输入时为加号（弹出图片/视频选择），输入后高亮为发送；
-        // 长按发送按钮选择发送格式（文本 / Markdown / HTML），对齐 Murexide 的做法。
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(if (hasText) colors.primary else colors.surfaceContainerHigh)
-                .combinedClickable(
-                    enabled = hasText || !isUploading,
-                    onClick = {
-                        if (hasText) onSend() else showMediaMenu = true
-                    },
-                    onLongClick = { if (hasText) showFormatMenu = true }
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                hasText -> Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "发送",
-                    tint = colors.onPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-
-                isUploading -> AppLoadingIndicator(
-                    color = colors.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-
-                else -> Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "添加图片或视频",
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            // 发送格式选择：长按发送按钮弹出（文本 / Markdown / HTML）
-            DropdownMenu(
+        // 发送 / 加号按钮：未输入时点按弹出图片/视频/文件；输入后短按直接发纯文本、长按选格式发送。
+        val composerGlass = LocalLiquidGlassEnabled.current && liquidBackdrop != null
+        if (hasText) {
+            val formatTypes = listOf(MessageType.TEXT, MessageType.MARKDOWN, MessageType.HTML)
+            val formatItems = listOf(
+                MochiItem("文本"),
+                MochiItem("Markdown"),
+                MochiItem("HTML")
+            )
+            MochiPopoverBox(
                 expanded = showFormatMenu,
-                onDismissRequest = { showFormatMenu = false },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.background(colors.surfaceContainerHigh)
-            ) {
-                listOf(
-                    MessageType.TEXT to "文本",
-                    MessageType.MARKDOWN to "Markdown",
-                    MessageType.HTML to "HTML"
-                ).forEach { (type, label) ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                label,
-                                color = if (contentType == type) colors.primary else colors.onSurface
-                            )
-                        },
-                        trailingIcon = if (contentType == type) {
-                            { Icon(Icons.Default.Check, null, tint = colors.primary, modifier = Modifier.size(18.dp)) }
-                        } else null,
-                        onClick = {
-                            onContentTypeChange(type)
+                onExpandedChange = { expanded ->
+                    if (expanded) focusManager.clearFocus()
+                    showFormatMenu = expanded
+                },
+                popover = {
+                    UnoPopupMenuList(
+                        items = formatItems,
+                        onSelect = { index ->
                             showFormatMenu = false
+                            formatTypes.getOrNull(index)?.let(onSendWithFormat)
                         }
                     )
+                },
+                width = 168.dp,
+                align = MochiAlign.End,
+                anchorCornerRadius = 21.dp,
+                contentPadding = PaddingValues(6.dp),
+                colors = unoMochiPopoverColors(),
+                anchor = {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .then(
+                                if (composerGlass) {
+                                    Modifier.glassControl(
+                                        shape = CircleShape,
+                                        liquidBackdrop = liquidBackdrop,
+                                        hazeState = hazeState,
+                                        useGlassBar = true,
+                                        isInteractive = false,
+                                        surfaceAlpha = 0.28f,
+                                        staticHighlightAlpha = 0.45f
+                                    )
+                                } else {
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.primary)
+                                }
+                            )
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                onClick = onSend,
+                                onLongClick = {
+                                    focusManager.clearFocus()
+                                    showFormatMenu = true
+                                },
+                                onLongClickLabel = "选择发送格式"
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "发送",
+                            tint = if (composerGlass) colors.onSurface else colors.onPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-            }
-
-            DropdownMenu(
+            )
+        } else {
+            val mediaItems = persistentListOf(
+                MochiItem("媒体", icon = { Icon(Icons.Default.PermMedia, null, tint = it, modifier = Modifier.size(20.dp)) }),
+                MochiItem("文件", icon = { Icon(Icons.Default.InsertDriveFile, null, tint = it, modifier = Modifier.size(20.dp)) })
+            )
+            UnoDropdownMenu(
+                modifier = if (composerGlass) {
+                    Modifier.glassControl(
+                        shape = CircleShape,
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        useGlassBar = true,
+                        isInteractive = false,
+                        surfaceAlpha = 0.28f,
+                        staticHighlightAlpha = 0.45f
+                    )
+                } else Modifier,
                 expanded = showMediaMenu,
-                onDismissRequest = { showMediaMenu = false },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.background(colors.surfaceContainerHigh)
-            ) {
-                DropdownMenuItem(
-                    text = { Text("图片") },
-                    leadingIcon = {
-                        Icon(Icons.Default.Image, null, tint = colors.primary, modifier = Modifier.size(20.dp))
-                    },
-                    onClick = {
-                        showMediaMenu = false
-                        onPickImage()
+                onExpandedChange = { expanded ->
+                    showMediaMenu = expanded
+                    if (expanded) {
+                        // 先收起键盘，避免 mochi 弹出层按窗口高度误判方向向下弹出被键盘挡住。
+                        focusManager.clearFocus()
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("视频") },
-                    leadingIcon = {
-                        Icon(Icons.Default.VideoCall, null, tint = colors.primary, modifier = Modifier.size(20.dp))
-                    },
-                    onClick = {
-                        showMediaMenu = false
-                        onPickVideo()
+                },
+                items = mediaItems,
+                onItemClick = { index ->
+                    showMediaMenu = false
+                    when (index) {
+                        0 -> onPickMedia()
+                        1 -> onPickFile()
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("文件") },
-                    leadingIcon = {
-                        Icon(Icons.Default.InsertDriveFile, null, tint = colors.primary, modifier = Modifier.size(20.dp))
-                    },
-                    onClick = {
-                        showMediaMenu = false
-                        onPickFile()
+                },
+                enabled = !isUploading,
+                selectedIndex = -1,
+                colors = unoMochiDropdownColors(
+                    buttonColor = if (composerGlass) Color.Transparent else colors.surfaceContainerHigh,
+                    buttonContentColor = colors.onSurface
+                ),
+                behavior = MochiDropdownDefaults.behavior(
+                    trigger = MochiTrigger.Press,
+                    openMode = MochiOpenMode.Cover,
+                    align = MochiAlign.End
+                ),
+                menuWidth = 176.dp,
+                buttonMinWidth = 42.dp,
+                buttonMinHeight = 42.dp,
+                buttonCornerRadius = 21.dp,
+                buttonContent = {
+                    if (isUploading) {
+                        AppLoadingIndicator(
+                            color = colors.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "添加媒体或文件",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
-                )
-            }
+                }
+            )
         }
     }
     }

@@ -236,6 +236,9 @@ dependencies {
     // ---- Expressive 图形变换加载动画（形状 morph）----
     implementation(libs.graphics.shapes)
 
+    // ---- Mochi Compose：iOS 风格弹簧开关 ----
+    implementation(libs.mochi.compose)
+
     // ---- 调试工具 ----
     debugImplementation(libs.androidx.compose.ui.tooling)
 

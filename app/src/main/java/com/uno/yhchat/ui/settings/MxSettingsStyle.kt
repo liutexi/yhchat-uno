@@ -23,12 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,6 +37,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.uno.yhchat.ui.common.settingsSquircleShape
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.MochiSwitchColors
+import ui.feice.mochi.basic.MochiSwitchDefaults
 
 /** 分段圆角：一组内首项上方大圆角、末项下方大圆角，中间完全贴合（连续分段卡）。
  *  MD3e：采用超椭圆（squircle）曲线，比普通圆弧更连续饱满。 */
@@ -145,35 +145,29 @@ internal fun MxSettingsItem(
     }
 }
 
-/** 带勾选图标的开关，配色沿用 Uno 主色，深色下不刺眼。 */
+/** Uno 主题下的 Mochi 开关配色：主色轨道 + 高对比圆钮，深浅色都不刺眼。 */
+@Composable
+internal fun unoMochiSwitchColors(): MochiSwitchColors {
+    val colors = MaterialTheme.colorScheme
+    return MochiSwitchDefaults.colors(
+        checkedTrack = colors.primary,
+        uncheckedTrack = colors.surfaceContainerHighest,
+        thumb = colors.onPrimary,
+        thumbShadow = Color.Black.copy(alpha = 0.22f)
+    )
+}
+
+/** 设置行右侧的开关：整行点击，弹簧动效由 MochiSwitch 驱动。 */
 @Composable
 internal fun MxSwitch(
     checked: Boolean,
     enabled: Boolean = true
 ) {
-    val colors = MaterialTheme.colorScheme
-    Switch(
+    MochiSwitch(
         checked = checked,
         onCheckedChange = null,
         enabled = enabled,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = colors.onPrimary,
-            checkedTrackColor = colors.primary,
-            checkedBorderColor = colors.primary,
-            uncheckedThumbColor = colors.outline,
-            uncheckedTrackColor = colors.surfaceContainerHighest,
-            uncheckedBorderColor = colors.outlineVariant
-        ),
-        thumbContent = if (checked) {
-            {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                    tint = colors.onPrimary
-                )
-            }
-        } else null
+        colors = unoMochiSwitchColors()
     )
 }
 

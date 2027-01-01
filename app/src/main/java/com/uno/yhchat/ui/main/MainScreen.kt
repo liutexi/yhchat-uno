@@ -11,8 +11,11 @@
 // 列表滚动位置、输入内容都还在原位，不会"跳回顶部"。
 // ============================================================
 package com.uno.yhchat.ui.main
-
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -139,6 +142,12 @@ import com.uno.yhchat.ui.settings.ChatBackgroundScreen
 import com.uno.yhchat.ui.settings.SettingsScreen
 import com.uno.yhchat.ui.share.SharePayload
 import com.uno.yhchat.ui.share.ShareSendScreen
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.withTimeoutOrNull
+import ui.feice.mochi.basic.MochiTabBar
+import ui.feice.mochi.basic.MochiTabBarDefaults
+import ui.feice.mochi.basic.MochiTabItem
+
 
 @Composable
 fun MainScreen(
@@ -1039,11 +1048,7 @@ private fun FloatingTabContent(
     }
 }
 
-/**
- * 关闭液态玻璃时的悬浮底栏：形态对齐 mx 的 LiquidBottomTabs——
- * 半透明胶囊 + 细描边高光轮廓 + 柔和的微亮选中滑块，
- * 不用不透明实底、厚重阴影和大块主色高亮，避免与玻璃版割裂。
- */
+/** 关闭液态玻璃时的悬浮底栏：mochi 标签栏，带果冻滑块与按住滑选。 */
 @Composable
 private fun FloatingNavBar(
     items: List<Triple<ImageVector, String, Int>>,
@@ -1053,83 +1058,51 @@ private fun FloatingNavBar(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val isLightTheme = colors.background.luminance() > 0.5f
-    val containerColor = if (isLightTheme) {
-        Color(0xFFFAFAFA).copy(alpha = 0.72f)
-    } else {
-        Color(0xFF121212).copy(alpha = 0.72f)
+    val isLight = colors.background.luminance() > 0.5f
+    val tabItems = remember(items) {
+        items.map { (icon, label, _) ->
+            MochiTabItem(label = label, icon = icon, selectedIcon = icon, size = 22.dp)
+        }.toImmutableList()
     }
-    val markerColor = if (isLightTheme) {
-        Color.Black.copy(alpha = 0.08f)
-    } else {
-        Color.White.copy(alpha = 0.10f)
-    }
-    BoxWithConstraints(
+    val tabColors = MochiTabBarDefaults.colors(
+        container = if (isLight) Color(0xFFFAFAFA).copy(alpha = 0.92f) else Color(0xFF1C1C1E).copy(alpha = 0.92f),
+        indicator = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f),
+        selectedContent = colors.onSurface,
+        content = colors.onSurfaceVariant,
+        shadow = Color.Black.copy(alpha = 0.16f)
+    )
+    MochiTabBar(
+        selectedIndex = selectedTab,
+        onSelect = onSelect,
+        items = tabItems,
         modifier = modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .clip(Capsule())
-            .background(containerColor)
-            .materialOutline(Capsule()),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        val density = LocalDensity.current
-        val tabWidthPx = constraints.maxWidth.toFloat() / items.size.coerceAtLeast(1)
-        val markerWidth = with(density) {
-            (tabWidthPx - 8.dp.toPx()).coerceAtLeast(0f).toDp()
-        }
-        val markerOffset by animateDpAsState(
-            targetValue = with(density) { (selectedTab * tabWidthPx + 4.dp.toPx()).toDp() },
-            animationSpec = spring(dampingRatio = 1f, stiffness = 340f),
-            label = "floating-nav-marker"
-        )
+            .then(if (onTabLongClick != null) Modifier.unoTabLongPress(items.size, onTabLongClick) else Modifier),
+        colors = tabColors,
+        behavior = MochiTabBarDefaults.behavior(height = 64.dp, itemWidth = 86.dp),
+        windowInsets = WindowInsets(0),
+        material = null
+    )
+}
 
-        // 选中态胶囊：与玻璃版一致的一层柔和微亮，跟随 Tab 平滑滑动
-        Box(
-            Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = markerOffset)
-                .width(markerWidth)
-                .height(56.dp)
-                .clip(Capsule())
-                .background(markerColor)
-        )
-
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            items.forEach { (icon, label, index) ->
-                val selected = selectedTab == index
-                val contentColor = if (selected) colors.primary else colors.onSurfaceVariant
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(Capsule())
-                        .combinedClickable(
-                            onClick = { onSelect(index) },
-                            onLongClick = if (label == "发现") {
-                                onTabLongClick?.let { { it(index) } }
-                            } else null
-                        )
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = contentColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
-                        ),
-                        color = contentColor
-                    )
-                }
+/** 在 mochi 标签栏上补一个长按回调，不拦截普通点击与滑动。 */
+private fun Modifier.unoTabLongPress(
+    tabCount: Int,
+    onLongClick: (Int) -> Unit
+): Modifier = pointerInput(tabCount, onLongClick) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val index = (down.position.x / (size.width.toFloat() / tabCount.coerceAtLeast(1)))
+            .toInt().coerceIn(0, tabCount - 1)
+        val timeout = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis.toLong()) {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
             }
         }
+        if (timeout != null) onLongClick(index)
     }
 }
 
@@ -1203,3 +1176,8 @@ private fun ComingSoonScreen(name: String) {
         }
     }
 }
+
+
+
+
+

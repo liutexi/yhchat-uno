@@ -51,8 +51,8 @@ import com.uno.yhchat.R
 import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.ui.common.canUseBiometric
 import com.uno.yhchat.ui.common.canUseNfc
-import com.uno.yhchat.ui.theme.ThemeColorOptions
-import com.uno.yhchat.ui.theme.themeColorSeed
+import com.uno.yhchat.ui.settings.unoMochiSwitchColors
+import ui.feice.mochi.basic.MochiSwitch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -120,14 +120,14 @@ private val onboardingPages = listOf(
     OnboardingPage(
         eyebrow = "外观",
         title = "外观由你定义",
-        description = "应用内自由切换深浅色图标，控制页可预览并调整启动动画，配色与弹窗同步跟随。",
-        features = listOf("深浅色图标", "启动动画", "主题配色")
+        description = "控制页可预览并调整启动动画，液态玻璃、动效强度与界面明暗随心调节。",
+        features = listOf("启动动画", "液态玻璃", "动效强度")
     ),
     OnboardingPage(
         eyebrow = "个性化",
         title = "按你的方式使用",
-        description = "主题取色、全局聊天背景、液态玻璃、指纹与 NFC 解锁，设置里都能找到。",
-        features = listOf("主题取色", "全局背景", "应用锁")
+        description = "全局聊天背景、液态玻璃、指纹与 NFC 解锁，设置里都能找到。",
+        features = listOf("全局背景", "液态玻璃", "应用锁")
     ),
     OnboardingPage(
         eyebrow = "初始偏好",
@@ -434,7 +434,6 @@ private fun OnboardingPreferencesContent(pagerState: PagerState) {
     val fingerprint by settings.fingerprintUnlockFlow.collectAsState(initial = false)
     val nfc by settings.nfcUnlockFlow.collectAsState(initial = false)
     val backgroundScope by settings.backgroundScopeFlow.collectAsState(initial = "chats")
-    val themeColor by settings.themeColorFlow.collectAsState(initial = "default")
     val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
     val biometricSupported = remember { canUseBiometric(context) }
     val nfcSupported = remember { canUseNfc(context) }
@@ -531,71 +530,12 @@ private fun OnboardingPreferencesContent(pagerState: PagerState) {
             items.forEach { item ->
                 PreferenceRow(item)
             }
-            OnboardingThemeColorCard(
-                current = themeColor,
-                onSelect = { scope.launch { settings.setThemeColor(it) } }
-            )
             OnboardingMotionCard(
                 current = motionIntensity,
                 onSelect = { scope.launch { settings.setMotionIntensity(it) } }
             )
         }
         Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun OnboardingThemeColorCard(
-    current: String,
-    onSelect: (String) -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        color = colors.surfaceContainerHigh,
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Text("主题色", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = ThemeColorOptions.firstOrNull { it.first == current }?.second.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ThemeColorOptions.forEach { (key, label) ->
-                    val selected = key == current
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(themeColorSeed(key))
-                            .border(
-                                width = if (selected) 2.5.dp else 1.dp,
-                                color = if (selected) colors.onSurface else colors.outlineVariant,
-                                shape = CircleShape
-                            )
-                            .clickable { onSelect(key) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (selected) {
-                            Icon(
-                                Icons.Default.Check,
-                                contentDescription = label,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -692,10 +632,11 @@ private fun PreferenceRow(item: PreferenceItem) {
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Switch(
+            MochiSwitch(
                 checked = item.checked && item.enabled,
                 onCheckedChange = { if (item.enabled) item.onChange(it) },
-                enabled = item.enabled
+                enabled = item.enabled,
+                colors = unoMochiSwitchColors()
             )
         }
     }
@@ -1722,7 +1663,7 @@ private fun AppearanceHero(
             }
             SettingPreviewRow(
                 icon = Icons.Default.Palette,
-                label = "深浅色图标",
+                label = "图标与外观",
                 toggleProgress = 1f,
                 modifier = Modifier.graphicsLayer {
                     alpha = firstRow

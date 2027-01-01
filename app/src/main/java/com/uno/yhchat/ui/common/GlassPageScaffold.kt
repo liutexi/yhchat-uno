@@ -157,7 +157,7 @@ fun GlassTopBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 56.dp)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

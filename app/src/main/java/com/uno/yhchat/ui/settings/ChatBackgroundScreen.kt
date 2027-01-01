@@ -4,8 +4,9 @@
 // chatId="all" 表示全局背景；特定会话背景优先级更高。
 // ============================================================
 package com.uno.yhchat.ui.settings
-
-import android.widget.Toast
+import com.uno.yhchat.ui.common.UnoConfirmDialog
+import com.uno.yhchat.ui.common.UnoBarBackButton
+import com.uno.yhchat.ui.common.UnoToast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -34,7 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import com.uno.yhchat.ui.common.AppLoadingIndicator
@@ -68,6 +68,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+
+
 @Composable
 fun ChatBackgroundScreen(
     chatId: String,
@@ -92,7 +94,7 @@ fun ChatBackgroundScreen(
     LaunchedEffect(Unit) { viewModel.loadBackgrounds() }
     LaunchedEffect(state.toast) {
         state.toast?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            UnoToast.show(it)
             viewModel.consumeToast()
         }
     }
@@ -116,14 +118,7 @@ fun ChatBackgroundScreen(
                     .padding(start = 4.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        tint = colors.onBackground,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                UnoBarBackButton(onBack = onBack, navId = "uno.chat.background.back")
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "聊天背景",
@@ -247,22 +242,15 @@ fun ChatBackgroundScreen(
         }
     }
 
-    deleteTarget?.let { bg ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("删除背景") },
-            text = { Text("确定删除这个聊天背景吗？") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteBackground(bg.chatId)
-                    deleteTarget = null
-                }) { Text("删除") }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
-            }
-        )
-    }
+    UnoConfirmDialog(
+        visible = deleteTarget != null,
+        onDismiss = { deleteTarget = null },
+        title = "删除背景",
+        message = "确定删除这个聊天背景吗？",
+        confirmLabel = "删除",
+        onConfirm = { deleteTarget?.let { viewModel.deleteBackground(it.chatId) } },
+        destructive = true
+    )
 }
 
 @Composable

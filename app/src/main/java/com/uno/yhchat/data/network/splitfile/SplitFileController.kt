@@ -4,8 +4,9 @@
 // ============================================================
 package com.uno.yhchat.data.network.splitfile
 
+import com.uno.yhchat.ui.common.UnoToast
 import android.content.Context
-import android.widget.Toast
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -54,7 +55,7 @@ object SplitFileController {
     ): Boolean = runCatching {
         handleDownload(context, fileName, fileKeyOrUrl, onStatus)
     }.getOrElse { error ->
-        Toast.makeText(context, "分块下载失败：${error.message ?: "未知错误"}", Toast.LENGTH_LONG).show()
+        UnoToast.show("分块下载失败：${error.message ?: "未知错误"}", durationMillis = 3200L)
         true
     }
 }

@@ -4,7 +4,8 @@
 // 视觉遵循项目 MD3e：语义色 + 分段圆角卡 + 纯色图标 + 克制留白。
 // ============================================================
 package com.uno.yhchat.ui.profile
-
+import com.uno.yhchat.ui.common.UnoConfirmDialog
+import com.uno.yhchat.ui.common.UnoToast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -59,7 +60,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
@@ -78,7 +78,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.lazy.items
-import android.widget.Toast
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +110,8 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -209,21 +210,15 @@ fun GroupInfoScreen(
             }
     }
 
-    if (showExitDialog) {
-        AlertDialog(
-            onDismissRequest = { showExitDialog = false },
-            title = { Text("退出群聊") },
-            text = { Text("确定要退出「$name」吗？") },
-            confirmButton = {
-                TextButton(onClick = { showExitDialog = false; onExit() }) {
-                    Text("退出", color = colors.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { showExitDialog = false }) { Text("取消") } },
-            containerColor = colors.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
-    }
+    UnoConfirmDialog(
+        visible = showExitDialog,
+        onDismiss = { showExitDialog = false },
+        title = "退出群聊",
+        message = "确定要退出「$name」吗？",
+        confirmLabel = "退出",
+        onConfirm = onExit,
+        destructive = true
+    )
 
     if (showInviteSheet) {
         InviteGroupSheet(
@@ -332,9 +327,9 @@ private fun InviteGroupSheet(
                                             if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
                                             if (!resp.isSuccessful || resp.body()?.isSuccess != true) throw IllegalStateException(resp.body()?.msg ?: "邀请失败")
                                             invitedIds = invitedIds + contact.chatId
-                                            Toast.makeText(context, "已邀请${contact.name.ifBlank { contact.chatId }}", Toast.LENGTH_SHORT).show()
+                                            UnoToast.show("已邀请${contact.name.ifBlank { contact.chatId }}")
                                         } catch (e: SessionExpiredException) { onSessionExpired(); onDismiss() }
-                                        catch (e: Exception) { Toast.makeText(context, e.message ?: "邀请失败", Toast.LENGTH_SHORT).show() }
+                                        catch (e: Exception) { UnoToast.show(e.message ?: "邀请失败") }
                                         finally { invitingId = null }
                                     }
                                 }
@@ -379,7 +374,7 @@ private fun GroupInfoContent(
 
     fun copy(value: String) {
         clipboard.setText(AnnotatedString(value))
-        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+        UnoToast.show("已复制")
     }
 
     val member = info?.member ?: 0L
@@ -843,7 +838,7 @@ private fun GroupBotsSheet(
                                 .clickable {
                                     if (bot.botId.isNotBlank()) {
                                         clipboard.setText(AnnotatedString(bot.botId))
-                                        Toast.makeText(context, "已复制机器人 ID", Toast.LENGTH_SHORT).show()
+                                        UnoToast.show("已复制机器人 ID")
                                     }
                                 }
                                 .padding(12.dp),

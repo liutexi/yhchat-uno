@@ -58,8 +58,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -110,6 +108,8 @@ import com.uno.yhchat.ui.common.LocalMotionConfig
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.CertificationBadge
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.common.UnoPopupMenuList
+import com.uno.yhchat.ui.common.unoMochiPopoverColors
 import com.uno.yhchat.ui.common.formatConversationTime
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
@@ -117,6 +117,9 @@ import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.rememberHazeState
+import ui.feice.mochi.basic.MochiAlign
+import ui.feice.mochi.basic.MochiItem
+import ui.feice.mochi.basic.MochiPopoverBox
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -794,7 +797,15 @@ private fun StickyListLayout(
         if (!showCollapse || expanded) {
             items.forEachIndexed { index, sticky ->
                 var menuOpen by remember(sticky.id) { mutableStateOf(false) }
-                Box {
+                StickyPopoverBox(
+                    expanded = menuOpen,
+                    onExpandedChange = { menuOpen = it },
+                    isFirst = index == 0,
+                    onTop = { onTop(sticky) },
+                    onUnpin = { onUnpin(sticky) },
+                    anchorCornerRadius = 16.dp,
+                    align = MochiAlign.End
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -841,13 +852,6 @@ private fun StickyListLayout(
                             )
                         }
                     }
-                    StickyActionMenu(
-                        expanded = menuOpen,
-                        isFirst = index == 0,
-                        onDismiss = { menuOpen = false },
-                        onTop = { menuOpen = false; onTop(sticky) },
-                        onUnpin = { menuOpen = false; onUnpin(sticky) }
-                    )
                 }
                 HorizontalDivider(
                     color = colors.outlineVariant.copy(alpha = 0.4f),
@@ -877,7 +881,15 @@ private fun StickyAvatarCard(
     var menuOpen by remember(sticky.id) { mutableStateOf(false) }
     if (display == "no_avatar") {
         // 不显示头像：名称胶囊
-        Box {
+        StickyPopoverBox(
+            expanded = menuOpen,
+            onExpandedChange = { menuOpen = it },
+            isFirst = isFirst,
+            onTop = { onTop(sticky) },
+            onUnpin = { onUnpin(sticky) },
+            anchorCornerRadius = 16.dp,
+            anchorColor = colors.surfaceContainerHigh
+        ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = colors.surfaceContainerHigh,
@@ -900,19 +912,19 @@ private fun StickyAvatarCard(
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
-            StickyActionMenu(
-                expanded = menuOpen,
-                isFirst = isFirst,
-                onDismiss = { menuOpen = false },
-                onTop = { menuOpen = false; onTop(sticky) },
-                onUnpin = { menuOpen = false; onUnpin(sticky) }
-            )
         }
         return
     }
 
     val withName = display == "with_name"
-    Box {
+    StickyPopoverBox(
+        expanded = menuOpen,
+        onExpandedChange = { menuOpen = it },
+        isFirst = isFirst,
+        onTop = { onTop(sticky) },
+        onUnpin = { onUnpin(sticky) },
+        anchorCornerRadius = 24.dp
+    ) {
         Column(
             modifier = Modifier
                 .width(if (withName) 60.dp else 48.dp)
@@ -951,34 +963,37 @@ private fun StickyAvatarCard(
                 )
             }
         }
-        StickyActionMenu(
-            expanded = menuOpen,
-            isFirst = isFirst,
-            onDismiss = { menuOpen = false },
-            onTop = { menuOpen = false; onTop(sticky) },
-            onUnpin = { menuOpen = false; onUnpin(sticky) }
-        )
     }
 }
 
-/** 长按置顶头像后的操作菜单：移到最前面 / 取消置顶 */
+/** 长按置顶头像后的操作菜单：移到最前面 / 取消置顶，弹出层走 mochi 形变动画 */
 @Composable
-private fun StickyActionMenu(
+private fun StickyPopoverBox(
     expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     isFirst: Boolean,
-    onDismiss: () -> Unit,
     onTop: () -> Unit,
-    onUnpin: () -> Unit
+    onUnpin: () -> Unit,
+    anchorCornerRadius: androidx.compose.ui.unit.Dp,
+    anchorColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    align: MochiAlign = MochiAlign.Center,
+    anchor: @Composable () -> Unit
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = { Text("移到最前面") },
-            enabled = !isFirst,
-            onClick = onTop
-        )
-        DropdownMenuItem(
-            text = { Text("取消置顶") },
-            onClick = onUnpin
-        )
+    val items = buildList {
+        if (!isFirst) add(MochiItem("移到最前面", onClick = onTop))
+        add(MochiItem("取消置顶", onClick = onUnpin))
     }
+    MochiPopoverBox(
+        expanded = expanded,
+        onExpandedChange = onExpandedChange,
+        popover = {
+            UnoPopupMenuList(items = items, onSelect = { onExpandedChange(false) })
+        },
+        width = 168.dp,
+        align = MochiAlign.Center,
+        anchorCornerRadius = anchorCornerRadius,
+        contentPadding = PaddingValues(6.dp),
+        colors = unoMochiPopoverColors(anchor = anchorColor),
+        anchor = anchor
+    )
 }

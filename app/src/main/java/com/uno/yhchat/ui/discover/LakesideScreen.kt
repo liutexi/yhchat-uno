@@ -4,7 +4,8 @@
 // ============================================================
 package com.uno.yhchat.ui.discover
 
-import android.widget.Toast
+import com.uno.yhchat.ui.common.UnoToast
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -320,11 +321,11 @@ fun LakesideScreen(
                     onOpenUrl = { url ->
                         viewModel.dismissDetail()
                         runCatching { uriHandler.openUri(url) }.onFailure {
-                            Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
+                            UnoToast.show("无法打开链接")
                         }
                     },
                     onUnavailable = {
-                        Toast.makeText(context, "原内容暂不可用", Toast.LENGTH_SHORT).show()
+                        UnoToast.show("原内容暂不可用")
                     }
                 )
             }

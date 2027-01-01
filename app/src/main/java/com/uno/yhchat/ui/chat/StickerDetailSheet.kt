@@ -6,6 +6,7 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import com.uno.yhchat.ui.common.UnoToast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import android.widget.Toast
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -371,9 +372,9 @@ fun StickerDetailSheet(
                                         savingPack = false
                                         if (ok) {
                                             packSaved = true
-                                            Toast.makeText(context, "已收藏表情包", Toast.LENGTH_SHORT).show()
+                                            UnoToast.show("已收藏表情包")
                                         } else {
-                                            Toast.makeText(context, "收藏失败", Toast.LENGTH_SHORT).show()
+                                            UnoToast.show("收藏失败")
                                         }
                                     }
                                 },
@@ -478,9 +479,9 @@ fun StickerDetailSheet(
                             addingToFavorites = false
                             if (ok) {
                                 addedToFavorites = true
-                                Toast.makeText(context, "已添加到我的表情", Toast.LENGTH_SHORT).show()
+                                UnoToast.show("已添加到我的表情")
                             } else {
-                                Toast.makeText(context, "添加失败", Toast.LENGTH_SHORT).show()
+                                UnoToast.show("添加失败")
                             }
                         }
                     },

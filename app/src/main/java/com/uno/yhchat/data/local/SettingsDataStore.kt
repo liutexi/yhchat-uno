@@ -32,8 +32,6 @@ class SettingsDataStore(private val context: Context) {
     companion object {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_WS_ENABLED = booleanPreferencesKey("ws_enabled")
-        private val KEY_ICON_COLOR = stringPreferencesKey("icon_color")
-        private val KEY_ICON_TONE = stringPreferencesKey("icon_tone")
         private val KEY_BUBBLE_STYLE = stringPreferencesKey("bubble_style")
         // 气泡外观（移植自 Murexide）：圆角 / 不透明度 / 头像配色 / 我的头像 / 用户标签
         private val KEY_BUBBLE_CORNER = floatPreferencesKey("bubble_corner_radius")
@@ -98,8 +96,6 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_CUSTOM_FONT = stringPreferencesKey("custom_font")
         // 字体大小倍率：1.0 = 标准
         private val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
-        // 主题颜色：色板 key（default/purple/blue/green/orange/red/teal/pink/indigo/brown/gray）
-        private val KEY_THEME_COLOR = stringPreferencesKey("theme_color")
         // 加载圈样式：morph（形变）/ circular（环形）/ dots（三抖点）
         private val KEY_LOADING_STYLE = stringPreferencesKey("loading_style")
         // 生成截图默认隐藏项（对齐 Murexide 的 screenshot_* 设置）
@@ -565,15 +561,6 @@ class SettingsDataStore(private val context: Context) {
         context.settingsStore.edit { it[KEY_THEME_MODE] = mode }
     }
 
-    /** 主题颜色；默认 default（Uno 原生紫） */
-    val themeColorFlow: Flow<String> = context.settingsStore.data.map {
-        it[KEY_THEME_COLOR] ?: "default"
-    }
-
-    suspend fun setThemeColor(color: String) {
-        context.settingsStore.edit { it[KEY_THEME_COLOR] = color }
-    }
-
     /** 加载圈样式；默认 morph（形变） */
     val loadingStyleFlow: Flow<String> = context.settingsStore.data.map {
         it[KEY_LOADING_STYLE] ?: "morph"
@@ -590,24 +577,6 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setWsEnabled(enabled: Boolean) {
         context.settingsStore.edit { it[KEY_WS_ENABLED] = enabled }
-    }
-
-    /** 桌面图标配色；默认 system（跟随系统动态取色） */
-    val iconColorFlow: Flow<String> = context.settingsStore.data.map {
-        it[KEY_ICON_COLOR] ?: "system"
-    }
-
-    suspend fun setIconColor(key: String) {
-        context.settingsStore.edit { it[KEY_ICON_COLOR] = key }
-    }
-
-    /** 桌面图标明暗：follow（跟随系统）/ light / dark；默认 follow */
-    val iconToneFlow: Flow<String> = context.settingsStore.data.map {
-        it[KEY_ICON_TONE] ?: "follow"
-    }
-
-    suspend fun setIconTone(tone: String) {
-        context.settingsStore.edit { it[KEY_ICON_TONE] = tone }
     }
 
     /** 聊天气泡风格；默认 Uno 原创风格 */

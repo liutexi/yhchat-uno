@@ -6,6 +6,8 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import com.uno.yhchat.ui.common.UnoMochiDialog
+import com.uno.yhchat.ui.common.UnoToast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,8 +57,11 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.ExpressionItemData
 import com.uno.yhchat.data.model.StickerPackData
 import com.uno.yhchat.data.model.stickerImageUrl
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 @Composable
 fun StickerManagerScreen(
     onBack: () -> Unit,
@@ -67,7 +72,7 @@ fun StickerManagerScreen(
     val colors = MaterialTheme.colorScheme
     val context = androidx.compose.ui.platform.LocalContext.current
     val toast: (String) -> Unit = { msg ->
-        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+        UnoToast.show(msg)
     }
 
     var packs by remember { mutableStateOf<List<StickerPackData>>(emptyList()) }
@@ -333,14 +338,15 @@ private fun RenameDialog(
     onDismiss: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                .background(colors.surfaceContainerHigh).padding(20.dp)
-        ) {
-            Text("重命名表情包", fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface)
-            Spacer(Modifier.height(14.dp))
+    UnoMochiDialog(
+        visible = true,
+        onDismiss = onDismiss,
+        title = "重命名表情包",
+        actions = persistentListOf(
+            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction("确定", MochiDialogActionRole.Primary) { onConfirm() }
+        ),
+        content = {
             BasicTextField(
                 value = name, onValueChange = onNameChange, singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
@@ -351,15 +357,7 @@ private fun RenameDialog(
                     Box(Modifier.fillMaxSize(), Alignment.CenterStart) { inner() }
                 }
             )
-            Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxWidth(), Arrangement.End) {
-                Text("取消", fontSize = 14.sp, color = colors.onSurfaceVariant,
-                    modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp))
-                Spacer(Modifier.width(12.dp))
-                Text("确定", fontSize = 14.sp, color = colors.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable(onClick = onConfirm).padding(8.dp))
-            }
         }
-    }
+    )
 }
+

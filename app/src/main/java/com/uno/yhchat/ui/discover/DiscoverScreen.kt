@@ -5,6 +5,7 @@
 // ============================================================
 package com.uno.yhchat.ui.discover
 
+import com.uno.yhchat.ui.common.UnoToast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -73,7 +74,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import android.widget.Toast
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -224,7 +225,7 @@ fun DiscoverScreen(
             )
 
             DiscoverViewModel.TAB_STICKERS -> StickerMarketPage(
-                toast = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                toast = { UnoToast.show(it) }
             )
         }
     }

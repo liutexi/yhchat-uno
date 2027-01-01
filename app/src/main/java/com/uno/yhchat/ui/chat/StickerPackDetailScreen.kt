@@ -5,7 +5,9 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
-import android.widget.Toast
+import com.uno.yhchat.ui.common.UnoMochiDialog
+import com.uno.yhchat.ui.common.UnoToast
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +34,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -71,11 +72,14 @@ import com.uno.yhchat.data.model.stickerImageUrl
 import com.uno.yhchat.ui.common.GlassPageScaffold
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.squircleShape
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StickerPackDetailScreen(
@@ -136,9 +140,9 @@ fun StickerPackDetailScreen(
             addingKey = null
             if (ok) {
                 addedKeys = addedKeys + key
-                Toast.makeText(context, "已添加到我的表情", Toast.LENGTH_SHORT).show()
+                UnoToast.show("已添加到我的表情")
             } else {
-                Toast.makeText(context, "添加失败", Toast.LENGTH_SHORT).show()
+                UnoToast.show("添加失败")
             }
         }
     }
@@ -294,9 +298,9 @@ fun StickerPackDetailScreen(
                                 savingPack = false
                                 if (ok) {
                                     packSaved = true
-                                    Toast.makeText(context, "已收藏表情包", Toast.LENGTH_SHORT).show()
+                                    UnoToast.show("已收藏表情包")
                                 } else {
-                                    Toast.makeText(context, "收藏失败", Toast.LENGTH_SHORT).show()
+                                    UnoToast.show("收藏失败")
                                 }
                             }
                         },
@@ -404,10 +408,23 @@ fun StickerPackDetailScreen(
         val key = stickerImageKey(item.url)
         val url = stickerImageUrl(item.url)
         val added = key in addedKeys
-        AlertDialog(
-            onDismissRequest = { selectedItem = null },
-            title = { Text(item.name.ifBlank { "表情" }) },
-            text = {
+        UnoMochiDialog(
+            visible = true,
+            onDismiss = { selectedItem = null },
+            title = item.name.ifBlank { "表情" },
+            actions = persistentListOf(
+                MochiDialogAction("关闭", MochiDialogActionRole.Cancel),
+                MochiDialogAction(
+                    label = when {
+                        added -> "已在表情收藏"
+                        addingKey == key -> "添加中…"
+                        else -> "添加表情"
+                    },
+                    role = MochiDialogActionRole.Primary,
+                    enabled = !added && addingKey != key
+                ) { addExpression(item) }
+            ),
+            content = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -438,26 +455,7 @@ fun StickerPackDetailScreen(
                         color = colors.onSurfaceVariant
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { addExpression(item) },
-                    enabled = !added && addingKey != key
-                ) {
-                    Text(
-                        when {
-                            added -> "已在表情收藏"
-                            addingKey == key -> "添加中…"
-                            else -> "添加表情"
-                        }
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { selectedItem = null }) { Text("关闭") }
-            },
-            containerColor = colors.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
+            }
         )
     }
 }
@@ -589,3 +587,4 @@ private fun formatPackTime(value: Long): String {
     val ms = if (value < 10_000_000_000L) value * 1000 else value
     return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ms))
 }
+

@@ -5,9 +5,11 @@
 // 接口：edit-avatar / edit-nickname / save-user-data / get-user-data（JSON）。
 // ============================================================
 package com.uno.yhchat.ui.profile
-
+import com.uno.yhchat.ui.common.UnoBarBackButton
+import com.uno.yhchat.ui.common.UnoToast
+import com.uno.yhchat.ui.common.UnoConfirmDialog
+import com.uno.yhchat.ui.common.UnoMochiDialog
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -43,7 +45,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Wc
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,8 +84,13 @@ import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.settingsSquircleShape
 import com.uno.yhchat.ui.common.squircleShape
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+
+
 
 /** 编辑页的完整资料快照：既作为表单状态，也用来和已保存值比对是否有改动。 */
 private data class ProfileForm(
@@ -175,21 +181,17 @@ fun EditProfileScreen(
                 if (resp.isSuccessful && body?.isSuccess == true) {
                     form = form.copy(avatar = result.url)
                     savedForm = savedForm.copy(avatar = result.url)
-                    Toast.makeText(context, "头像已更新", Toast.LENGTH_SHORT).show()
+                    UnoToast.show("头像已更新")
                     onSaved()
                 } else {
                     val msg = body?.msg?.takeIf { it.isNotBlank() }
                         ?: "头像保存失败（HTTP ${resp.code()}）"
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    UnoToast.show(msg)
                 }
             } catch (e: SessionExpiredException) {
-                Toast.makeText(context, "登录已过期，请重新登录", Toast.LENGTH_SHORT).show()
+                UnoToast.show("登录已过期，请重新登录")
             } catch (e: Exception) {
-                Toast.makeText(
-                    context,
-                    "头像上传失败：${e.message ?: "网络异常"}",
-                    Toast.LENGTH_SHORT
-                ).show()
+                UnoToast.show("头像上传失败：${e.message ?: "网络异常"}")
             } finally {
                 uploadingAvatar = false
             }
@@ -282,24 +284,16 @@ fun EditProfileScreen(
                 // 部分成功时更新已提交基线，重试只补发失败的字段
                 savedForm = committed
                 if (errors.isEmpty()) {
-                    Toast.makeText(context, "个人资料已保存", Toast.LENGTH_SHORT).show()
+                    UnoToast.show("个人资料已保存")
                     onSaved()
                     onBack()
                 } else {
-                    Toast.makeText(
-                        context,
-                        errors.joinToString("；"),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    UnoToast.show(errors.joinToString("；"), durationMillis = 3200L)
                 }
             } catch (e: SessionExpiredException) {
-                Toast.makeText(context, "登录已过期，请重新登录", Toast.LENGTH_SHORT).show()
+                UnoToast.show("登录已过期，请重新登录")
             } catch (e: Exception) {
-                Toast.makeText(
-                    context,
-                    "保存失败：${e.message ?: "网络异常"}",
-                    Toast.LENGTH_LONG
-                ).show()
+                UnoToast.show("保存失败：${e.message ?: "网络异常"}", durationMillis = 3200L)
             } finally {
                 saving = false
             }
@@ -334,20 +328,7 @@ fun EditProfileScreen(
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable(enabled = !saving, onClick = requestBack),
-                    Alignment.Center
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        tint = if (saving) colors.onSurface.copy(alpha = 0.38f) else colors.onSurface,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                UnoBarBackButton(onBack = requestBack, enabled = !saving, navId = "uno.profile.edit.back")
                 Text(
                     "编辑资料",
                     fontSize = 17.sp,
@@ -635,24 +616,16 @@ fun EditProfileScreen(
         )
     }
 
-    if (showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text("放弃修改？") },
-            text = { Text("当前修改尚未保存，返回后将丢失。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDiscardDialog = false
-                    onBack()
-                }) { Text("放弃", color = colors.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) { Text("继续编辑") }
-            },
-            containerColor = colors.surfaceContainerHigh,
-            shape = squircleShape(28.dp)
-        )
-    }
+    UnoConfirmDialog(
+        visible = showDiscardDialog,
+        onDismiss = { showDiscardDialog = false },
+        title = "放弃修改？",
+        message = "当前修改尚未保存，返回后将丢失。",
+        confirmLabel = "放弃",
+        onConfirm = onBack,
+        destructive = true,
+        dismissLabel = "继续编辑"
+    )
 }
 
 private fun genderLabel(g: Int): String = when (g) { 1 -> "男"; 2 -> "女"; else -> "其他" }
@@ -775,10 +748,17 @@ private fun RegionDialog(
     var province by remember { mutableStateOf(initialProvince) }
     var city by remember { mutableStateOf(initialCity) }
     var district by remember { mutableStateOf(initialDistrict) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("地区") },
-        text = {
+    UnoMochiDialog(
+        visible = true,
+        onDismiss = onDismiss,
+        title = "地区",
+        actions = persistentListOf(
+            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction("确定", MochiDialogActionRole.Primary) {
+                onConfirm(province.trim(), city.trim(), district.trim())
+            }
+        ),
+        content = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogTextField("省", province, { province = it })
                 DialogTextField("市", city, { city = it })
@@ -789,15 +769,7 @@ private fun RegionDialog(
                     color = colors.onSurfaceVariant
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onConfirm(province.trim(), city.trim(), district.trim())
-            }) { Text("确定") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-        containerColor = colors.surfaceContainerHigh,
-        shape = squircleShape(28.dp)
+        }
     )
 }
 
@@ -809,10 +781,15 @@ private fun LocationCodeDialog(
 ) {
     val colors = MaterialTheme.colorScheme
     var code by remember { mutableStateOf(initialCode) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("地区编码") },
-        text = {
+    UnoMochiDialog(
+        visible = true,
+        onDismiss = onDismiss,
+        title = "地区编码",
+        actions = persistentListOf(
+            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction("确定", MochiDialogActionRole.Primary) { onConfirm(code.trim()) }
+        ),
+        content = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogTextField(
                     label = "行政区划编码",
@@ -827,13 +804,7 @@ private fun LocationCodeDialog(
                     color = colors.onSurfaceVariant
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(code.trim()) }) { Text("确定") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-        containerColor = colors.surfaceContainerHigh,
-        shape = squircleShape(28.dp)
+        }
     )
 }
 
@@ -858,3 +829,4 @@ private fun DialogTextField(
         modifier = Modifier.fillMaxWidth()
     )
 }
+
