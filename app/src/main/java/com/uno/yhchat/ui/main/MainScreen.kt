@@ -26,6 +26,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -683,6 +685,8 @@ private fun MainTabs(
     // rememberSaveable：切 Tab 或旋转屏幕后仍停在原 Tab
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = rememberSaveableStateHolder()
+    // 湖畔详情卡片抬升展开时隐藏底部 Tab，返回后自动恢复
+    var lakesideDetailVisible by remember { mutableStateOf(false) }
 
     // 页面索引固定（0=会话 1=通讯录 2=社区 3=发现 4=我），与显示位置解耦
     val pageItems = listOf(
@@ -709,6 +713,7 @@ private fun MainTabs(
     // 「发现」Tab 承载发现 / 湖畔两个页面：指示器在别的 Tab 时长按发现弹出选择器
     var discoverVariant by remember { mutableStateOf("discover") }
     var showDiscoverPicker by remember { mutableStateOf(false) }
+    val hideBottomBar = lakesideDetailVisible && selectedTab == 3 && discoverVariant == "lakeside"
     // 融球连接：底部悬浮导航胶囊 ↔「打开发现」弹层
     var navBarBounds by remember { mutableStateOf<Rect?>(null) }
     var pickerBounds by remember { mutableStateOf<Rect?>(null) }
@@ -805,12 +810,18 @@ private fun MainTabs(
                     // 悬浮底栏开启时浮在内容之上，不占 Scaffold 槽位；
                     // 关闭后换成标准底部导航，让内容区自动让出空间（大屏用侧边栏，不叠加）。
                     if (!isLargeScreen && !floatingNavEnabled) {
-                        StandardNavBar(
-                            items = navItems,
-                            selectedTab = selectedPos,
-                            onSelect = onSelectPos,
-                            onTabLongClick = ::onDiscoverTabLongClick
-                        )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !hideBottomBar,
+                            enter = fadeIn(tween(160)) + slideInVertically { it },
+                            exit = fadeOut(tween(120)) + slideOutVertically { it }
+                        ) {
+                            StandardNavBar(
+                                items = navItems,
+                                selectedTab = selectedPos,
+                                onSelect = onSelectPos,
+                                onTabLongClick = ::onDiscoverTabLongClick
+                            )
+                        }
                     } else {
                         Spacer(Modifier.height(0.dp))
                     }
@@ -857,7 +868,8 @@ private fun MainTabs(
                                         onSessionExpired = onSessionExpired,
                                         onOpenPost = onOpenPost,
                                         onOpenGroupInfo = onOpenGroupInfo,
-                                        onOpenDiscover = { selectDiscoverVariant("discover") }
+                                        onOpenDiscover = { selectDiscoverVariant("discover") },
+                                        onDetailVisibleChange = { lakesideDetailVisible = it }
                                     )
                                 } else {
                                     DiscoverScreen(
@@ -882,43 +894,48 @@ private fun MainTabs(
             }
 
             if (!isLargeScreen && floatingNavEnabled) {
-                if (glassEnabled && navBackdrop != null) {
-                    LiquidBottomTabs(
-                        selectedTabIndex = selectedPos,
-                        onTabSelected = onSelectPos,
-                        onTabLongClick = ::onDiscoverTabLongClick,
-                        backdrop = navBackdrop,
-                        tabsCount = navItems.size,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp)
-                            .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !hideBottomBar,
+                    enter = fadeIn(tween(160)) + slideInVertically { it / 2 },
+                    exit = fadeOut(tween(120)) + slideOutVertically { it / 2 },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    if (glassEnabled && navBackdrop != null) {
+                        LiquidBottomTabs(
+                            selectedTabIndex = selectedPos,
+                            onTabSelected = onSelectPos,
+                            onTabLongClick = ::onDiscoverTabLongClick,
+                            backdrop = navBackdrop,
+                            tabsCount = navItems.size,
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                                )
+                                .padding(bottom = 12.dp)
+                                .onGloballyPositioned { navBarBounds = it.boundsInRoot() }
+                        ) { index, selected, _ ->
+                            FloatingTabContent(
+                                icon = navItems[index].first,
+                                label = navItems[index].second,
+                                selected = selected
                             )
-                            .padding(bottom = 12.dp)
-                            .onGloballyPositioned { navBarBounds = it.boundsInRoot() }
-                    ) { index, selected, _ ->
-                        FloatingTabContent(
-                            icon = navItems[index].first,
-                            label = navItems[index].second,
-                            selected = selected
+                        }
+                    } else {
+                        FloatingNavBar(
+                            items = navItems,
+                            selectedTab = selectedPos,
+                            onSelect = onSelectPos,
+                            onTabLongClick = ::onDiscoverTabLongClick,
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                                )
+                                .padding(bottom = 12.dp)
+                                .onGloballyPositioned { navBarBounds = it.boundsInRoot() }
                         )
                     }
-                } else {
-                    FloatingNavBar(
-                        items = navItems,
-                        selectedTab = selectedPos,
-                        onSelect = onSelectPos,
-                        onTabLongClick = ::onDiscoverTabLongClick,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp)
-                            .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-                            )
-                            .padding(bottom = 12.dp)
-                            .onGloballyPositioned { navBarBounds = it.boundsInRoot() }
-                    )
                 }
             }
 

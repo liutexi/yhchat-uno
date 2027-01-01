@@ -4,10 +4,8 @@
 // ============================================================
 package com.uno.yhchat.ui.discover
 
-import com.uno.yhchat.ui.common.UnoMochiSheet
-import ui.feice.mochi.basic.MochiSheetDetent
-
 import com.uno.yhchat.ui.common.UnoToast
+import com.uno.yhchat.ui.common.UnoBarBackButton
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -34,7 +32,9 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -54,6 +54,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,6 +80,10 @@ import com.uno.yhchat.data.model.LakesideCard
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.squircleShape
 import com.uno.yhchat.ui.theme.pageBackgroundColor
+import ui.feice.mochi.navigation.MochiNavHost
+import ui.feice.mochi.navigation.MochiPageTransition
+import ui.feice.mochi.navigation.mochiNavSource
+import ui.feice.mochi.navigation.rememberMochiNavigator
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -90,6 +95,7 @@ fun LakesideScreen(
     onOpenPost: (Long) -> Unit = {},
     onOpenGroupInfo: (String, String, String) -> Unit = { _, _, _ -> },
     onOpenDiscover: (() -> Unit)? = null,
+    onDetailVisibleChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val factory = remember {
@@ -121,8 +127,24 @@ fun LakesideScreen(
         }
     }
 
+    val nav = rememberMochiNavigator("lakeside")
+    // 详情页抬升时通知外层隐藏底部 Tab，返回或离开湖畔时恢复
+    val detailVisible = nav.canPop
+    LaunchedEffect(detailVisible) { onDetailVisibleChange(detailVisible) }
+    DisposableEffect(Unit) { onDispose { onDetailVisibleChange(false) } }
+    androidx.activity.compose.BackHandler(enabled = nav.canPop) {
+        nav.pop()
+        viewModel.dismissDetail()
+    }
+
+    MochiNavHost(
+        navigator = nav,
+        pageTransition = { target -> if (target.startsWith("lakeside/detail/")) MochiPageTransition.MochiCardLift else null },
+        modifier = modifier.fillMaxSize()
+    ) { route ->
+        if (route == "lakeside") {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(pageBackgroundColor())
             .windowInsetsPadding(
@@ -258,10 +280,20 @@ fun LakesideScreen(
                         itemsIndexed(state.cards, key = { index, card ->
                             card.id.ifBlank { "lakeside-$index" }
                         }) { index, card ->
+                            val sourceKey = "lakeside-card-${card.id}"
                             LakesideFeedCard(
                                 card = card,
-                                modifier = Modifier.lakesideEntrance(entrance, index),
-                                onClick = { viewModel.openDetail(card.id) }
+                                modifier = Modifier
+                                    .lakesideEntrance(entrance, index)
+                                    .mochiNavSource(
+                                        key = sourceKey,
+                                        cornerRadius = 28.dp,
+                                        color = colors.surfaceContainerLow
+                                    ),
+                                onClick = {
+                                    viewModel.openDetail(card.id)
+                                    nav.push("lakeside/detail/${card.id}", from = sourceKey)
+                                }
                             )
                         }
                         if (state.isLoadingMore || state.nextCursor.isNotBlank() || state.error != null) {
@@ -292,42 +324,73 @@ fun LakesideScreen(
         }
     }
 
-    UnoMochiSheet(
-        visible = state.detailLoading || state.detailCard != null,
-        onDismiss = viewModel::dismissDetail,
-        initialDetent = MochiSheetDetent.Large
-    ) {
-        val card = state.detailCard
-        if (card == null) {
+        } else {
+            // 卡片抬升后的详情页：整页由源卡片 morph 展开，返回时收回到原卡片
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp),
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .background(pageBackgroundColor())
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )
             ) {
-                AppLoadingIndicator(modifier = Modifier.size(28.dp))
-            }
-        } else {
-            LakesideDetailSheet(
-                card = card,
-                onOpenPost = { id ->
-                    viewModel.dismissDetail()
-                    onOpenPost(id)
-                },
-                onOpenGroup = { chatId, nickname, avatar ->
-                    viewModel.dismissDetail()
-                    onOpenGroupInfo(chatId, nickname, avatar)
-                },
-                onOpenUrl = { url ->
-                    viewModel.dismissDetail()
-                    runCatching { uriHandler.openUri(url) }.onFailure {
-                        UnoToast.show("无法打开链接")
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(start = 4.dp, end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        UnoBarBackButton(
+                            onBack = {
+                                nav.pop()
+                                viewModel.dismissDetail()
+                            },
+                            navId = "uno.lakeside.detail.back"
+                        )
                     }
-                },
-                onUnavailable = {
-                    UnoToast.show("原内容暂不可用")
+                    val card = state.detailCard
+                    if (card == null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AppLoadingIndicator(modifier = Modifier.size(28.dp))
+                        }
+                    } else {
+                        LakesideDetailSheet(
+                            card = card,
+                            onOpenPost = { id ->
+                                nav.pop()
+                                viewModel.dismissDetail()
+                                onOpenPost(id)
+                            },
+                            onOpenGroup = { chatId, nickname, avatar ->
+                                nav.pop()
+                                viewModel.dismissDetail()
+                                onOpenGroupInfo(chatId, nickname, avatar)
+                            },
+                            onOpenUrl = { url ->
+                                nav.pop()
+                                viewModel.dismissDetail()
+                                runCatching { uriHandler.openUri(url) }.onFailure {
+                                    UnoToast.show("无法打开链接")
+                                }
+                            },
+                            onUnavailable = {
+                                UnoToast.show("原内容暂不可用")
+                            }
+                        )
+                    }
                 }
-            )
+            }
         }
     }
 }

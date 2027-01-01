@@ -165,8 +165,10 @@ fun PostDetailScreen(
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    var post by remember { mutableStateOf<PostItem?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    // 社区列表进入时已预填详情缓存，直接用列表中的完整正文秒开，再后台静默刷新
+    val cachedPost = remember(postId) { PostDetailCache.get(postId) }
+    var post by remember(postId) { mutableStateOf(cachedPost) }
+    var loading by remember(postId) { mutableStateOf(cachedPost == null) }
     var error by remember { mutableStateOf<String?>(null) }
     var liked by remember { mutableStateOf(false) }
     var likeNum by remember { mutableStateOf(0) }
@@ -195,7 +197,7 @@ fun PostDetailScreen(
         }
     }
 
-    val comments = remember { mutableStateListOf<CommentItem>() }
+    val comments = remember(postId) { mutableStateListOf<CommentItem>() }
     var commentsLoading by remember { mutableStateOf(false) }
     var commentText by remember { mutableStateOf("") }
     var sendingComment by remember { mutableStateOf(false) }
@@ -205,35 +207,6 @@ fun PostDetailScreen(
         val token = UnoApplication.instance.tokenDataStore.tokenFlow.firstOrNull()
         if (token.isNullOrBlank()) throw SessionExpiredException()
         return token
-    }
-
-    // 加载文章详情
-    LaunchedEffect(postId) {
-        loading = true
-        error = null
-        try {
-            val token = requireToken()
-            val resp = ApiClient.apiService.getPostDetail(token, PostIdRequest(id = postId))
-            if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
-            val body = resp.body()
-            if (!resp.isSuccessful || body == null || body.code != 1) {
-                throw IllegalStateException(body?.msg?.takeIf { it.isNotBlank() } ?: "加载文章失败")
-            }
-            val p = body.data?.post ?: throw IllegalStateException("文章不存在")
-            post = p
-            liked = p.isLiked == 1
-            likeNum = p.likeNum
-            collected = p.isCollected == 1
-            collectNum = p.collectNum
-            rewardAmount = p.amountNum
-        } catch (e: SessionExpiredException) {
-            onBack()
-            onSessionExpired()
-        } catch (e: Exception) {
-            error = e.message?.takeIf { it.isNotBlank() } ?: "加载失败"
-        } finally {
-            loading = false
-        }
     }
 
     // 加载评论
@@ -258,7 +231,49 @@ fun PostDetailScreen(
         }
     }
 
-    LaunchedEffect(postId) { loadComments() }
+    // 加载文章详情：命中缓存时立即显示正文、评论与详情刷新并行，不再白屏等待
+    LaunchedEffect(postId) {
+        val cached = cachedPost
+        if (cached != null) {
+            post = cached
+            loading = false
+            liked = cached.isLiked == 1
+            likeNum = cached.likeNum
+            collected = cached.isCollected == 1
+            collectNum = cached.collectNum
+            rewardAmount = cached.amountNum
+            loadComments()
+        } else {
+            loading = true
+        }
+        error = null
+        try {
+            val token = requireToken()
+            val resp = ApiClient.apiService.getPostDetail(token, PostIdRequest(id = postId))
+            if (resp.code() == 401 || resp.code() == 403) throw SessionExpiredException()
+            val body = resp.body()
+            if (!resp.isSuccessful || body == null || body.code != 1) {
+                throw IllegalStateException(body?.msg?.takeIf { it.isNotBlank() } ?: "加载文章失败")
+            }
+            val p = body.data?.post ?: throw IllegalStateException("文章不存在")
+            PostDetailCache.put(p)
+            post = p
+            liked = p.isLiked == 1
+            likeNum = p.likeNum
+            collected = p.isCollected == 1
+            collectNum = p.collectNum
+            rewardAmount = p.amountNum
+            if (cached == null) loadComments()
+        } catch (e: SessionExpiredException) {
+            onBack()
+            onSessionExpired()
+        } catch (e: Exception) {
+            // 已有缓存正文时不因刷新失败而覆盖成错误页
+            if (post == null) error = e.message?.takeIf { it.isNotBlank() } ?: "加载失败"
+        } finally {
+            loading = false
+        }
+    }
 
     fun togglePostLike() {
         if (likeBusy) return
@@ -1118,8 +1133,8 @@ private fun ArticleHeader(post: PostItem, colors: androidx.compose.material3.Col
         MochiBlurRevealText(
             text = post.title.ifBlank { "(无标题)" },
             visible = true,
-            unit = MochiBlurRevealUnit.Character,
-            staggerMillis = 18,
+            // 标题可能很长，按行渐显避免逐字符测量与每帧 O(N) 切片遍历拖慢首屏
+            unit = MochiBlurRevealUnit.Line,
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = colors.onSurface
         )

@@ -259,7 +259,10 @@ fun CommunityScreen(
                         items(state.posts, key = { post -> post.id }) { post ->
                             PostCard(
                                 post = post,
-                                onClick = { onOpenPost(post.id) },
+                                onClick = {
+                                    PostDetailCache.put(post)
+                                    onOpenPost(post.id)
+                                },
                                 onLikeClick = { viewModel.togglePostLike(post) },
                                 onTripleLike = {
                                     viewModel.triplePost(post)
@@ -425,7 +428,10 @@ private fun MineContent(
                     1 -> items(mine.collectedPosts, key = { "cp-${it.id}" }) { post ->
                         PostCard(
                             post = post,
-                            onClick = { onOpenPost(post.id) },
+                            onClick = {
+                                PostDetailCache.put(post)
+                                onOpenPost(post.id)
+                            },
                             onLikeClick = { onLikePost(post) },
                             onTripleLike = { onTriplePost(post) }
                         )
