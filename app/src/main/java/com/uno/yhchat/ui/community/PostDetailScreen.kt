@@ -150,6 +150,8 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import com.mikepenz.markdown.model.MarkdownState
+import com.mikepenz.markdown.model.rememberMarkdownState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -231,7 +233,7 @@ fun PostDetailScreen(
         }
     }
 
-    // 加载文章详情：命中缓存时立即显示正文、评论与详情刷新并行，不再白屏等待
+    // 加载文章详情：命中缓存时立即显示正文；评论与详情刷新延后到首帧之后，避免抢占首屏
     LaunchedEffect(postId) {
         val cached = cachedPost
         if (cached != null) {
@@ -242,6 +244,8 @@ fun PostDetailScreen(
             collected = cached.isCollected == 1
             collectNum = cached.collectNum
             rewardAmount = cached.amountNum
+            PostMarkdownCache.prewarm(postId, cached.content)
+            delay(120)
             loadComments()
         } else {
             loading = true
@@ -257,7 +261,13 @@ fun PostDetailScreen(
             }
             val p = body.data?.post ?: throw IllegalStateException("文章不存在")
             PostDetailCache.put(p)
-            post = p
+            // 后台预解析 AST：未命中缓存时在设置 post 前完成，首帧直接渲染无二次解析
+            if (PostMarkdownCache.getState(p.id, p.content) == null) {
+                PostMarkdownCache.ensureParsed(p.id, p.content)
+            }
+            val sameBody = post?.content == p.content
+            if (!sameBody) post = p
+            post?.commentNum = p.commentNum
             liked = p.isLiked == 1
             likeNum = p.likeNum
             collected = p.isCollected == 1
@@ -548,8 +558,8 @@ fun PostDetailScreen(
                 ) {
                     item { Spacer(Modifier.statusBarsPadding().height(64.dp)) }
                     item { ArticleHeader(post!!, colors) }
-                    item {
-                        ArticleBody(post!!, colors)
+                    item(key = "body_${postId}_${post!!.content.hashCode()}") {
+                        ArticleBody(postId, post!!.content, colors)
                         Spacer(Modifier.height(8.dp))
                     }
                     item {
@@ -1164,9 +1174,30 @@ private fun ArticleHeader(post: PostItem, colors: androidx.compose.material3.Col
 }
 
 @Composable
-private fun ArticleBody(post: PostItem, colors: androidx.compose.material3.ColorScheme) {
+private fun ArticleBody(
+    postId: Long,
+    content: String,
+    colors: androidx.compose.material3.ColorScheme
+) {
+    // 缓存 MarkdownState 与排版参数，避免点赞/输入评论等状态变化触发正文重新解析与重组
+    val markdownState = remember(postId, content) { PostMarkdownCache.stateFor(postId, content) }
+    val typography = articleMarkdownTypography()
+    val mdColors = articleMarkdownColors(colors)
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        LatexMarkdown(
+            content = content,
+            colors = mdColors,
+            typography = typography,
+            imageTransformer = CoilImageTransformer,
+            markdownState = markdownState
+        )
+    }
+}
+
+@Composable
+private fun articleMarkdownTypography(): com.mikepenz.markdown.model.MarkdownTypography {
     val bodyStyle = TextStyle(fontSize = 15.sp, lineHeight = 23.sp)
-    val typography = markdownTypography(
+    return markdownTypography(
         h1 = bodyStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
         h2 = bodyStyle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
         h3 = bodyStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
@@ -1183,20 +1214,37 @@ private fun ArticleBody(post: PostItem, colors: androidx.compose.material3.Color
         inlineCode = bodyStyle.copy(fontFamily = FontFamily.Monospace),
         table = bodyStyle.copy(fontSize = 13.sp)
     )
-    val mdColors = markdownColor(
+}
+
+@Composable
+private fun articleMarkdownColors(colors: androidx.compose.material3.ColorScheme): com.mikepenz.markdown.model.MarkdownColors =
+    markdownColor(
         text = colors.onSurface,
         codeBackground = colors.surfaceContainerHigh,
         inlineCodeBackground = colors.surfaceContainerHigh,
         dividerColor = colors.outlineVariant
     )
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-        LatexMarkdown(
-            content = post.content,
-            colors = mdColors,
-            typography = typography,
-            imageTransformer = CoilImageTransformer
-        )
-    }
+
+@Composable
+private fun commentMarkdownTypography(): com.mikepenz.markdown.model.MarkdownTypography {
+    val commentStyle = TextStyle(fontSize = 14.sp, lineHeight = 21.sp)
+    return markdownTypography(
+        h1 = commentStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
+        h2 = commentStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+        h3 = commentStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+        h4 = commentStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+        h5 = commentStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+        h6 = commentStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+        text = commentStyle,
+        paragraph = commentStyle,
+        bullet = commentStyle,
+        ordered = commentStyle,
+        list = commentStyle,
+        quote = commentStyle.copy(fontStyle = FontStyle.Italic),
+        code = commentStyle.copy(fontFamily = FontFamily.Monospace),
+        inlineCode = commentStyle.copy(fontFamily = FontFamily.Monospace),
+        table = commentStyle.copy(fontSize = 12.sp)
+    )
 }
 
 private val COMMENT_MARKDOWN = Regex(
@@ -1233,30 +1281,8 @@ private fun CommentRow(
         TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
     }
     CompositionLocalProvider(LocalUriHandler provides commentUriHandler) {
-    val commentStyle = TextStyle(fontSize = 14.sp, lineHeight = 21.sp)
-    val commentTypography = markdownTypography(
-        h1 = commentStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
-        h2 = commentStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
-        h3 = commentStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
-        h4 = commentStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-        h5 = commentStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-        h6 = commentStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-        text = commentStyle,
-        paragraph = commentStyle,
-        bullet = commentStyle,
-        ordered = commentStyle,
-        list = commentStyle,
-        quote = commentStyle.copy(fontStyle = FontStyle.Italic),
-        code = commentStyle.copy(fontFamily = FontFamily.Monospace),
-        inlineCode = commentStyle.copy(fontFamily = FontFamily.Monospace),
-        table = commentStyle.copy(fontSize = 12.sp)
-    )
-    val commentColors = markdownColor(
-        text = colors.onSurface,
-        codeBackground = colors.surfaceContainerHigh,
-        inlineCodeBackground = colors.surfaceContainerHigh,
-        dividerColor = colors.outlineVariant
-    )
+    val commentTypography = commentMarkdownTypography()
+    val commentColors = articleMarkdownColors(colors)
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
         RemoteAvatar(url = comment.senderAvatar, size = 36.dp, contentDescription = comment.senderNickname)
         Spacer(Modifier.width(10.dp))

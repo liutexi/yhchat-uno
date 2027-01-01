@@ -34,7 +34,9 @@ import com.hrm.latex.renderer.model.LatexThemeColors
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.model.ImageTransformer
 import com.mikepenz.markdown.model.MarkdownColors
+import com.mikepenz.markdown.model.MarkdownState
 import com.mikepenz.markdown.model.MarkdownTypography
+import com.mikepenz.markdown.model.rememberMarkdownState
 
 private sealed interface LatexSegment {
     data class Markdown(val content: String) : LatexSegment
@@ -52,12 +54,14 @@ fun LatexMarkdown(
     colors: MarkdownColors,
     typography: MarkdownTypography,
     imageTransformer: ImageTransformer,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    markdownState: MarkdownState? = null
 ) {
     val segments = remember(content) { splitLatexSegments(content) }
     if (segments.size == 1 && segments.first() is LatexSegment.Markdown) {
+        val state = markdownState ?: rememberMarkdownState(content)
         Markdown(
-            content = content,
+            markdownState = state,
             colors = colors,
             typography = typography,
             imageTransformer = imageTransformer,

@@ -205,16 +205,25 @@ fun ChatListScreen(
         if (state.sessionExpired) onSessionExpired()
     }
 
-    Box(modifier = modifier.fillMaxSize().background(pageBackgroundColor())) {
-    Column(
-        modifier = Modifier
+    // 状态栏与左右挖孔只在外层 Box 消费一次；列表、悬浮顶栏、搜索栏共享同一坐标系，
+    // 避免多处 windowInsetsPadding 重复消费导致首次进入时首项与顶栏重叠。
+    Box(
+        modifier = modifier
             .fillMaxSize()
-            // 底部内边距交给外层 Scaffold（底部 Tab 栏），这里只避让状态栏与左右挖孔
+            .background(pageBackgroundColor())
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .then(if (topBarBackdrop != null) Modifier.layerBackdrop(topBarBackdrop) else Modifier)
     ) {
+        // 顶栏高度显式占位：悬浮标题/按钮与列表首项严格分离，
+        // 不再依赖 contentPadding 与 insets 的推算，避免首次进入时置顶头像压到标题上。
+        Spacer(Modifier.height(if (isSearchActive) 72.dp else 60.dp))
+
         // 内容直接延伸到顶部，搜索框使用悬浮覆盖层。
 
         // 下拉刷新失败：列表还在，顶部给一条提示，不打断浏览
@@ -324,8 +333,8 @@ fun ChatListScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            // 顶部为悬浮搜索栏让位，底部为悬浮底栏让位；滚动时内容仍会从玻璃按钮下方穿过
-                            contentPadding = PaddingValues(top = 64.dp, bottom = 88.dp)
+                            // 顶部留白已由顶栏占位 Spacer 提供，底部为悬浮底栏让位
+                            contentPadding = PaddingValues(top = 0.dp, bottom = 88.dp)
                         ) {
                             items(filteredItems, key = { it.chatId }) { conversation ->
                                 ConversationRow(
@@ -346,8 +355,8 @@ fun ChatListScreen(
                     ListPhase.Content -> LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        // 顶部为液态玻璃悬浮按钮让位，底部为悬浮底栏让位；滚动后内容仍会藏在按钮下方供玻璃采样
-                        contentPadding = PaddingValues(top = 56.dp, bottom = 88.dp)
+                        // 顶部留白已由顶栏占位 Spacer 提供，底部为悬浮底栏让位
+                        contentPadding = PaddingValues(top = 0.dp, bottom = 88.dp)
                     ) {
                         // 置顶会话区：三种布局（单行横滑 / 平铺 / 列表），点击打开对应会话
                         if (showSticky && state.stickyItems.isNotEmpty()) {
@@ -396,9 +405,8 @@ fun ChatListScreen(
         modifier = Modifier
             .align(Alignment.TopStart)
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(start = 18.dp, end = 8.dp, top = 8.dp)
-            .zIndex(2f),
+            .zIndex(5f),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (isSearchActive) {
@@ -441,9 +449,8 @@ fun ChatListScreen(
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(top = 8.dp, start = 16.dp, end = 112.dp)
-                .zIndex(3f)
+                .zIndex(6f)
         ) {
             ConversationSearchBar(
                 reveal = searchReveal, query = searchQuery,

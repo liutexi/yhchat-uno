@@ -208,7 +208,10 @@ fun CommunityScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 70.dp, bottom = 10.dp)
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            top = if (state.tab == CommunityViewModel.TAB_BOARDS) 130.dp else 70.dp,
+                            bottom = 10.dp
+                        )
                     ) {
                         items(state.boards, key = { it.id }) { board ->
                             BoardCard(
@@ -261,6 +264,7 @@ fun CommunityScreen(
                                 post = post,
                                 onClick = {
                                     PostDetailCache.put(post)
+                                    PostMarkdownCache.prewarm(post.id, post.content)
                                     onOpenPost(post.id)
                                 },
                                 onLikeClick = { viewModel.togglePostLike(post) },
@@ -324,6 +328,16 @@ fun CommunityScreen(
             onSelect = { viewModel.switchTab(it) },
             modifier = Modifier.align(Alignment.TopCenter)
         )
+        if (state.tab == CommunityViewModel.TAB_BOARDS) {
+            PillTabRow(
+                labels = listOf("官方板块", "全部板块"),
+                selected = state.boardCategory,
+                onSelect = viewModel::switchBoardCategory,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 60.dp)
+            )
+        }
     }
     if (tripleAnimToken > 0 && tripleAlpha > 0.01f) {
         AsyncImage(
@@ -430,6 +444,7 @@ private fun MineContent(
                             post = post,
                             onClick = {
                                 PostDetailCache.put(post)
+                                PostMarkdownCache.prewarm(post.id, post.content)
                                 onOpenPost(post.id)
                             },
                             onLikeClick = { onLikePost(post) },

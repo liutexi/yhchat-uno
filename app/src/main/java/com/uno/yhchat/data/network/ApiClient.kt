@@ -27,9 +27,11 @@ object ApiClient {
     }
 
     private val okHttpClient: OkHttpClient by lazy {
-        // 日志拦截器：仅 Debug 打印 body，Release 关闭，防止 token 泄露
+        // 日志拦截器：Debug 只打印请求行/响应码，不读取完整 body。
+        // 文章详情等响应体动辄数十 KB，BODY 级别会阻塞 OkHttp 回调并刷屏 Logcat 造成明显卡顿；
+        // Release 完全关闭，同时避免 token 泄露。
         val logging = HttpLoggingInterceptor().apply {
-            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY
+            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC
             else HttpLoggingInterceptor.Level.NONE
         }
         OkHttpClient.Builder()
