@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import com.uno.yhchat.ui.theme.pageBackgroundColor
+import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -291,7 +292,7 @@ private fun BackgroundCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AsyncImage(
-                model = bg.imgUrl,
+                model = resolveBackgroundUrl(bg.imgUrl),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

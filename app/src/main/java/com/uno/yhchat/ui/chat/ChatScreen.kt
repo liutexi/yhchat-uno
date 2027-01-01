@@ -117,6 +117,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
 import com.uno.yhchat.ui.theme.pageBackgroundColor
+import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBlur
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBackdrop
@@ -660,7 +661,7 @@ fun ChatScreen(
                     if (!LocalAppBackgroundEnabled.current) {
                         state.chatBackgroundUrl?.let { bgUrl ->
                             AsyncImage(
-                                model = bgUrl,
+                                model = resolveBackgroundUrl(bgUrl),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.matchParentSize(),
@@ -979,9 +980,11 @@ fun ChatScreen(
                 bubbleOpacity = bubbleOpacity,
                 isDay = colors.background.luminance() > 0.5f,
                 myAvatarUrl = state.myAvatarUrl,
-                backgroundUrl = if (LocalAppBackgroundEnabled.current)
-                    appBackgroundUrl.ifBlank { state.chatBackgroundUrl }
-                else state.chatBackgroundUrl,
+                backgroundUrl = resolveBackgroundUrl(
+                    if (LocalAppBackgroundEnabled.current)
+                        appBackgroundUrl.ifBlank { state.chatBackgroundUrl }
+                    else state.chatBackgroundUrl
+                ),
                 onDismiss = { showScreenshotSheet = false }
             )
         }

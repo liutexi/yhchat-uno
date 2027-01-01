@@ -163,7 +163,8 @@ class MainActivity : FragmentActivity() {
                             onFinish = {
                                 scope.launch { settings.setOnboardingDone(true) }
                                 navController.navigate("chats") {
-                                    popUpTo("onboarding") { inclusive = true }
+                                    popUpTo(0) { inclusive = true }
+                                    launchSingleTop = true
                                 }
                             }
                         )
@@ -176,7 +177,8 @@ class MainActivity : FragmentActivity() {
                                 }
                             },
                             shareParams = shareParams,
-                            onShareHandled = { shareParams = null }
+                            onShareHandled = { shareParams = null },
+                            onReplayOnboarding = { navController.navigate("onboarding") }
                         )
                     }
                 }

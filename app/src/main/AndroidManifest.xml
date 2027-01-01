@@ -161,5 +161,150 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name=".AliasSystemLight"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_system_light">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSystemDark"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_system_dark">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasBlueLight"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_blue_light">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasBlueDark"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_blue_dark">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasCyanLight"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_cyan_light">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasCyanDark"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_cyan_dark">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasGreenLight"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_green_light">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasGreenDark"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_green_dark">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOrangeLight"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_orange_light">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOrangeDark"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_orange_dark">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasRedLight"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_red_light">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasRedDark"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="Uno"
+            android:icon="@mipmap/ic_launcher_red_dark">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
     </application>
 </manifest>

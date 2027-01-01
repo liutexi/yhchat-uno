@@ -33,6 +33,7 @@ import com.uno.yhchat.proto.ListMsgBySeqRequest
 import com.uno.yhchat.proto.ListMsgRequest
 import com.uno.yhchat.proto.MsgSendRequest
 import com.uno.yhchat.proto.RecallMsg
+import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -461,7 +462,7 @@ class ChatViewModel(
                 // 特定会话背景优先，否则用全局背景
                 val url = list.find { it.chatId == chatId }?.imgUrl?.ifBlank { null }
                     ?: list.find { it.chatId == "all" }?.imgUrl?.ifBlank { null }
-                _uiState.update { it.copy(chatBackgroundUrl = url) }
+                _uiState.update { it.copy(chatBackgroundUrl = resolveBackgroundUrl(url)) }
             } catch (_: Exception) {
                 // 背景加载失败不影响聊天，静默忽略
             }

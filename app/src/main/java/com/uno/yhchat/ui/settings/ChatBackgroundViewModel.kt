@@ -14,6 +14,7 @@ import com.uno.yhchat.data.model.ChatBackground
 import com.uno.yhchat.data.model.SetChatBackgroundRequest
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.QiniuUploader
+import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,7 +82,8 @@ class ChatBackgroundViewModel : ViewModel() {
                     return@launch
                 }
                 val userId = tokenStore.userIdFlow.firstOrNull().orEmpty()
-                val targetChatId = if (scope == "all") "all" else chatId
+                val isGlobal = scope == "all" || chatId == "all"
+                val targetChatId = if (isGlobal) "all" else chatId
 
                 // 1) 上传到七牛，拿到文件 key
                 val result = QiniuUploader.uploadImage(context.applicationContext, uri, token)
@@ -91,11 +93,11 @@ class ChatBackgroundViewModel : ViewModel() {
                 val body = resp.body()
                 if (resp.isSuccessful && body != null && body.isSuccess) {
                     val settings = UnoApplication.instance.settingsDataStore
-                    settings.setBackgroundScope(scope)
-                    settings.setAppBackgroundUrl(if (scope == "all") result.url else "")
+                    settings.setBackgroundScope(if (isGlobal) "all" else scope)
+                    if (isGlobal) settings.setAppBackgroundUrl(result.url)
                     _uiState.value = _uiState.value.copy(
                         isUploading = false,
-                        toast = if (scope == "all") "已应用到所有页面" else "背景已设置"
+                        toast = if (isGlobal) "已应用到所有页面" else "背景已设置"
                     )
                     loadBackgrounds()
                 } else {
@@ -119,7 +121,6 @@ class ChatBackgroundViewModel : ViewModel() {
             val settings = UnoApplication.instance.settingsDataStore
             settings.setBackgroundScope(scope)
             if (scope != "all") {
-                settings.setAppBackgroundUrl("")
                 _uiState.value = _uiState.value.copy(toast = "背景仅应用于聊天页")
                 return@launch
             }
@@ -134,7 +135,7 @@ class ChatBackgroundViewModel : ViewModel() {
                 api.getChatBackgroundList(token).body()?.data?.list ?: emptyList()
             }.getOrDefault(emptyList())
             val globalUrl = list.firstOrNull { it.chatId == "all" && it.imgUrl.isNotBlank() }?.imgUrl
-            settings.setAppBackgroundUrl(globalUrl.orEmpty())
+            settings.setAppBackgroundUrl(resolveBackgroundUrl(globalUrl))
             _uiState.value = _uiState.value.copy(
                 toast = if (globalUrl.isNullOrBlank()) "请点右上角上传背景图" else "已应用到所有页面"
             )

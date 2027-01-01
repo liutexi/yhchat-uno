@@ -61,6 +61,7 @@ fun GlassPageScaffold(
     backEnabled: Boolean = true,
     applyBottomInset: Boolean = true,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    topBar: (@Composable () -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
@@ -79,15 +80,24 @@ fun GlassPageScaffold(
             .fillMaxSize()
             .background(pageBackgroundColor())
     ) {
-        GlassTopBar(
-            title = title,
-            onBack = onBack,
-            liquidBackdrop = liquidBackdrop,
-            hazeState = hazeState,
-            useGlass = liquidEnabled,
-            backEnabled = backEnabled,
-            actions = actions
-        )
+        if (topBar != null) {
+            CompositionLocalProvider(
+                LocalLiquidGlassBackdrop provides liquidBackdrop,
+                LocalHazeState provides hazeState
+            ) {
+                topBar()
+            }
+        } else {
+            GlassTopBar(
+                title = title,
+                onBack = onBack,
+                liquidBackdrop = liquidBackdrop,
+                hazeState = hazeState,
+                useGlass = liquidEnabled,
+                backEnabled = backEnabled,
+                actions = actions
+            )
+        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Box(
                 modifier = Modifier

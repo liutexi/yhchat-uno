@@ -1,6 +1,6 @@
 // ============================================================
 // Uno — IconSwitcher.kt
-// 桌面图标配色切换：通过 PackageManager 启停 activity-alias 实现。
+// 桌面图标配色与明暗切换：通过 PackageManager 启停 activity-alias 实现。
 //
 // 不闪退的关键（两点配合）：
 //   1) 所有 alias 的 targetActivity 是透明的 LaunchActivity，它拉起真正的
@@ -24,36 +24,48 @@ object IconSwitcher {
     const val ORANGE = "orange"
     const val RED = "red"
 
-    private val ALIASES = listOf(
-        SYSTEM to "AliasSystem",
-        BLUE to "AliasBlue",
-        CYAN to "AliasCyan",
-        GREEN to "AliasGreen",
-        ORANGE to "AliasOrange",
-        RED to "AliasRed"
+    /** 图标明暗：跟随系统（-night 资源自动切换）/ 固定浅色 / 固定深色 */
+    const val TONE_FOLLOW = "follow"
+    const val TONE_LIGHT = "light"
+    const val TONE_DARK = "dark"
+
+    private val COLORS = listOf(
+        SYSTEM to "System",
+        BLUE to "Blue",
+        CYAN to "Cyan",
+        GREEN to "Green",
+        ORANGE to "Orange",
+        RED to "Red"
     )
 
     /** 全部合法的配色值，设置页做校验用 */
-    val ALL = ALIASES.map { it.first }
+    val ALL = COLORS.map { it.first }
+
+    /** 全部合法的明暗值 */
+    val TONES = listOf(TONE_FOLLOW, TONE_LIGHT, TONE_DARK)
 
     /**
-     * 切换到指定配色的图标：先启用目标，再禁用其余。
+     * 切换到指定配色 + 明暗的图标：先启用目标，再禁用其余。
      * task 根是 MainActivity 而非 alias，禁用 alias 不会杀进程。
      * @return 是否成功（任何一项抛异常都算失败）
      */
-    fun switch(context: Context, key: String): Boolean {
+    fun switch(
+        context: Context,
+        colorKey: String,
+        toneKey: String = TONE_FOLLOW
+    ): Boolean {
         val pkg = context.packageName
-        val target = key.takeIf { it in ALL } ?: SYSTEM
+        val color = colorKey.takeIf { it in ALL } ?: SYSTEM
+        val tone = toneKey.takeIf { it in TONES } ?: TONE_FOLLOW
+        val target = aliasName(color, tone)
         return runCatching {
             val pm = context.packageManager
-            // 先启用目标，保证桌面至少有一个可用入口
             pm.setComponentEnabledSetting(
-                ComponentName(pkg, "$pkg.${aliasOf(target)}"),
+                ComponentName(pkg, "$pkg.$target"),
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP
             )
-            // 再禁用其余
-            ALIASES.filter { it.first != target }.forEach { (_, aliasName) ->
+            allAliasNames().filter { it != target }.forEach { aliasName ->
                 pm.setComponentEnabledSetting(
                     ComponentName(pkg, "$pkg.$aliasName"),
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
@@ -63,6 +75,17 @@ object IconSwitcher {
         }.isSuccess
     }
 
-    private fun aliasOf(key: String): String =
-        ALIASES.firstOrNull { it.first == key }?.second ?: "AliasSystem"
+    private fun aliasName(color: String, tone: String): String {
+        val cap = COLORS.firstOrNull { it.first == color }?.second ?: "System"
+        return when (tone) {
+            TONE_LIGHT -> "Alias${cap}Light"
+            TONE_DARK -> "Alias${cap}Dark"
+            else -> "Alias$cap"
+        }
+    }
+
+    private fun allAliasNames(): List<String> =
+        COLORS.flatMap { (_, cap) ->
+            listOf("Alias$cap", "Alias${cap}Light", "Alias${cap}Dark")
+        }
 }

@@ -241,7 +241,12 @@ data class UserInfo(
     // 「我的」页：勋章名即标签（内测用户 / 1000用户…），在线天数来自 get-user
     val medals: List<String> = emptyList(),
     val onlineDay: Int = 0,
-    val continuousOnlineDay: Int = 0
+    val continuousOnlineDay: Int = 0,
+    val introduction: String = "",
+    val gender: Int = 0,                // 0=未设置 1=男 2=女 3=其他
+    val city: String = "",
+    val ipGeo: String = "",
+    val registerTime: String = ""
 )
 
 /** 发送者信息：对应 full.proto 的 Sender */

@@ -274,6 +274,7 @@ fun SettingsScreen(
     onLogout: () -> Unit = {},
     onOpenPost: (Long) -> Unit = {},
     onOpenStickerPack: (Long) -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -293,6 +294,7 @@ fun SettingsScreen(
     val nfcSupported = remember { canUseNfc(context) }
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
     val iconColor by settings.iconColorFlow.collectAsState(initial = IconSwitcher.SYSTEM)
+    val iconTone by settings.iconToneFlow.collectAsState(initial = IconSwitcher.TONE_FOLLOW)
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
     val bubbleCornerRadius by settings.bubbleCornerRadiusFlow.collectAsState(initial = 18f)
     val bubbleOpacity by settings.bubbleOpacityFlow.collectAsState(initial = 0.9f)
@@ -366,6 +368,7 @@ fun SettingsScreen(
 
     // 外观页的对话框
     var showIconDialog by remember { mutableStateOf(false) }
+    var showIconToneDialog by remember { mutableStateOf(false) }
 
     // 会话列表页的对话框
     var showStickyLayoutDialog by remember { mutableStateOf(false) }
@@ -442,6 +445,7 @@ fun SettingsScreen(
                         loadingStyle = loadingStyle,
                         bubbleStyle = bubbleStyle,
                         iconColor = iconColor,
+                        iconTone = iconTone,
                         largeScreenMode = largeScreenMode,
                         liquidGlassEnabled = liquidGlassEnabled,
                         motionIntensity = motionIntensity,
@@ -450,6 +454,7 @@ fun SettingsScreen(
                         onLoadingStyle = { page = PAGE_LOADING_STYLE },
                         onBubble = { page = PAGE_BUBBLE_PREVIEW },
                         onIcon = { showIconDialog = true },
+                        onIconTone = { showIconToneDialog = true },
                         onFont = { page = PAGE_FONT },
                         onBackground = { onOpenBackground("all", "全局背景") },
                         onLargeScreen = { enabled ->
@@ -765,8 +770,10 @@ fun SettingsScreen(
                                 showArrow = true
                             )
                             else -> MxSettingsItem(
-                                title = "消息通知", subtitle = "开发中",
-                                isTop = isTop, isBottom = isBottom
+                                title = "重看引导页", subtitle = "重新查看新功能指引",
+                                isTop = isTop, isBottom = isBottom,
+                                onClick = onReplayOnboarding,
+                                showArrow = true
                             )
                         }
                     }
@@ -796,7 +803,7 @@ fun SettingsScreen(
                             selected = iconColor == key,
                             onSelect = {
                                 showIconDialog = false
-                                IconSwitcher.switch(context, key)
+                                IconSwitcher.switch(context, key, iconTone)
                                 scope.launch { settings.setIconColor(key) }
                             }
                         )
@@ -804,6 +811,33 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showIconDialog = false }) { Text("取消") } },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = squircleShape(28.dp)
+        )
+    }
+
+    if (showIconToneDialog) {
+        AlertDialog(
+            onDismissRequest = { showIconToneDialog = false },
+            title = { Text("图标明暗") },
+            text = {
+                Column {
+                    Text(
+                        text = "决定桌面图标使用浅色底还是深色底，不受应用内主题和系统深色模式影响。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    IconToneOptions.forEach { (tone, label) ->
+                        ThemeOption(label, iconTone == tone) {
+                            showIconToneDialog = false
+                            IconSwitcher.switch(context, iconColor, tone)
+                            scope.launch { settings.setIconTone(tone) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showIconToneDialog = false }) { Text("取消") } },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = squircleShape(28.dp)
         )
@@ -1504,6 +1538,7 @@ private fun AppearanceContent(
     loadingStyle: String,
     bubbleStyle: String,
     iconColor: String,
+    iconTone: String,
     largeScreenMode: String,
     liquidGlassEnabled: Boolean,
     motionIntensity: Float,
@@ -1512,6 +1547,7 @@ private fun AppearanceContent(
     onLoadingStyle: () -> Unit,
     onBubble: () -> Unit,
     onIcon: () -> Unit,
+    onIconTone: () -> Unit,
     onFont: () -> Unit,
     onBackground: () -> Unit,
     onLargeScreen: (Boolean) -> Unit,
@@ -1520,7 +1556,7 @@ private fun AppearanceContent(
     onBottomTabOrder: () -> Unit = {}
 ) {
     MxGroupHeader("显示")
-    MxSettingsGroup(count = 6) { index, isTop, isBottom ->
+    MxSettingsGroup(count = 7) { index, isTop, isBottom ->
         when (index) {
             0 -> MxSettingsItem(
                 title = "主题", subtitle = themeModeLabel(themeMode),
@@ -1546,8 +1582,12 @@ private fun AppearanceContent(
                 isTop = isTop, isBottom = isBottom, onClick = onBubble, showArrow = true
             )
             4 -> MxSettingsItem(
-                title = "图标配色", subtitle = iconColorLabel(iconColor),
+                title = "图标配色", subtitle = "${iconColorLabel(iconColor)} · ${iconToneLabel(iconTone)}图标",
                 isTop = isTop, isBottom = isBottom, onClick = onIcon, showArrow = true
+            )
+            5 -> MxSettingsItem(
+                title = "图标明暗", subtitle = iconToneLabel(iconTone),
+                isTop = isTop, isBottom = isBottom, onClick = onIconTone, showArrow = true
             )
             else -> MxSettingsItem(
                 title = "字体", subtitle = "系统字体或自定义字体",
@@ -2554,6 +2594,19 @@ private fun iconColorLabel(key: String): String = when (key) {
     IconSwitcher.GREEN -> "绿色"
     IconSwitcher.ORANGE -> "橙色"
     IconSwitcher.RED -> "红色"
+    else -> "跟随系统"
+}
+
+/** 图标明暗候选项：跟随系统 / 固定浅色 / 固定深色 */
+private val IconToneOptions = listOf(
+    IconSwitcher.TONE_FOLLOW to "跟随系统",
+    IconSwitcher.TONE_LIGHT to "浅色",
+    IconSwitcher.TONE_DARK to "深色"
+)
+
+private fun iconToneLabel(tone: String): String = when (tone) {
+    IconSwitcher.TONE_LIGHT -> "浅色"
+    IconSwitcher.TONE_DARK -> "深色"
     else -> "跟随系统"
 }
 

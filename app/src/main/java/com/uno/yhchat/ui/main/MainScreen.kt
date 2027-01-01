@@ -105,8 +105,11 @@ import com.uno.yhchat.data.model.ShareInfoRequest
 import com.uno.yhchat.data.network.ApiClient
 import kotlinx.coroutines.flow.firstOrNull
 import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
+import com.uno.yhchat.ui.theme.LocalAppBackgroundUrl
+import com.uno.yhchat.ui.theme.overlayPageModifier
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.pageBackgroundColor
+import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import com.uno.yhchat.ui.theme.materialOutline
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.common.isLargeScreenLayout
@@ -120,6 +123,7 @@ fun MainScreen(
     onSessionExpired: () -> Unit,
     shareParams: Pair<String, String>? = null,
     onShareHandled: () -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // 当前打开的会话，null = 停留在 Tab 页
@@ -217,15 +221,18 @@ fun MainScreen(
         }
     }
 
-    CompositionLocalProvider(LocalAppBackgroundEnabled provides appBackgroundActive) {
-    Box(modifier = modifier.fillMaxSize()) {
-        // 应用范围为「所有页面」时，在最底层铺背景图（半透明，保证文字可读）
+    CompositionLocalProvider(
+        LocalAppBackgroundEnabled provides appBackgroundActive,
+        LocalAppBackgroundUrl provides appBackgroundUrl
+    ) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // 应用范围为「所有页面」时，在最底层铺背景图；各页面按统一比例透出，保证文字可读
         if (appBackgroundActive) {
             AsyncImage(
-                model = appBackgroundUrl,
+                model = resolveBackgroundUrl(appBackgroundUrl),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alpha = 0.45f,
+                alpha = 0.9f,
                 modifier = Modifier.matchParentSize()
             )
         }
@@ -276,7 +283,8 @@ fun MainScreen(
                                     onSessionExpired()
                                 },
                                 onOpenPost = { openPostId = it },
-                                onOpenStickerPack = { openStickerPackId = it }
+                                onOpenStickerPack = { openStickerPackId = it },
+                                onReplayOnboarding = onReplayOnboarding
                             )
                         }
                     } else {
@@ -309,7 +317,7 @@ fun MainScreen(
                     bgPage = null
                     bgRefreshToken++
                 },
-                modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                modifier = overlayPageModifier()
             )
         }
 
@@ -327,7 +335,7 @@ fun MainScreen(
             if (show) {
                 StickerManagerScreen(
                     onBack = { showStickerManager = false },
-                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                    modifier = overlayPageModifier()
                 )
             }
         }
@@ -361,7 +369,7 @@ fun MainScreen(
                         )
                         userProfilePage = null
                     },
-                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                    modifier = overlayPageModifier()
                 )
             }
         }
@@ -395,7 +403,7 @@ fun MainScreen(
                         )
                         botProfilePage = null
                     },
-                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                    modifier = overlayPageModifier()
                 )
             }
         }
@@ -421,7 +429,7 @@ fun MainScreen(
                     onSessionExpired = onSessionExpired,
                     onBack = { groupInfoPage = null; addEntryContext = null },
                     onExit = { groupInfoPage = null; openedChat = null },
-                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                    modifier = overlayPageModifier()
                 )
             }
         }
@@ -443,7 +451,7 @@ fun MainScreen(
                     currentAvatar = target.second,
                     onBack = { editProfileTarget = null },
                     onSaved = { profileRefreshToken++ },
-                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                    modifier = overlayPageModifier()
                 )
             }
         }
@@ -472,7 +480,7 @@ fun MainScreen(
                         }
                     },
                     onSessionExpired = onSessionExpired,
-                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                    modifier = overlayPageModifier()
                 )
             }
         }
@@ -493,7 +501,7 @@ fun MainScreen(
                     currentCoin = balance,
                     onBack = { coinRecordBalance = null },
                     onSessionExpired = onSessionExpired,
-                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                    modifier = overlayPageModifier()
                 )
             }
         }
@@ -514,7 +522,7 @@ fun MainScreen(
                     postId = id,
                     onBack = { openPostId = null },
                     onSessionExpired = onSessionExpired,
-                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                    modifier = overlayPageModifier()
                 )
             }
         }
@@ -535,7 +543,7 @@ fun MainScreen(
                     packId = id,
                     onBack = { openStickerPackId = null },
                     onSessionExpired = onSessionExpired,
-                    modifier = Modifier.fillMaxSize().background(pageBackgroundColor())
+                    modifier = overlayPageModifier()
                 )
             }
         }

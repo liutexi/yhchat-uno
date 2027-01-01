@@ -99,23 +99,43 @@ class MineViewModel(
                     com.uno.yhchat.data.network.UserExtras(
                         medals = ((detail?.medals ?: emptyList()) + medalNames).distinct(),
                         onlineDay = detail?.onlineDay ?: 0,
-                        continuousOnlineDay = detail?.continuousOnlineDay ?: 0
+                        continuousOnlineDay = detail?.continuousOnlineDay ?: 0,
+                        ipGeo = detail?.ipGeo.orEmpty(),
+                        introduction = detail?.introduction.orEmpty(),
+                        gender = detail?.gender ?: 0,
+                        city = detail?.city.orEmpty(),
+                        registerTime = detail?.registerTime.orEmpty()
                     )
                 }
 
                 val merged = profile.copy(
                     medals = extras.medals,
                     onlineDay = extras.onlineDay,
-                    continuousOnlineDay = extras.continuousOnlineDay
+                    continuousOnlineDay = extras.continuousOnlineDay,
+                    introduction = extras.introduction,
+                    gender = extras.gender,
+                    city = extras.city,
+                    ipGeo = extras.ipGeo,
+                    registerTime = extras.registerTime
                 )
                 _uiState.value = UiState(isLoading = false, profile = merged)
             } catch (e: SessionExpiredException) {
                 tokenDataStore.clear()
                 _uiState.value = UiState(isLoading = false, sessionExpired = true)
             } catch (e: IOException) {
-                _uiState.value = UiState(isLoading = false, error = "网络连接失败，请稍后重试")
+                val old = _uiState.value.profile
+                _uiState.value = if (old != null) {
+                    _uiState.value.copy(isLoading = false, error = null)
+                } else {
+                    UiState(isLoading = false, error = "网络连接失败，请稍后重试")
+                }
             } catch (e: Exception) {
-                _uiState.value = UiState(isLoading = false, error = e.message ?: "加载失败")
+                val old = _uiState.value.profile
+                _uiState.value = if (old != null) {
+                    _uiState.value.copy(isLoading = false, error = null)
+                } else {
+                    UiState(isLoading = false, error = e.message ?: "加载失败")
+                }
             }
         }
     }

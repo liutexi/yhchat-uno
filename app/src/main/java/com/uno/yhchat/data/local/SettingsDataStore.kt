@@ -33,6 +33,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_WS_ENABLED = booleanPreferencesKey("ws_enabled")
         private val KEY_ICON_COLOR = stringPreferencesKey("icon_color")
+        private val KEY_ICON_TONE = stringPreferencesKey("icon_tone")
         private val KEY_BUBBLE_STYLE = stringPreferencesKey("bubble_style")
         // 气泡外观（移植自 Murexide）：圆角 / 不透明度 / 头像配色 / 我的头像 / 用户标签
         private val KEY_BUBBLE_CORNER = floatPreferencesKey("bubble_corner_radius")
@@ -597,6 +598,15 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setIconColor(key: String) {
         context.settingsStore.edit { it[KEY_ICON_COLOR] = key }
+    }
+
+    /** 桌面图标明暗：follow（跟随系统）/ light / dark；默认 follow */
+    val iconToneFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_ICON_TONE] ?: "follow"
+    }
+
+    suspend fun setIconTone(tone: String) {
+        context.settingsStore.edit { it[KEY_ICON_TONE] = tone }
     }
 
     /** 聊天气泡风格；默认 Uno 原创风格 */

@@ -21,13 +21,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -40,27 +43,34 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,9 +82,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -97,19 +112,22 @@ import com.uno.yhchat.data.model.RewardPostRequest
 import com.uno.yhchat.data.model.PostItem
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.SessionExpiredException
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.uno.yhchat.ui.common.CoilImageTransformer
 import com.uno.yhchat.ui.common.LatexMarkdown
-import com.uno.yhchat.ui.common.GlassPageScaffold
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassBackdrop
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
+import com.uno.yhchat.ui.theme.materialSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostDetailScreen(
     postId: Long,
@@ -131,6 +149,7 @@ fun PostDetailScreen(
     var collectNum by remember { mutableStateOf(0) }
     var collectBusy by remember { mutableStateOf(false) }
     var showRewardDialog by remember { mutableStateOf(false) }
+    val commentFocusRequester = remember { FocusRequester() }
     var rewardAmount by remember { mutableStateOf(0.0) }
     var rewardBusy by remember { mutableStateOf(false) }
     var tripleBusy by remember { mutableStateOf(false) }
@@ -428,43 +447,45 @@ fun PostDetailScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-    GlassPageScaffold(
-        title = "文章",
-        onBack = onBack,
-        applyBottomInset = false,
-        modifier = Modifier.fillMaxSize(),
-        bottomBar = if (post != null) {
-            {
-                PostActionBar(
-                    liked = liked,
-                    likeNum = likeNum,
-                    rewardAmount = rewardAmount,
-                    collected = collected,
-                    collectNum = collectNum,
-                    commentText = commentText,
-                    onCommentTextChange = { commentText = it },
-                    onSendComment = ::sendComment,
-                    sendingComment = sendingComment,
-                    onLikeClick = ::togglePostLike,
-                    onLikeLongClick = ::tripleAction,
-                    onRewardClick = { showRewardDialog = true },
-                    onCollectClick = ::toggleCollect,
-                    onShareClick = {
-                        val shareText = buildString {
-                            append(post!!.title.ifBlank { "云湖社区文章" })
-                            append("\nhttps://www.yhchat.com/c/p/${post!!.id}")
-                        }
-                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
-                        }
-                        runCatching { context.startActivity(android.content.Intent.createChooser(intent, "分享文章")) }
-                    }
-                )
-            }
-        } else null
+    fun sharePost() {
+        val current = post ?: return
+        val url = "https://www.yhchat.com/c/p/${current.id}"
+        val shareText = "${current.title.ifBlank { "云湖社区文章" }}\n$url"
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+        }
+        runCatching { context.startActivity(android.content.Intent.createChooser(intent, "分享文章")) }
+    }
+
+    val hazeState = rememberHazeState()
+    val liquidEnabled = LocalLiquidGlassEnabled.current
+    val liquidBackdrop = if (liquidEnabled) {
+        rememberLayerBackdrop {
+            drawRect(colors.background)
+            drawContent()
+        }
+    } else null
+
+    CompositionLocalProvider(
+        LocalLiquidGlassBackdrop provides liquidBackdrop,
+        LocalHazeState provides hazeState
     ) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(pageBackgroundColor())
+    ) {
+        // 正文铺满全屏并作为 backdrop 源，顶栏/底栏悬浮叠在正文之上，滚动时正文从玻璃按钮后透出
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (liquidBackdrop != null) {
+                        Modifier.layerBackdrop(liquidBackdrop).materialSource(hazeState)
+                    } else Modifier
+                )
+        ) {
         Column(modifier = Modifier.fillMaxSize()) {
             when {
             loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -482,6 +503,7 @@ fun PostDetailScreen(
             post != null -> {
                 // 正文 + 评论区（同一滚动容器）
                 LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                    item { Spacer(Modifier.statusBarsPadding().height(64.dp)) }
                     item { ArticleHeader(post!!, colors) }
                     item {
                         ArticleBody(post!!, colors)
@@ -526,25 +548,68 @@ fun PostDetailScreen(
             }
         }
         }
-    }
-    if (tripleAnimToken > 0 && tripleAlpha > 0.01f) {
-        AsyncImage(
-            model = com.uno.yhchat.R.raw.coin22_triple,
-            contentDescription = null,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 108.dp)
-                .size(width = 104.dp, height = 144.dp)
-                .graphicsLayer { alpha = tripleAlpha }
-        )
+        }
+
+        // 悬浮顶栏：叠在正文之上，无遮罩，玻璃按钮采样正文 backdrop
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+            ArticleTopBar(
+                title = post?.title.orEmpty(),
+                shareUrl = "https://www.yhchat.com/c/p/$postId",
+                onBack = onBack,
+                onShare = ::sharePost
+            )
+        }
+
+        // 悬浮底栏：同样叠在正文之上，玻璃胶囊透出正文
+        if (post != null) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                PostActionBar(
+                    liked = liked,
+                    likeNum = likeNum,
+                    rewardAmount = rewardAmount,
+                    collected = collected,
+                    collectNum = collectNum,
+                    commentNum = post?.commentNum ?: comments.size,
+                    commentFocusRequester = commentFocusRequester,
+                    commentText = commentText,
+                    onCommentTextChange = { commentText = it },
+                    onSendComment = ::sendComment,
+                    sendingComment = sendingComment,
+                    onLikeClick = ::togglePostLike,
+                    onLikeLongClick = ::tripleAction,
+                    onRewardClick = { showRewardDialog = true },
+                    onCollectClick = ::toggleCollect,
+                    onShareClick = ::sharePost
+                )
+            }
+        }
+
+        if (tripleAnimToken > 0 && tripleAlpha > 0.01f) {
+            AsyncImage(
+                model = com.uno.yhchat.R.raw.coin22_triple,
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 108.dp)
+                    .size(width = 104.dp, height = 144.dp)
+                    .graphicsLayer { alpha = tripleAlpha }
+            )
+        }
     }
     }
     if (showRewardDialog) {
-        RewardDialog(
-            busy = rewardBusy,
-            onDismiss = { showRewardDialog = false },
-            onReward = { rewardPost(it) }
-        )
+        ModalBottomSheet(
+            onDismissRequest = { showRewardDialog = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = colors.surfaceContainerLow,
+            scrimColor = Color.Transparent
+        ) {
+            RewardSheet(
+                busy = rewardBusy,
+                onReward = { rewardPost(it) }
+            )
+        }
     }
 }
 
@@ -555,6 +620,8 @@ private fun PostActionBar(
     rewardAmount: Double,
     collected: Boolean,
     collectNum: Int,
+    commentNum: Int,
+    commentFocusRequester: FocusRequester,
     commentText: String,
     onCommentTextChange: (String) -> Unit,
     onSendComment: () -> Unit,
@@ -577,153 +644,296 @@ private fun PostActionBar(
             .fillMaxWidth()
             .imePadding()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+            .background(if (liquidEnabled) Color.Transparent else colors.background)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp)
-                    .glassControl(
-                        shape = pillShape,
-                        liquidBackdrop = liquidBackdrop,
-                        hazeState = hazeState,
-                        useGlassBar = glassActive,
-                        isInteractive = false,
-                        surfaceAlpha = 0.72f,
-                        staticHighlightAlpha = 0.5f
+            if (!liquidEnabled) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.surfaceContainerHigh)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.Default.Edit,
-                    contentDescription = null,
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (commentText.isEmpty()) {
-                        Text("写评论…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Spacer(Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (commentText.isEmpty()) {
+                            Text("说点什么…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        }
+                        BasicTextField(
+                            value = commentText,
+                            onValueChange = onCommentTextChange,
+                            textStyle = TextStyle(fontSize = 15.sp, color = colors.onSurface),
+                            cursorBrush = SolidColor(colors.primary),
+                            maxLines = 1,
+                            modifier = Modifier.fillMaxWidth().focusRequester(commentFocusRequester)
+                        )
                     }
-                    BasicTextField(
-                        value = commentText,
-                        onValueChange = onCommentTextChange,
-                        textStyle = TextStyle(fontSize = 15.sp, color = colors.onSurface),
-                        cursorBrush = SolidColor(colors.primary),
-                        maxLines = 1,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (commentText.isNotBlank()) {
-                    IconButton(
-                        onClick = onSendComment,
-                        enabled = !sendingComment,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        if (sendingComment) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.primary)
-                        } else {
-                            Icon(Icons.AutoMirrored.Filled.Send, "发送", tint = colors.primary, modifier = Modifier.size(18.dp))
+                    if (commentText.isNotBlank()) {
+                        IconButton(
+                            onClick = onSendComment,
+                            enabled = !sendingComment,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            if (sendingComment) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.primary)
+                            } else {
+                                Icon(Icons.AutoMirrored.Filled.Send, "发送", tint = colors.primary, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }
-            }
-            Spacer(Modifier.width(8.dp))
-            Row(
-                modifier = Modifier
-                    .height(52.dp)
-                    .glassControl(
-                        shape = pillShape,
-                        liquidBackdrop = liquidBackdrop,
-                        hazeState = hazeState,
-                        useGlassBar = glassActive,
-                        isInteractive = false,
-                        surfaceAlpha = 0.72f,
-                        staticHighlightAlpha = 0.5f
-                    )
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ActionButton(
-                    icon = if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                Spacer(Modifier.width(12.dp))
+                InlineAction(
+                    icon = if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     count = likeNum,
-                    tint = if (liked) colors.primary else colors.onSurfaceVariant,
+                    tint = if (liked) colors.primary else colors.onSurface,
                     onClick = onLikeClick,
                     onLongClick = onLikeLongClick
                 )
-                ActionButton(
-                    icon = Icons.Default.MonetizationOn,
-                    count = null,
-                    label = if (rewardAmount > 0) String.format("%.1f", rewardAmount) else "投币",
-                    tint = if (rewardAmount > 0) colors.primary else colors.onSurfaceVariant,
-                    onClick = onRewardClick
-                )
-                ActionButton(
-                    icon = if (collected) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                Spacer(Modifier.width(10.dp))
+                InlineAction(
+                    icon = if (collected) Icons.Default.Star else Icons.Outlined.StarOutline,
                     count = collectNum,
-                    tint = if (collected) colors.primary else colors.onSurfaceVariant,
+                    tint = if (collected) colors.primary else colors.onSurface,
                     onClick = onCollectClick
                 )
-                ActionButton(
-                    icon = Icons.Default.Share,
-                    count = null,
-                    tint = colors.onSurfaceVariant,
-                    onClick = onShareClick
+                Spacer(Modifier.width(10.dp))
+                InlineAction(
+                    icon = Icons.AutoMirrored.Filled.Comment,
+                    count = commentNum,
+                    tint = colors.onSurface,
+                    onClick = { commentFocusRequester.requestFocus() }
                 )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .glassControl(
+                            shape = pillShape,
+                            liquidBackdrop = liquidBackdrop,
+                            hazeState = hazeState,
+                            useGlassBar = glassActive,
+                            isInteractive = false,
+                            surfaceAlpha = 0.72f,
+                            staticHighlightAlpha = 0.5f
+                        )
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (commentText.isEmpty()) {
+                            Text("写评论…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        }
+                        BasicTextField(
+                            value = commentText,
+                            onValueChange = onCommentTextChange,
+                            textStyle = TextStyle(fontSize = 15.sp, color = colors.onSurface),
+                            cursorBrush = SolidColor(colors.primary),
+                            maxLines = 1,
+                            modifier = Modifier.fillMaxWidth().focusRequester(commentFocusRequester)
+                        )
+                    }
+                    if (commentText.isNotBlank()) {
+                        IconButton(
+                            onClick = onSendComment,
+                            enabled = !sendingComment,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            if (sendingComment) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.primary)
+                            } else {
+                                Icon(Icons.AutoMirrored.Filled.Send, "发送", tint = colors.primary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .height(52.dp)
+                        .glassControl(
+                            shape = pillShape,
+                            liquidBackdrop = liquidBackdrop,
+                            hazeState = hazeState,
+                            useGlassBar = glassActive,
+                            isInteractive = false,
+                            surfaceAlpha = 0.72f,
+                            staticHighlightAlpha = 0.5f
+                        )
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ActionButton(
+                        icon = if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                        count = likeNum,
+                        tint = if (liked) colors.primary else colors.onSurfaceVariant,
+                        onClick = onLikeClick,
+                        onLongClick = onLikeLongClick
+                    )
+                    ActionButton(
+                        icon = Icons.Default.MonetizationOn,
+                        count = null,
+                        label = if (rewardAmount > 0) String.format("%.1f", rewardAmount) else "投币",
+                        tint = if (rewardAmount > 0) colors.primary else colors.onSurfaceVariant,
+                        onClick = onRewardClick
+                    )
+                    ActionButton(
+                        icon = if (collected) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                        count = collectNum,
+                        tint = if (collected) colors.primary else colors.onSurfaceVariant,
+                        onClick = onCollectClick
+                    )
+                    ActionButton(
+                        icon = Icons.Default.Share,
+                        count = null,
+                        tint = colors.onSurfaceVariant,
+                        onClick = onShareClick
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RewardDialog(
+private fun InlineAction(
+    icon: ImageVector,
+    count: Int,
+    tint: Color,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                }
+            )
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(23.dp))
+        Text(
+            text = if (count >= 10000) "${count / 10000}w" else "$count",
+            style = MaterialTheme.typography.titleSmall,
+            color = tint,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun RewardSheet(
     busy: Boolean,
-    onDismiss: () -> Unit,
     onReward: (Double) -> Unit
 ) {
     var amountText by remember { mutableStateOf("") }
     val presets = listOf(0.1, 0.5, 1.0, 2.0, 5.0, 10.0)
     val amount = amountText.toDoubleOrNull()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("投币支持作者") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("感谢作者的精彩内容，给予一些支持吧", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                presets.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { value ->
-                            FilterChip(
-                                onClick = { amountText = value.toString() },
-                                selected = amount == value,
-                                label = { Text("$value 币") },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+    ) {
+        Text("投币支持作者", style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "感谢作者的精彩内容，给予一些支持吧",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant
+        )
+        Spacer(Modifier.height(22.dp))
+        presets.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { value ->
+                    val selected = amount == value
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (selected) colors.primaryContainer else colors.surfaceContainerHigh)
+                            .clickable { amountText = value.toString() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "$value 币",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (selected) colors.onPrimaryContainer else colors.onSurface
+                        )
                     }
                 }
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { if (it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d*$"))) amountText = it },
-                    label = { Text("自定义金额") },
-                    suffix = { Text("币") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { if (amount != null) onReward(amount) }, enabled = amount != null && amount > 0 && !busy) {
-                Text(if (busy) "投币中…" else "确认投币")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
-    )
+            Spacer(Modifier.height(10.dp))
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.surfaceContainerHigh)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BasicTextField(
+                value = amountText,
+                onValueChange = { if (it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d*$"))) amountText = it },
+                textStyle = TextStyle(fontSize = 16.sp, color = colors.onSurface),
+                cursorBrush = SolidColor(colors.primary),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (amountText.isEmpty()) {
+                            Text("自定义金额", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                        }
+                        inner()
+                    }
+                }
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("币", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = { if (amount != null) onReward(amount) },
+            enabled = amount != null && amount > 0 && !busy,
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+        ) {
+            Text(if (busy) "投币中…" else "确认投币")
+        }
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
 @Composable
@@ -759,6 +969,108 @@ private fun ActionButton(
                 color = tint,
                 maxLines = 1
             )
+        }
+    }
+}
+
+@Composable
+private fun ArticleTopBar(
+    title: String,
+    shareUrl: String,
+    onBack: () -> Unit,
+    onShare: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val liquidEnabled = LocalLiquidGlassEnabled.current
+    val liquidBackdrop = LocalLiquidGlassBackdrop.current
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
+    val glassActive = liquidEnabled && liquidBackdrop != null
+    var menuExpanded by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .glassControl(
+                    shape = CircleShape,
+                    liquidBackdrop = liquidBackdrop,
+                    hazeState = hazeState,
+                    useGlassBar = glassActive,
+                    isInteractive = true,
+                    surfaceAlpha = if (glassActive) 0.24f else 0.85f,
+                    staticHighlightAlpha = 0.6f
+                )
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回",
+                tint = colors.onSurface,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = title.ifBlank { "文章" },
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .glassControl(
+                        shape = CircleShape,
+                        liquidBackdrop = liquidBackdrop,
+                        hazeState = hazeState,
+                        useGlassBar = glassActive,
+                        isInteractive = true,
+                        surfaceAlpha = if (glassActive) 0.24f else 0.85f,
+                        staticHighlightAlpha = 0.6f
+                    )
+                    .clickable { menuExpanded = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "更多",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("分享文章") },
+                    onClick = {
+                        menuExpanded = false
+                        onShare()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("复制链接") },
+                    onClick = {
+                        menuExpanded = false
+                        clipboard.setText(AnnotatedString(shareUrl))
+                        Toast.makeText(context, "已复制链接", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
         }
     }
 }

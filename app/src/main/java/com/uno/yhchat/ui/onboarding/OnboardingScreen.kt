@@ -1,11 +1,4 @@
-// ============================================================
 // Uno — OnboardingScreen.kt
-// 新人引导（移植自 Murexide 新版引导页，按 Uno 品牌/图标/文案适配）：
-// · 5 页 HorizontalPager（末页为初始偏好），每页 Hero 插画按 stagedProgress 分阶段入场动画
-// · eyebrow / 标题 / 描述 / 特性胶囊逐段淡入上移
-// · 右上角跳过、上一步弹性展开、最后一步「开始使用」胶囊按钮、胶囊翻页指示器
-// · 首次登录成功后展示一次，看完由调用方置 onboardingDone
-// ============================================================
 package com.uno.yhchat.ui.onboarding
 
 import androidx.activity.compose.BackHandler
@@ -76,6 +69,13 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ThumbUp
+import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
@@ -100,10 +100,28 @@ private val onboardingPages = listOf(
         features = listOf("流式消息", "分块传输", "消息菜单")
     ),
     OnboardingPage(
+        eyebrow = "聊天技巧",
+        title = "长按更顺手",
+        description = "长按消息即可 @群成员或机器人，自定义菜单、引用、编辑与撤回，都在指尖完成。",
+        features = listOf("长按 @", "自定义菜单", "引用撤回")
+    ),
+    OnboardingPage(
         eyebrow = "社区与发现",
         title = "发现更多同好",
         description = "在社区刷帖、评论和点赞，到发现页找喜欢的机器人与群组，看板信息一屏尽览。",
         features = listOf("社区帖子", "机器人看板", "发现群组")
+    ),
+    OnboardingPage(
+        eyebrow = "社区互动",
+        title = "长按一键三连",
+        description = "社区里长按点赞，自动点赞、投 2 币并收藏，还有 22 娘投币动画；表情包广场也随时能逛。",
+        features = listOf("一键三连", "投币动画", "表情广场")
+    ),
+    OnboardingPage(
+        eyebrow = "外观",
+        title = "外观由你定义",
+        description = "应用内自由切换深浅色图标，控制页可预览并调整启动动画，配色与弹窗同步跟随。",
+        features = listOf("深浅色图标", "启动动画", "主题配色")
     ),
     OnboardingPage(
         eyebrow = "个性化",
@@ -760,7 +778,10 @@ private fun OnboardingHero(
     when (index) {
         0 -> WelcomeHero(progress, modifier)
         1 -> ChatHero(progress, modifier)
-        2 -> DiscoverHero(progress, modifier)
+        2 -> MessageActionsHero(progress, modifier)
+        3 -> DiscoverHero(progress, modifier)
+        4 -> TripleActionHero(progress, modifier)
+        5 -> AppearanceHero(progress, modifier)
         else -> PersonalizeHero(progress, modifier)
     }
 }
@@ -1319,5 +1340,434 @@ private fun SettingPreviewRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MessageActionsHero(
+    progress: Float,
+    modifier: Modifier = Modifier
+) {
+    val firstAvatar = stagedProgress(progress, 0.1f, 0.35f)
+    val secondAvatar = stagedProgress(progress, 0.18f, 0.35f)
+    val thirdAvatar = stagedProgress(progress, 0.26f, 0.35f)
+    val mentionRow = stagedProgress(progress, 0.4f, 0.35f)
+    val actionRow = stagedProgress(progress, 0.5f, 0.35f)
+    HeroStage(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .size(228.dp)
+                .clip(RoundedCornerShape(56.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+        )
+        Column(
+            modifier = Modifier.width(180.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HeroMentionAvatar(
+                    icon = Icons.Default.Person,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = firstAvatar
+                        translationY = lerp(-22.dp.toPx(), 0f, firstAvatar)
+                        scaleX = lerp(0.3f, 1f, firstAvatar)
+                        scaleY = lerp(0.3f, 1f, firstAvatar)
+                    }
+                )
+                HeroMentionAvatar(
+                    icon = Icons.Default.SmartToy,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = secondAvatar
+                        translationY = lerp(-22.dp.toPx(), 0f, secondAvatar)
+                        scaleX = lerp(0.3f, 1f, secondAvatar)
+                        scaleY = lerp(0.3f, 1f, secondAvatar)
+                    }
+                )
+                HeroMentionAvatar(
+                    icon = Icons.Default.Groups,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = thirdAvatar
+                        translationY = lerp(-22.dp.toPx(), 0f, thirdAvatar)
+                        scaleX = lerp(0.3f, 1f, thirdAvatar)
+                        scaleY = lerp(0.3f, 1f, thirdAvatar)
+                    }
+                )
+            }
+            PreviewActionRow(
+                icon = Icons.Default.Person,
+                label = "长按 @ 成员",
+                confirmed = true,
+                modifier = Modifier.graphicsLayer {
+                    alpha = mentionRow
+                    translationY = (1f - mentionRow) * 16.dp.toPx()
+                }
+            )
+            PreviewActionRow(
+                icon = Icons.Default.FormatQuote,
+                label = "引用 · 撤回",
+                confirmed = false,
+                modifier = Modifier.graphicsLayer {
+                    alpha = actionRow
+                    translationY = (1f - actionRow) * 16.dp.toPx()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroMentionAvatar(
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(containerColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(21.dp),
+            tint = contentColor
+        )
+    }
+}
+
+@Composable
+private fun PreviewActionRow(
+    icon: ImageVector,
+    label: String,
+    confirmed: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainerHighest
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = if (confirmed) colors.primary else colors.onSurfaceVariant
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            if (confirmed) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(colors.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = colors.onPrimary
+                    )
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(Icons.Default.FormatQuote, Icons.Default.Delete).forEach {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(colors.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = it,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp),
+                                tint = colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TripleActionHero(
+    progress: Float,
+    modifier: Modifier = Modifier
+) {
+    val likeProgress = stagedProgress(progress, 0.1f, 0.35f)
+    val coinProgress = stagedProgress(progress, 0.18f, 0.35f)
+    val collectProgress = stagedProgress(progress, 0.26f, 0.35f)
+    val firstRow = stagedProgress(progress, 0.4f, 0.35f)
+    val secondRow = stagedProgress(progress, 0.5f, 0.35f)
+    val coinAnim = stagedProgress(progress, 0.55f, 0.35f)
+    val colors = MaterialTheme.colorScheme
+    HeroStage(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .size(228.dp)
+                .clip(RoundedCornerShape(56.dp))
+                .background(colors.surfaceContainer)
+        )
+        AsyncImage(
+            model = com.uno.yhchat.R.raw.coin22_triple,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = (-4).dp, y = 0.dp)
+                .size(width = 80.dp, height = 110.dp)
+                .graphicsLayer {
+                    alpha = coinAnim
+                    translationY = (1f - coinAnim) * 16.dp.toPx()
+                }
+        )
+        Column(
+            modifier = Modifier.width(180.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TripleActionCircle(
+                    icon = Icons.Default.ThumbUp,
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = likeProgress
+                        translationY = lerp(-22.dp.toPx(), 0f, likeProgress)
+                        scaleX = lerp(0.3f, 1f, likeProgress)
+                        scaleY = lerp(0.3f, 1f, likeProgress)
+                    }
+                )
+                Box {
+                    TripleActionCircle(
+                        icon = Icons.Default.MonetizationOn,
+                        containerColor = colors.tertiary,
+                        contentColor = colors.onTertiary,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = coinProgress
+                            translationY = lerp(-22.dp.toPx(), 0f, coinProgress)
+                            scaleX = lerp(0.3f, 1f, coinProgress)
+                            scaleY = lerp(0.3f, 1f, coinProgress)
+                        }
+                    )
+                    Text(
+                        text = "×2",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onPrimary,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 6.dp, y = (-4).dp)
+                            .clip(CircleShape)
+                            .background(colors.primary)
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                            .graphicsLayer { alpha = coinProgress }
+                    )
+                }
+                TripleActionCircle(
+                    icon = Icons.Default.Favorite,
+                    containerColor = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = collectProgress
+                        translationY = lerp(-22.dp.toPx(), 0f, collectProgress)
+                        scaleX = lerp(0.3f, 1f, collectProgress)
+                        scaleY = lerp(0.3f, 1f, collectProgress)
+                    }
+                )
+            }
+            SettingPreviewRow(
+                icon = Icons.Default.ThumbUp,
+                label = "点赞 · 投币",
+                toggleProgress = likeProgress,
+                modifier = Modifier.graphicsLayer {
+                    alpha = firstRow
+                    translationY = (1f - firstRow) * 16.dp.toPx()
+                }
+            )
+            SettingPreviewRow(
+                icon = Icons.Default.Favorite,
+                label = "自动收藏",
+                toggleProgress = collectProgress,
+                modifier = Modifier.graphicsLayer {
+                    alpha = secondRow
+                    translationY = (1f - secondRow) * 16.dp.toPx()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun TripleActionCircle(
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(containerColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(21.dp),
+            tint = contentColor
+        )
+    }
+}
+
+@Composable
+private fun AppearanceHero(
+    progress: Float,
+    modifier: Modifier = Modifier
+) {
+    val firstIcon = stagedProgress(progress, 0.1f, 0.35f)
+    val secondIcon = stagedProgress(progress, 0.18f, 0.35f)
+    val thirdIcon = stagedProgress(progress, 0.26f, 0.35f)
+    val fourthIcon = stagedProgress(progress, 0.34f, 0.35f)
+    val firstRow = stagedProgress(progress, 0.4f, 0.35f)
+    val secondRow = stagedProgress(progress, 0.5f, 0.35f)
+    val colors = MaterialTheme.colorScheme
+    HeroStage(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .size(228.dp)
+                .clip(RoundedCornerShape(56.dp))
+                .background(colors.surfaceContainer)
+        )
+        Column(
+            modifier = Modifier.width(180.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HeroIconTile(
+                    dark = false,
+                    selected = false,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = firstIcon
+                        translationY = lerp(-22.dp.toPx(), 0f, firstIcon)
+                        scaleX = lerp(0.3f, 1f, firstIcon)
+                        scaleY = lerp(0.3f, 1f, firstIcon)
+                    }
+                )
+                HeroIconTile(
+                    dark = true,
+                    selected = false,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = secondIcon
+                        translationY = lerp(-22.dp.toPx(), 0f, secondIcon)
+                        scaleX = lerp(0.3f, 1f, secondIcon)
+                        scaleY = lerp(0.3f, 1f, secondIcon)
+                    }
+                )
+                HeroIconTile(
+                    dark = true,
+                    selected = true,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = thirdIcon
+                        translationY = lerp(-22.dp.toPx(), 0f, thirdIcon)
+                        scaleX = lerp(0.3f, 1f, thirdIcon)
+                        scaleY = lerp(0.3f, 1f, thirdIcon)
+                    }
+                )
+                HeroIconTile(
+                    dark = false,
+                    selected = false,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = fourthIcon
+                        translationY = lerp(-22.dp.toPx(), 0f, fourthIcon)
+                        scaleX = lerp(0.3f, 1f, fourthIcon)
+                        scaleY = lerp(0.3f, 1f, fourthIcon)
+                    }
+                )
+            }
+            SettingPreviewRow(
+                icon = Icons.Default.Palette,
+                label = "深浅色图标",
+                toggleProgress = 1f,
+                modifier = Modifier.graphicsLayer {
+                    alpha = firstRow
+                    translationY = (1f - firstRow) * 16.dp.toPx()
+                }
+            )
+            SettingPreviewRow(
+                icon = Icons.Default.PlayArrow,
+                label = "启动动画",
+                toggleProgress = 0.65f,
+                modifier = Modifier.graphicsLayer {
+                    alpha = secondRow
+                    translationY = (1f - secondRow) * 16.dp.toPx()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroIconTile(
+    dark: Boolean,
+    selected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (dark) colors.primaryContainer else colors.surfaceContainerHighest)
+            .border(
+                width = if (selected) 2.dp else 0.dp,
+                color = if (selected) colors.primary else Color.Transparent,
+                shape = RoundedCornerShape(14.dp)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(R.mipmap.uno_logo),
+            contentDescription = null,
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(9.dp)),
+            contentScale = ContentScale.Crop
+        )
     }
 }
