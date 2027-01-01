@@ -9,8 +9,10 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.uno.yhchat.ui.theme.BubbleStyle
@@ -41,6 +43,12 @@ class SettingsDataStore(private val context: Context) {
             private set
 
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_THEME_SEED_COLOR = longPreferencesKey("theme_seed_color")
+        private val KEY_THEME_PALETTE_STYLE = stringPreferencesKey("theme_palette_style")
+        private val KEY_THEME_USE_WALLPAPER = booleanPreferencesKey("theme_use_wallpaper")
+        private val KEY_THEME_CONTRAST_LEVEL = doublePreferencesKey("theme_contrast_level")
+        private val KEY_THEME_PURE_BLACK_DARK = booleanPreferencesKey("theme_pure_black_dark")
+        private val KEY_THEME_TONAL_SURFACES = booleanPreferencesKey("theme_tonal_surfaces")
         private val KEY_WS_ENABLED = booleanPreferencesKey("ws_enabled")
         private val KEY_BUBBLE_STYLE = stringPreferencesKey("bubble_style")
         // 气泡外观（移植自 Murexide）：圆角 / 不透明度 / 头像配色 / 我的头像 / 用户标签
@@ -609,6 +617,60 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setThemeMode(mode: String) {
         context.settingsStore.edit { it[KEY_THEME_MODE] = mode }
+    }
+
+    /** 主题种子色（ARGB Long）；0L 表示 Uno 内置紫色配色 */
+    val themeSeedColorFlow: Flow<Long> = context.settingsStore.data.map {
+        it[KEY_THEME_SEED_COLOR] ?: com.uno.yhchat.ui.theme.UNO_DEFAULT_SEED_COLOR
+    }
+
+    suspend fun setThemeSeedColor(seedColor: Long) {
+        context.settingsStore.edit { it[KEY_THEME_SEED_COLOR] = seedColor }
+    }
+
+    /** Mochi 配色风格（TonalSpot / Expressive / Vibrant / Neutral） */
+    val themePaletteStyleFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_THEME_PALETTE_STYLE] ?: com.uno.yhchat.ui.theme.UNO_DEFAULT_PALETTE_STYLE
+    }
+
+    suspend fun setThemePaletteStyle(style: String) {
+        context.settingsStore.edit { it[KEY_THEME_PALETTE_STYLE] = style }
+    }
+
+    /** 是否从系统壁纸取色（Android 12+ Monet）；开启时忽略手动种子色 */
+    val themeUseWallpaperFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_THEME_USE_WALLPAPER] ?: false
+    }
+
+    suspend fun setThemeUseWallpaper(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_THEME_USE_WALLPAPER] = enabled }
+    }
+
+    /** 主题对比度：-0.5（柔和）~ 1.0（高对比），0.0 为标准 */
+    val themeContrastLevelFlow: Flow<Double> = context.settingsStore.data.map {
+        it[KEY_THEME_CONTRAST_LEVEL] ?: 0.0
+    }
+
+    suspend fun setThemeContrastLevel(level: Double) {
+        context.settingsStore.edit { it[KEY_THEME_CONTRAST_LEVEL] = level.coerceIn(-0.5, 1.0) }
+    }
+
+    /** 深色模式下页面背景使用纯黑（OLED） */
+    val themePureBlackDarkFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_THEME_PURE_BLACK_DARK] ?: false
+    }
+
+    suspend fun setThemePureBlackDark(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_THEME_PURE_BLACK_DARK] = enabled }
+    }
+
+    /** 浅色模式下用带主题色调的表面代替纯白 */
+    val themeTonalSurfacesFlow: Flow<Boolean> = context.settingsStore.data.map {
+        it[KEY_THEME_TONAL_SURFACES] ?: false
+    }
+
+    suspend fun setThemeTonalSurfaces(enabled: Boolean) {
+        context.settingsStore.edit { it[KEY_THEME_TONAL_SURFACES] = enabled }
     }
 
     /** 加载圈样式；默认 morph（形变） */

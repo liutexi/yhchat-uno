@@ -133,6 +133,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -189,7 +190,17 @@ import com.uno.yhchat.ui.theme.materialBlur
 import com.uno.yhchat.ui.theme.materialOutline
 import com.uno.yhchat.ui.theme.materialSource
 import com.uno.yhchat.ui.theme.ThemeMode
+import com.uno.yhchat.ui.common.unoMochiListColors
+import com.uno.yhchat.ui.theme.LocalUnoThemeReveal
 import com.uno.yhchat.ui.theme.unoColorSchemeFor
+import com.uno.yhchat.ui.theme.UnoPrimary
+import com.uno.yhchat.ui.theme.UNO_DEFAULT_SEED_COLOR
+import com.uno.yhchat.ui.theme.UNO_DEFAULT_PALETTE_STYLE
+import com.uno.yhchat.ui.theme.UNO_PALETTE_STYLES
+import com.uno.yhchat.ui.theme.UNO_PALETTE_STYLE_LABELS
+import com.uno.yhchat.ui.theme.unoPaletteStyleOf
+import com.uno.yhchat.ui.theme.unoSeedColorOf
+import com.uno.yhchat.ui.common.UnoSegmentedControl
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import com.uno.yhchat.ui.chat.MENU_ACTION_META
@@ -197,6 +208,7 @@ import com.uno.yhchat.ui.chat.resolveBubblePalette
 import com.uno.yhchat.ui.chat.resolveBubbleShape
 import com.uno.yhchat.ui.chat.sortMenuOrder
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -204,8 +216,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 
 
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.effect.content.revealIfShadeChanges
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.picker.MochiSeedPalette
+import ui.feice.mochi.picker.MochiSeedPaletteDefaults
+import ui.feice.mochi.theme.ColorSchemeMode
+import ui.feice.mochi.theme.isDark
 private const val PROJECT_URL = "https://github.com/liutexi/yhchat-uno"
 
 // 页面 id
@@ -304,6 +325,12 @@ fun SettingsScreen(
 
     // 共享设置值（子页面与对话框共用）
     val themeMode by settings.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
+    val themeSeedColor by settings.themeSeedColorFlow.collectAsState(initial = UNO_DEFAULT_SEED_COLOR)
+    val themePaletteStyle by settings.themePaletteStyleFlow.collectAsState(initial = UNO_DEFAULT_PALETTE_STYLE)
+    val themeUseWallpaper by settings.themeUseWallpaperFlow.collectAsState(initial = false)
+    val themeContrastLevel by settings.themeContrastLevelFlow.collectAsState(initial = 0.0)
+    val themePureBlackDark by settings.themePureBlackDarkFlow.collectAsState(initial = false)
+    val themeTonalSurfaces by settings.themeTonalSurfacesFlow.collectAsState(initial = false)
     val loadingStyle by settings.loadingStyleFlow.collectAsState(initial = "morph")
     val fingerprintUnlock by settings.fingerprintUnlockFlow.collectAsState(initial = false)
     val biometricSupported = remember { canUseBiometric(context) }
@@ -546,10 +573,46 @@ fun SettingsScreen(
                     title = "主题",
                     onBack = ::popPage
                 ) {
+                    val reveal = LocalUnoThemeReveal.current
+                    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
                     ThemePreviewContent(
                         currentMode = themeMode,
+                        seedColor = themeSeedColor,
+                        paletteStyle = themePaletteStyle,
+                        useWallpaper = themeUseWallpaper,
+                        contrastLevel = themeContrastLevel,
+                        pureBlackDark = themePureBlackDark,
+                        tonalSurfaces = themeTonalSurfaces,
                         backgroundUrl = chatPreviewBackground,
-                        onSelect = { mode -> scope.launch { settings.setThemeMode(mode) } }
+                        onSelect = { mode ->
+                            val fromDark = when (themeMode) {
+                                ThemeMode.LIGHT -> false
+                                ThemeMode.SYSTEM -> systemDark
+                                else -> true
+                            }
+                            val toMode = when (mode) {
+                                ThemeMode.SYSTEM -> ColorSchemeMode.System
+                                ThemeMode.LIGHT -> ColorSchemeMode.Light
+                                else -> ColorSchemeMode.Dark
+                            }
+                            val toDark = toMode.isDark(systemDark)
+                            reveal.revealIfShadeChanges(fromDark, toDark) {
+                                scope.launch { settings.setThemeMode(mode) }
+                            }
+                        },
+                        onSeedChange = { color ->
+                            scope.launch {
+                                settings.setThemeSeedColor(color)
+                                if (themeUseWallpaper) settings.setThemeUseWallpaper(false)
+                            }
+                        },
+                        onStyleChange = { style -> scope.launch { settings.setThemePaletteStyle(style) } },
+                        onWallpaperChange = { enabled ->
+                            scope.launch { settings.setThemeUseWallpaper(enabled) }
+                        },
+                        onContrastChange = { level -> scope.launch { settings.setThemeContrastLevel(level) } },
+                        onPureBlackChange = { enabled -> scope.launch { settings.setThemePureBlackDark(enabled) } },
+                        onTonalSurfacesChange = { enabled -> scope.launch { settings.setThemeTonalSurfaces(enabled) } }
                     )
                 }
 
@@ -2437,39 +2500,155 @@ private fun PreviewChatBackground(
 }
 
 /**
- * 主题预览：选择深/浅/跟随系统，并排展示两套配色的迷你界面实时对比。
- * 预览卡各自用 unoColorSchemeFor 局部套 MaterialTheme，与全局主题互不干扰。
+ * 主题颜色：按 Mochi 的 ThemeController 生成整套主题色。
+ * 支持种子色板与自定义取色、壁纸取色、6 种配色风格、对比度、纯黑深色与带色表面，
+ * 并排展示当前色板与浅/深迷你界面实时对比。
  */
 @Composable
 private fun ThemePreviewContent(
     currentMode: String,
+    seedColor: Long,
+    paletteStyle: String,
+    useWallpaper: Boolean,
+    contrastLevel: Double,
+    pureBlackDark: Boolean,
+    tonalSurfaces: Boolean,
     backgroundUrl: String,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    onSeedChange: (Long) -> Unit,
+    onStyleChange: (String) -> Unit,
+    onWallpaperChange: (Boolean) -> Unit,
+    onContrastChange: (Double) -> Unit,
+    onPureBlackChange: (Boolean) -> Unit,
+    onTonalSurfacesChange: (Boolean) -> Unit
 ) {
-    MxGroupHeader("选择主题")
-    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
-        val mode = when (index) {
-            0 -> ThemeMode.SYSTEM
-            1 -> ThemeMode.LIGHT
-            else -> ThemeMode.DARK
-        }
-        val label = themeModeLabel(mode)
-        MxSettingsItem(
-            title = label,
-            subtitle = when (mode) {
-                ThemeMode.SYSTEM -> "跟随系统当前外观（${if (isSystemInDarkTheme()) "深色" else "浅色"}）"
-                ThemeMode.LIGHT -> "始终使用浅色配色"
-                else -> "始终使用深色配色"
+    val modeIndex = when (currentMode) {
+        ThemeMode.SYSTEM -> 0
+        ThemeMode.LIGHT -> 1
+        else -> 2
+    }
+    val styleIndex = UNO_PALETTE_STYLES.indexOf(paletteStyle).coerceAtLeast(0)
+    val activeSeed = unoSeedColorOf(seedColor)
+    val seeds = remember { persistentListOf(UnoPrimary, *MochiSeedPaletteDefaults.Seeds.toTypedArray()) }
+    val listColors = unoMochiListColors()
+    val supportsWallpaper = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+
+    MxGroupHeader("外观模式")
+    UnoSegmentedControl(
+        selectedIndex = modeIndex,
+        onSelect = { onSelect(listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)[it]) },
+        items = persistentListOf("跟随系统", "浅色", "深色"),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    )
+
+    MxGroupHeader("主题颜色")
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        MochiSeedPalette(
+            selected = if (useWallpaper) null else activeSeed,
+            onSelect = { color -> onSeedChange(color.toArgb().toLong() and 0xFFFFFFFFL) },
+            seeds = seeds,
+            style = unoPaletteStyleOf(paletteStyle)
+        )
+        Text(
+            text = when {
+                useWallpaper -> "当前跟随系统壁纸色（Monet）"
+                seedColor == UNO_DEFAULT_SEED_COLOR -> "当前使用 Uno 默认紫色 #%06X".format(activeSeed.toArgb() and 0xFFFFFF)
+                else -> "当前主题色 #%06X".format(seedColor and 0xFFFFFFL)
             },
-            isTop = isTop, isBottom = isBottom,
-            trailing = {
-                if (currentMode == mode) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                }
-            },
-            onClick = { onSelect(mode) }
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+
+    MxGroupHeader("配色风格")
+    UnoSegmentedControl(
+        selectedIndex = styleIndex,
+        onSelect = { onStyleChange(UNO_PALETTE_STYLES[it]) },
+        items = UNO_PALETTE_STYLE_LABELS.toImmutableList(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    )
+
+    MxGroupHeader("配色微调")
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        if (supportsWallpaper) {
+            MochiListRow(
+                title = "从壁纸取色",
+                subtitle = "跟随系统壁纸主色，选择颜色会自动关闭",
+                trailing = { MochiSwitch(useWallpaper, onWallpaperChange) },
+                colors = listColors
+            )
+        }
+        MochiListRow(
+            title = "带色表面",
+            subtitle = "浅色模式下卡片带主题色调，分组标题使用主题色",
+            trailing = { MochiSwitch(tonalSurfaces, onTonalSurfacesChange) },
+            colors = listColors
+        )
+        MochiListRow(
+            title = "纯黑背景",
+            subtitle = "深色模式下使用纯黑画布，适合 OLED 屏幕",
+            trailing = { MochiSwitch(pureBlackDark, onPureBlackChange) },
+            colors = listColors
+        )
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("对比度", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.weight(1f))
+                UnoCounterText(
+                    text = String.format("%+.2f", contrastLevel),
+                    direction = rememberCounterDirection(contrastLevel.toFloat())
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            UnoMochiSlider(
+                value = contrastLevel.toFloat(),
+                onValueChange = { onContrastChange(it.toDouble()) },
+                valueRange = -0.5f..1.0f,
+                steps = 5
+            )
+        }
+    }
+
+    if (seedColor != UNO_DEFAULT_SEED_COLOR || useWallpaper || paletteStyle != UNO_DEFAULT_PALETTE_STYLE ||
+        contrastLevel != 0.0 || pureBlackDark || tonalSurfaces
+    ) {
+        Spacer(Modifier.height(12.dp))
+        MochiButton(
+            onClick = {
+                onSeedChange(UNO_DEFAULT_SEED_COLOR)
+                onWallpaperChange(false)
+                onStyleChange(UNO_DEFAULT_PALETTE_STYLE)
+                onContrastChange(0.0)
+                onPureBlackChange(false)
+                onTonalSurfacesChange(false)
+            },
+            style = MochiButtonStyle.Tonal,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        ) {
+            Text("恢复默认主题")
+        }
+    }
+
+    MxGroupHeader("主题色板")
+    ThemePaletteShowcase(
+        mode = if (currentMode == ThemeMode.LIGHT) ThemeMode.LIGHT else ThemeMode.DARK,
+        seedColor = seedColor,
+        paletteStyle = paletteStyle,
+        useWallpaper = useWallpaper,
+        contrastLevel = contrastLevel,
+        pureBlackDark = pureBlackDark,
+        tonalSurfaces = tonalSurfaces,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    )
 
     MxGroupHeader("效果预览")
     Row(
@@ -2481,6 +2660,12 @@ private fun ThemePreviewContent(
         Box(modifier = Modifier.weight(1f)) {
             ThemePreviewCard(
                 mode = ThemeMode.LIGHT,
+                seedColor = seedColor,
+                paletteStyle = paletteStyle,
+                useWallpaper = useWallpaper,
+                contrastLevel = contrastLevel,
+                pureBlackDark = pureBlackDark,
+                tonalSurfaces = tonalSurfaces,
                 backgroundUrl = backgroundUrl,
                 caption = "浅色",
                 selected = currentMode == ThemeMode.LIGHT,
@@ -2490,6 +2675,12 @@ private fun ThemePreviewContent(
         Box(modifier = Modifier.weight(1f)) {
             ThemePreviewCard(
                 mode = ThemeMode.DARK,
+                seedColor = seedColor,
+                paletteStyle = paletteStyle,
+                useWallpaper = useWallpaper,
+                contrastLevel = contrastLevel,
+                pureBlackDark = pureBlackDark,
+                tonalSurfaces = tonalSurfaces,
                 backgroundUrl = backgroundUrl,
                 caption = "深色",
                 selected = currentMode == ThemeMode.DARK,
@@ -2500,24 +2691,141 @@ private fun ThemePreviewContent(
 
     Spacer(Modifier.height(8.dp))
     Text(
-        text = "点击上方预览卡或「选择主题」中的选项即可应用",
+        text = "色板由 Mochi 主题引擎实时生成，点击彩虹色块可自定义任意主题色",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
     )
 }
 
+/** 当前生成的语义色板 + 表面层级，随种子色 / 风格 / 对比度实时联动 */
+@Composable
+private fun ThemePaletteShowcase(
+    mode: String,
+    seedColor: Long,
+    paletteStyle: String,
+    useWallpaper: Boolean,
+    contrastLevel: Double,
+    pureBlackDark: Boolean,
+    tonalSurfaces: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val cs = unoColorSchemeFor(
+        themeMode = mode,
+        seedColor = seedColor,
+        paletteStyle = paletteStyle,
+        useWallpaper = useWallpaper,
+        contrastLevel = contrastLevel,
+        pureBlackDark = pureBlackDark,
+        tonalSurfaces = tonalSurfaces
+    )
+    val swatches = remember(cs) {
+        listOf(
+            "主色" to cs.primary,
+            "主色容器" to cs.primaryContainer,
+            "辅助色" to cs.secondary,
+            "辅助容器" to cs.secondaryContainer,
+            "第三色" to cs.tertiary,
+            "第三容器" to cs.tertiaryContainer
+        )
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(cs.surfaceContainerLow)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            swatches.take(3).forEach { (label, color) ->
+                Column(modifier = Modifier.weight(1f)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(color)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            swatches.drop(3).forEach { (label, color) ->
+                Column(modifier = Modifier.weight(1f)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(color)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(cs.outlineVariant.copy(alpha = 0.35f))
+                .padding(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            val levels = listOf(
+                cs.surfaceContainerLowest, cs.surfaceContainerLow, cs.surfaceContainer,
+                cs.surfaceContainerHigh, cs.surfaceContainerHighest
+            )
+            levels.forEach { color ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(color)
+                )
+            }
+        }
+    }
+}
+
 /** 单张主题预览卡：局部套用目标配色，渲染迷你顶栏 + 消息气泡 + 开关项 */
 @Composable
 private fun ThemePreviewCard(
     mode: String,
+    seedColor: Long,
+    paletteStyle: String,
+    useWallpaper: Boolean,
+    contrastLevel: Double,
+    pureBlackDark: Boolean,
+    tonalSurfaces: Boolean,
     backgroundUrl: String,
     caption: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
     val outer = MaterialTheme.colorScheme
-    val cs = unoColorSchemeFor(mode)
+    val cs = unoColorSchemeFor(
+        themeMode = mode,
+        seedColor = seedColor,
+        paletteStyle = paletteStyle,
+        useWallpaper = useWallpaper,
+        contrastLevel = contrastLevel,
+        pureBlackDark = pureBlackDark,
+        tonalSurfaces = tonalSurfaces
+    )
     MaterialTheme(colorScheme = cs) {
         val c = MaterialTheme.colorScheme
         Column {

@@ -1,21 +1,13 @@
 // ============================================================
 // Uno — AddConversationScreen.kt
-// 「添加会话」全屏页面：
-// · 顶部返回 + 标题，渐变主视觉区。
-// · 分段选择要添加的类型：用户 / 群聊 / 机器人（对应 chatType 1/2/3）。
-// · 输入对方 ID + 可选申请备注 → POST /v1/friend/apply。
-//   一个接口同时支持添加用户/群聊/机器人，服务端按 chatType 分流。
-// · 按响应 code 反馈：1 成功、-1 对象不存在、-9 已添加过。
+// 「添加会话」全屏页面（Mochi 组件重构）：
+// · 主视觉分组卡片 + Mochi 文字渐显标题。
+// · Mochi 分段控件选择用户 / 群聊 / 机器人（chatType 1/2/3）。
+// · Mochi 输入框填写 ID + 可选申请备注 → 进入对应资料主页，
+//   由主页上的添加按钮发送申请。
 // ============================================================
 package com.uno.yhchat.ui.chatlist
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,10 +17,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -36,27 +28,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,14 +56,23 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.common.GlassPageScaffold
+import com.uno.yhchat.ui.common.UnoSegmentedControl
 import com.uno.yhchat.ui.common.squircleShape
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.basic.MochiTextFieldDefaults
+import ui.feice.mochi.effect.content.MochiBlurRevealText
+import ui.feice.mochi.effect.content.MochiBlurRevealUnit
+import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiBlurVisibility
+import ui.feice.mochi.theme.MochiTheme
 
 /**
  * 添加会话（添加好友 / 加群 / 添加机器人）全屏页面。
@@ -100,6 +93,16 @@ fun AddConversationScreen(
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val remarkFocusRequester = remember { FocusRequester() }
+    val fieldColors = MochiTextFieldDefaults.colors(
+        container = colors.surfaceContainerHigh,
+        content = colors.onSurface,
+        placeholder = colors.onSurfaceVariant.copy(alpha = 0.72f),
+        cursor = colors.primary,
+        icon = colors.onSurfaceVariant,
+        error = colors.error,
+        errorContainer = colors.errorContainer.copy(alpha = 0.45f),
+        supporting = colors.onSurfaceVariant
+    )
 
     var chatType by rememberSaveable { mutableStateOf(1) } // 1=用户 2=群聊 3=机器人
     var idInput by rememberSaveable { mutableStateOf("") }
@@ -132,7 +135,6 @@ fun AddConversationScreen(
         }
         error = null
         focusManager.clearFocus()
-        // 先进入对应资料主页，由主页上的添加按钮发送申请
         onOpenProfile(chatType, target, remark.trim())
     }
 
@@ -142,251 +144,185 @@ fun AddConversationScreen(
         backEnabled = !loading,
         modifier = modifier.imePadding()
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                )
+                .padding(horizontal = 20.dp)
+                .padding(top = 6.dp, bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 6.dp, bottom = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Column(
+                // 主视觉分组卡片：Mochi 连续圆角 + 主题色渐变徽章
+                Row(
                     modifier = Modifier
-                        .widthIn(max = 520.dp)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                        .fillMaxWidth()
+                        .clip(MochiTheme.shapes.largeIncreased)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    colors.primary.copy(alpha = 0.18f),
+                                    colors.tertiary.copy(alpha = 0.10f),
+                                    colors.surfaceContainerLow
+                                )
+                            )
+                        )
+                        .border(
+                            0.5.dp,
+                            colors.outlineVariant.copy(alpha = 0.38f),
+                            MochiTheme.shapes.largeIncreased
+                        )
+                        .padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 主视觉区
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(squircleShape(28.dp))
+                            .size(60.dp)
+                            .clip(MochiTheme.shapes.large)
                             .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        colors.primary.copy(alpha = 0.20f),
-                                        colors.tertiary.copy(alpha = 0.10f),
-                                        colors.surfaceContainerLow.copy(alpha = 0.55f)
-                                    )
-                                )
-                            )
-                            .border(
-                                0.5.dp,
-                                colors.outlineVariant.copy(alpha = 0.40f),
-                                squircleShape(28.dp)
-                            )
-                            .padding(20.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(squircleShape(22.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(colors.primary, colors.tertiary)
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.PersonAdd,
-                                    contentDescription = null,
-                                    tint = colors.onPrimary,
-                                    modifier = Modifier.size(30.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "添加新朋友",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.onSurface
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "输入 ID 查看对方资料，确认后即可发送添加申请",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                    lineHeight = MaterialTheme.typography.bodySmall.lineHeight
-                                )
-                            }
-                        }
-                    }
-
-                    // 类型选择
-                    Column {
-                        SectionTitle("添加类型")
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            TypeOption(
-                                selected = chatType == 1,
-                                label = "用户",
-                                icon = Icons.Default.Person,
-                                enabled = !loading,
-                                onClick = { chatType = 1; error = null },
-                                modifier = Modifier.weight(1f)
-                            )
-                            TypeOption(
-                                selected = chatType == 2,
-                                label = "群聊",
-                                icon = Icons.AutoMirrored.Filled.List,
-                                enabled = !loading,
-                                onClick = { chatType = 2; error = null },
-                                modifier = Modifier.weight(1f)
-                            )
-                            TypeOption(
-                                selected = chatType == 3,
-                                label = "机器人",
-                                icon = Icons.Default.SmartToy,
-                                enabled = !loading,
-                                onClick = { chatType = 3; error = null },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    // 申请信息
-                    Column {
-                        SectionTitle("申请信息")
-                        Spacer(Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = idInput,
-                            onValueChange = { idInput = it; error = null },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("${typeName} ID") },
-                            placeholder = { Text("输入${typeName} ID") },
-                            leadingIcon = {
-                                Icon(typeIcon, contentDescription = null)
-                            },
-                            trailingIcon = if (idInput.isNotEmpty() && !loading) {
-                                {
-                                    IconButton(onClick = { idInput = ""; error = null }) {
-                                        Icon(
-                                            Icons.Default.Close,
-                                            contentDescription = "清空",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            } else null,
-                            supportingText = { Text(idHint) },
-                            singleLine = true,
-                            shape = squircleShape(18.dp),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            keyboardActions = KeyboardActions(
-                                onNext = { remarkFocusRequester.requestFocus() }
+                                Brush.linearGradient(listOf(colors.primary, colors.tertiary))
                             ),
-                            enabled = !loading
-                        )
-
-                        Spacer(Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = remark,
-                            onValueChange = { remark = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(remarkFocusRequester),
-                            label = { Text("申请备注（可选）") },
-                            placeholder = { Text("给对方留一句话") },
-                            leadingIcon = {
-                                Icon(Icons.Default.Edit, contentDescription = null)
-                            },
-                            supportingText = {
-                                Text(
-                                    text = "${remark.length} 字",
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textAlign = TextAlign.End
-                                )
-                            },
-                            singleLine = true,
-                            shape = squircleShape(18.dp),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    focusManager.clearFocus()
-                                    if (canSubmit) submit()
-                                }
-                            ),
-                            enabled = !loading
-                        )
-                    }
-
-                    // 错误提示
-                    AnimatedVisibility(
-                        visible = error != null,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        val message = error.orEmpty()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(squircleShape(16.dp))
-                                .background(colors.errorContainer.copy(alpha = 0.55f))
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = colors.error,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onErrorContainer,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    // 提交按钮
-                    Button(
-                        onClick = ::submit,
-                        enabled = canSubmit,
-                        shape = squircleShape(18.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.primary,
-                            contentColor = colors.onPrimary,
-                            disabledContainerColor = colors.surfaceContainerHigh,
-                            disabledContentColor = colors.onSurfaceVariant
-                        )
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.PersonAdd,
+                            typeIcon,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "查看${typeName}资料",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            tint = colors.onPrimary,
+                            modifier = Modifier.size(28.dp)
                         )
                     }
+                    Spacer(Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        MochiBlurRevealText(
+                            text = "添加新朋友",
+                            visible = true,
+                            unit = MochiBlurRevealUnit.Word,
+                            staggerMillis = 40,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = colors.onSurface
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "输入 ID 查看对方资料，确认后即可发送添加申请",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
 
-                    Text(
-                        text = "进入资料主页后，可确认信息并发送添加申请",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                // 类型选择：Mochi 分段滑块
+                Column {
+                    SectionTitle("添加类型")
+                    Spacer(Modifier.height(10.dp))
+                    UnoSegmentedControl(
+                        selectedIndex = chatType - 1,
+                        onSelect = { chatType = it + 1; error = null },
+                        items = persistentListOf("用户", "群聊", "机器人"),
+                        enabled = !loading,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+
+                // 申请信息：Mochi 输入框
+                Column {
+                    SectionTitle("申请信息")
+                    Spacer(Modifier.height(10.dp))
+                    MochiTextField(
+                        value = idInput,
+                        onValueChange = { idInput = it; error = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = "输入${typeName} ID",
+                        supportingText = idHint,
+                        error = error,
+                        leading = { Icon(typeIcon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(
+                            onNext = { remarkFocusRequester.requestFocus() }
+                        ),
+                        enabled = !loading,
+                        colors = fieldColors
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    MochiTextField(
+                        value = remark,
+                        onValueChange = { remark = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(remarkFocusRequester),
+                        placeholder = "给对方留一句话（可选）",
+                        supportingText = "${remark.length} 字",
+                        clearButton = false,
+                        leading = { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                if (canSubmit) submit()
+                            }
+                        ),
+                        enabled = !loading,
+                        colors = fieldColors
+                    )
+                }
+
+                // 错误提示：Mochi 内容变换显隐
+                MochiBlurVisibility(visible = error != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(squircleShape(16.dp))
+                            .background(colors.errorContainer.copy(alpha = 0.55f))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = error.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // 提交按钮：Mochi 按压形变 + 文字渐显
+                MochiButton(
+                    onClick = ::submit,
+                    enabled = canSubmit,
+                    style = MochiButtonStyle.Filled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Icon(
+                        Icons.Default.PersonAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    MochiBlurText(
+                        text = "查看${typeName}资料",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                }
+
+                Text(
+                    text = "进入资料主页后，可确认信息并发送添加申请",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
+    }
 }
 
 @Composable
@@ -398,72 +334,4 @@ private fun SectionTitle(text: String) {
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(start = 4.dp)
     )
-}
-
-@Composable
-private fun TypeOption(
-    selected: Boolean,
-    label: String,
-    icon: ImageVector,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    val shape = squircleShape(20.dp)
-    val background by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer
-        else colors.surfaceContainerLow,
-        animationSpec = tween(180),
-        label = "type-bg"
-    )
-    val iconBackground by animateColorAsState(
-        targetValue = if (selected) colors.primary.copy(alpha = 0.22f)
-        else colors.surfaceContainerHigh,
-        animationSpec = tween(180),
-        label = "type-icon-bg"
-    )
-    Column(
-        modifier = modifier
-            .height(84.dp)
-            .clip(shape)
-            .background(background)
-            .border(
-                width = if (selected) 1.5.dp else 0.5.dp,
-                color = if (selected) colors.primary
-                else colors.outlineVariant.copy(alpha = 0.5f),
-                shape = shape
-            )
-            .selectable(
-                selected = selected,
-                enabled = enabled,
-                role = Role.RadioButton,
-                onClick = onClick
-            )
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(iconBackground),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) colors.primary else colors.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) colors.onPrimaryContainer else colors.onSurface
-        )
-    }
 }

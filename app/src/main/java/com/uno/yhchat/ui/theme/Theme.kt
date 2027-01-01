@@ -15,8 +15,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -35,82 +34,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import ui.feice.mochi.effect.content.MochiThemeRevealHost
+import ui.feice.mochi.effect.content.MochiThemeRevealState
+import ui.feice.mochi.effect.content.rememberMochiThemeRevealState
+import ui.feice.mochi.theme.LocalMochiTonalSurfaces
+import ui.feice.mochi.theme.MochiHostTheme
+import ui.feice.mochi.theme.animateMochiColorScheme
+import ui.feice.mochi.theme.defaultMotionScheme
+import ui.feice.mochi.theme.defaultShapes
+import ui.feice.mochi.theme.defaultTextStyles
 
-private val UnoColorScheme = darkColorScheme(
-    primary = UnoPrimary,
-    onPrimary = UnoOnPrimary,
-    primaryContainer = UnoPrimaryContainer,
-    onPrimaryContainer = UnoOnPrimaryContainer,
-
-    secondary = UnoSecondary,
-    onSecondary = UnoOnSecondary,
-    secondaryContainer = UnoSecondaryContainer,
-    onSecondaryContainer = UnoOnSecondaryContainer,
-
-    tertiary = UnoTertiary,
-    onTertiary = UnoOnTertiary,
-
-    background = UnoBackground,
-    onBackground = UnoOnBackground,
-    surface = UnoSurface,
-    onSurface = UnoOnSurface,
-    surfaceVariant = UnoSurfaceVariant,
-    onSurfaceVariant = UnoOnSurfaceVariant,
-
-    outline = UnoOutline,
-    outlineVariant = UnoOutlineVariant,
-
-    surfaceDim = UnoSurfaceDim,
-    surfaceBright = UnoSurfaceBright,
-    surfaceContainerLowest = UnoSurfaceContainerLowest,
-    surfaceContainerLow = UnoSurfaceContainerLow,
-    surfaceContainer = UnoSurfaceContainer,
-    surfaceContainerHigh = UnoSurfaceContainerHigh,
-    surfaceContainerHighest = UnoSurfaceContainerHighest,
-
-    error = UnoError,
-    onError = UnoOnError,
-    errorContainer = UnoErrorContainer,
-    onErrorContainer = UnoOnErrorContainer,
-)
-
-private val UnoLightColorScheme = lightColorScheme(
-    primary = UnoLightPrimary,
-    onPrimary = UnoLightOnPrimary,
-    primaryContainer = UnoLightPrimaryContainer,
-    onPrimaryContainer = UnoLightOnPrimaryContainer,
-
-    secondary = UnoLightSecondary,
-    onSecondary = UnoLightOnSecondary,
-    secondaryContainer = UnoLightSecondaryContainer,
-    onSecondaryContainer = UnoLightOnSecondaryContainer,
-
-    tertiary = UnoLightTertiary,
-    onTertiary = UnoLightOnTertiary,
-
-    background = UnoLightBackground,
-    onBackground = UnoLightOnBackground,
-    surface = UnoLightSurface,
-    onSurface = UnoLightOnSurface,
-    surfaceVariant = UnoLightSurfaceVariant,
-    onSurfaceVariant = UnoLightOnSurfaceVariant,
-
-    outline = UnoLightOutline,
-    outlineVariant = UnoLightOutlineVariant,
-
-    surfaceDim = UnoLightSurfaceDim,
-    surfaceBright = UnoLightSurfaceBright,
-    surfaceContainerLowest = UnoLightSurfaceContainerLowest,
-    surfaceContainerLow = UnoLightSurfaceContainerLow,
-    surfaceContainer = UnoLightSurfaceContainer,
-    surfaceContainerHigh = UnoLightSurfaceContainerHigh,
-    surfaceContainerHighest = UnoLightSurfaceContainerHighest,
-
-    error = UnoLightError,
-    onError = UnoLightOnError,
-    errorContainer = UnoLightErrorContainer,
-    onErrorContainer = UnoLightOnErrorContainer,
-)
+/** 主题切换揭示动效状态；设置页在切换深浅色时从点击位置展开新主题 */
+val LocalUnoThemeReveal = staticCompositionLocalOf<MochiThemeRevealState?> { null }
 
 // 形状：统一 4dp 小圆角，保持几何感
 private val UnoShapes = Shapes(
@@ -244,6 +179,12 @@ private fun lerpColorScheme(a: ColorScheme, b: ColorScheme, f: Float): ColorSche
  * @param fontFamily 自定义字体；null = 系统字体。
  * @param fontScale 字体大小倍率；1f = 标准。
  * @param themeTransitionMs 深/浅色切换过渡时长（毫秒）；0 = 立即切换。
+ * @param themeSeedColor 自定义主题种子色（ARGB Long）；0 = Uno 内置紫色配色。
+ * @param paletteStyle Mochi 配色风格（TonalSpot / Expressive / Vibrant / Content / Fidelity / Neutral）。
+ * @param useWallpaper 是否优先取系统壁纸主色（Android 12+ Monet）。
+ * @param contrastLevel 对比度调节（-0.5 ~ 1.0，0 为标准）。
+ * @param pureBlackDark 深色模式下使用纯黑背景。
+ * @param tonalSurfaces 浅色模式下表面带主题色调。
  */
 @Composable
 fun UnoTheme(
@@ -252,6 +193,12 @@ fun UnoTheme(
     fontFamily: FontFamily? = null,
     fontScale: Float = 1f,
     themeTransitionMs: Int = 420,
+    themeSeedColor: Long = UNO_DEFAULT_SEED_COLOR,
+    paletteStyle: String = UNO_DEFAULT_PALETTE_STYLE,
+    useWallpaper: Boolean = false,
+    contrastLevel: Double = 0.0,
+    pureBlackDark: Boolean = false,
+    tonalSurfaces: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val dark = when (themeMode) {
@@ -259,52 +206,72 @@ fun UnoTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         else -> true
     }
-    val targetScheme = if (dark) UnoColorScheme else UnoLightColorScheme
-    // 深/浅色切换时对整套配色做插值，柔和过渡而非瞬间跳变
+    val controller = unoThemeController(
+        seedColor = themeSeedColor,
+        paletteStyle = paletteStyle,
+        useWallpaper = useWallpaper,
+        contrastLevel = contrastLevel,
+        pureBlackDark = pureBlackDark,
+        tonalSurfaces = tonalSurfaces
+    )
+    val mochiScheme = unoMochiColorScheme(controller, dark)
+    val targetScheme = mochiScheme.toUnoMaterialColorScheme()
+    // 深/浅色与种子色切换时对整套配色做插值，柔和过渡而非瞬间跳变
     val colorScheme = animateColorScheme(targetScheme, themeTransitionMs)
+    val animatedMochiScheme = animateMochiColorScheme(mochiScheme, themeTransitionMs > 0)
     // 普通材质毛玻璃（haze）在 API<31 的降级截图缓存，按主题生命周期保持
     val legacyBlurRegistry = remember { LegacyBlurRegistry() }
+    // 深浅模式切换的圆形揭示动效（Mochi 主题切换）
+    val themeReveal = rememberMochiThemeRevealState()
 
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
-            window.statusBarColor = colorScheme.background.toArgb()
-            window.navigationBarColor = colorScheme.background.toArgb()
-            // 浅色主题下状态栏图标要变深，否则白底白字看不见
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
+    MochiThemeRevealHost(themeReveal) {
+        val view = LocalView.current
+        if (!view.isInEditMode) {
+            SideEffect {
+                val window = (view.context as? Activity)?.window ?: return@SideEffect
+                window.statusBarColor = colorScheme.background.toArgb()
+                window.navigationBarColor = colorScheme.background.toArgb()
+                // 浅色主题下状态栏图标要变深，否则白底白字看不见
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
             }
         }
+
+        val typography = remember(fontFamily, fontScale) { unoTypography(fontFamily, fontScale) }
+        MaterialTheme(
+            colorScheme = colorScheme,
+            shapes = UnoShapes,
+            typography = typography,
+            content = {
+                // 把 Mochi 主题令牌挂到 Uno 根部，所有 Mochi 组件跟随 Uno 主题色与深浅色
+                MochiHostTheme(
+                    colors = animatedMochiScheme,
+                    textStyles = defaultTextStyles(),
+                    shapes = defaultShapes(),
+                    motionScheme = defaultMotionScheme(),
+                    contentColor = colorScheme.onBackground,
+                    textStyle = typography.bodyLarge
+                ) {
+                    // 液态玻璃材质：轮廓样式、模糊倍率、高级材质开关
+                    CompositionLocalProvider(
+                        // 根节点没有 Surface，这里统一提供内容色，避免深色下默认黑字
+                        LocalContentColor provides colorScheme.onBackground,
+                        LocalMaterialOutline provides MaterialOutline.STROKE,
+                        LocalAdvancedMaterialsEnabled provides true,
+                        LocalLegacyBlurRegistry provides legacyBlurRegistry,
+                        LocalLiquidGlassBlur provides glassBlur,
+                        LocalMochiTonalSurfaces provides tonalSurfaces,
+                        LocalUnoThemeReveal provides themeReveal
+                    ) {
+                        content()
+                    }
+                }
+            }
+        )
     }
-
-    MaterialTheme(
-        colorScheme = colorScheme,
-        shapes = UnoShapes,
-        typography = remember(fontFamily, fontScale) { unoTypography(fontFamily, fontScale) },
-        content = {
-            // 液态玻璃材质：轮廓样式、模糊倍率、高级材质开关
-            CompositionLocalProvider(
-                // 根节点没有 Surface，这里统一提供内容色，避免深色下默认黑字
-                LocalContentColor provides colorScheme.onBackground,
-                LocalMaterialOutline provides MaterialOutline.STROKE,
-                LocalAdvancedMaterialsEnabled provides true,
-                LocalLegacyBlurRegistry provides legacyBlurRegistry,
-                LocalLiquidGlassBlur provides glassBlur
-            ) {
-                content()
-            }
-        }
-    )
 }
-
-/**
- * 按主题模式取 Uno 的配色方案（供设置页做深/浅色预览时局部套用）。
- * SYSTEM 在此按「深色」近似；真正的系统跟随仍由 UnoTheme 处理。
- */
-internal fun unoColorSchemeFor(themeMode: String): ColorScheme =
-    if (themeMode == ThemeMode.LIGHT) UnoLightColorScheme else UnoColorScheme
 
 /** 主题模式取值，设置页与主题共用，避免各写各的字符串 */
 object ThemeMode {

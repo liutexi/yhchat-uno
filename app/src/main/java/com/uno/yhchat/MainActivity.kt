@@ -68,6 +68,16 @@ class MainActivity : FragmentActivity() {
         setContent {
             // 主题模式存 DataStore，改设置后整棵树重组，立刻生效
             val themeMode by settings.themeModeFlow.collectAsState(initial = "dark")
+            val themeSeedColor by settings.themeSeedColorFlow.collectAsState(
+                initial = com.uno.yhchat.ui.theme.UNO_DEFAULT_SEED_COLOR
+            )
+            val themePaletteStyle by settings.themePaletteStyleFlow.collectAsState(
+                initial = com.uno.yhchat.ui.theme.UNO_DEFAULT_PALETTE_STYLE
+            )
+            val themeUseWallpaper by settings.themeUseWallpaperFlow.collectAsState(initial = false)
+            val themeContrastLevel by settings.themeContrastLevelFlow.collectAsState(initial = 0.0)
+            val themePureBlackDark by settings.themePureBlackDarkFlow.collectAsState(initial = false)
+            val themeTonalSurfaces by settings.themeTonalSurfacesFlow.collectAsState(initial = false)
             // 自定义字体：空 = 系统字体；改字体后整棵树重组，全局立即生效
             val customFont by settings.customFontFlow.collectAsState(initial = "")
             val appFontFamily = remember(customFont) { fontRepo.fontFamily(customFont) }
@@ -96,7 +106,13 @@ class MainActivity : FragmentActivity() {
                 glassBlur = glassBlur,
                 fontFamily = appFontFamily,
                 fontScale = fontScale,
-                themeTransitionMs = themeTransitionMs
+                themeTransitionMs = themeTransitionMs,
+                themeSeedColor = themeSeedColor,
+                paletteStyle = themePaletteStyle,
+                useWallpaper = themeUseWallpaper,
+                contrastLevel = themeContrastLevel,
+                pureBlackDark = themePureBlackDark,
+                tonalSurfaces = themeTonalSurfaces
             ) {
                 LaunchedEffect(Unit) {
                     val token = store.tokenFlow.firstOrNull()
