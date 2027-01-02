@@ -274,6 +274,9 @@ import com.uno.yhchat.ui.common.UnoBarBackButton
 import com.uno.yhchat.ui.common.UnoBarIconButton
 import com.uno.yhchat.ui.common.UnoSharedGlassIconButton
 import com.uno.yhchat.ui.common.UnoGlassFab
+import com.uno.yhchat.data.network.ExternalContentParserRepository
+import com.uno.yhchat.ui.common.ExternalContentReaderDialog
+import com.uno.yhchat.ui.common.MessageLinkPreviewSection
 import com.uno.yhchat.ui.common.UnoMetaballLink
 import com.uno.yhchat.ui.common.rememberUnoBounds
 import com.uno.yhchat.ui.common.unoTrackBounds
@@ -296,6 +299,7 @@ private val LocalBubbleStyle = compositionLocalOf { BubbleStyle.UNO }
 private val LocalOpenUserProfile = compositionLocalOf<(String, String, String) -> Unit> { { _, _, _ -> } }
 /** 打开机器人资料页：userId, name, avatar */
 private val LocalOpenBotProfile = compositionLocalOf<(String, String, String) -> Unit> { { _, _, _ -> } }
+private val LocalOpenExternalReader = compositionLocalOf<((String) -> Unit)?> { null }
 
 /** 匹配 http/https 与 www. 开头的网址 */
 private val URL_PATTERN = Regex(
@@ -488,6 +492,8 @@ fun ChatScreen(
     var formInstruction by remember { mutableStateOf<UnoInstruction?>(null) }
     // 点开的图片地址（null = 没在看图）
     var viewerUrl by remember { mutableStateOf<String?>(null) }
+    // 多平台免登录内容阅读页
+    var readerUrl by remember { mutableStateOf<String?>(null) }
     // 全屏视频播放地址
     var videoViewerUrl by remember { mutableStateOf<String?>(null) }
     // 对方表情消息：点击查看单个表情详情与表情包合集
@@ -733,7 +739,8 @@ fun ChatScreen(
         LocalBubbleStyle provides bubbleStyle,
         LocalLiquidGlassBackdrop provides liquidBackdrop,
         LocalOpenUserProfile provides onOpenUserProfile,
-        LocalOpenBotProfile provides onOpenBotProfile
+        LocalOpenBotProfile provides onOpenBotProfile,
+        LocalOpenExternalReader provides { readerUrl = it }
     ) {
     Box(
         modifier = modifier
@@ -1211,6 +1218,15 @@ fun ChatScreen(
                 }
                 Unit
             }
+        )
+    }
+
+    // 多平台免登录内容阅读页
+    readerUrl?.let { url ->
+        ExternalContentReaderDialog(
+            url = url,
+            onDismiss = { readerUrl = null },
+            onImageClick = { imageUrl -> viewerUrl = imageUrl }
         )
     }
 
@@ -2246,6 +2262,18 @@ private fun MessageBubble(
     val outgoing = message.isOutgoing
     // 解析按钮（按行），在正文下方渲染；非法结构已被解析层过滤
     val buttonRows = remember(message.content.buttons) { parseMessageButtons(message.content.buttons) }
+    val linkUriHandler = LocalUriHandler.current
+    val openExternalReader = LocalOpenExternalReader.current
+    // 链接点击：云湖文章走内置详情、主流平台走免登录阅读页、其余走系统浏览器
+    val handleLinkClick: (String) -> Unit = { url ->
+        val articleId = parseArticleId(url)
+        when {
+            articleId != null -> onOpenPost(articleId)
+            openExternalReader != null && ExternalContentParserRepository.isSupportedShareUrl(url) ->
+                openExternalReader(url)
+            else -> runCatching { linkUriHandler.openUri(url) }
+        }
+    }
     // 菜单展开状态由气泡自身持有：经典样式用 DropdownMenu 锚定；Mochi 样式用窗口级横排菜单
     var showMenu by remember(message.msgId) { mutableStateOf(false) }
     // Mochi 横排编辑菜单需要气泡在窗口里的位置作为弹出锚点
@@ -2685,7 +2713,23 @@ private fun MessageBubble(
                             padding = bubblePaddingDp,
                             fillWidth = message.quoteMsgText.isNotBlank() ||
                                     message.quoteImageUrl.isNotBlank(),
-                            onOpenPost = onOpenPost
+                            onOpenPost = onOpenPost,
+                            onOpenLink = handleLinkClick
+                        )
+                    }
+
+                    // 多平台链接预览卡片：文本/Markdown/HTML 消息自动解析主流平台分享链接
+                    if (!selectionMode && !message.isRecalled &&
+                        (message.contentType == MessageType.TEXT || isMarkdown || isHtml)
+                    ) {
+                        MessageLinkPreviewSection(
+                            content = message.content.text,
+                            isMarkdown = isMarkdown || isHtml,
+                            isMine = outgoing,
+                            isSelectionMode = selectionMode,
+                            onSelectionClick = onToggleSelect,
+                            onOpenUrl = handleLinkClick,
+                            bottomClearance = if (buttonRows.isEmpty()) 4.dp else 0.dp
                         )
                     }
 
@@ -3073,7 +3117,8 @@ private fun TextBubble(
     showTime: Boolean = true,
     padding: androidx.compose.ui.unit.Dp = 12.dp,
     fillWidth: Boolean = false,
-    onOpenPost: (Long) -> Unit = {}
+    onOpenPost: (Long) -> Unit = {},
+    onOpenLink: ((String) -> Unit)? = null
 ) {
     val timeText = remember(message.sendTimestampMs, showTime) {
         if (showTime) formatBubbleTime(message.sendTimestampMs) else ""
@@ -3095,7 +3140,8 @@ private fun TextBubble(
         linkColor = linkColor,
         reserveId = reserveId,
         reserveWidthSp = reserveSp,
-        onPostClick = onOpenPost
+        onPostClick = onOpenPost,
+        onOpenLink = onOpenLink
     )
 
     // 带引用时气泡宽度已由引用卡片撑满，正文也铺满整宽，

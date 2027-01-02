@@ -128,10 +128,11 @@ fun rememberMessageAnnotatedString(
     reserveId: String? = null,
     reserveWidthSp: Float = 0f,
     onPostClick: ((Long) -> Unit)? = null,
+    onOpenLink: ((String) -> Unit)? = null,
 ): Pair<AnnotatedString, Map<String, InlineTextContent>> {
     val assets = rememberExpressionAssets()
 
-    return remember(text, linkColor, reserveId, reserveWidthSp, onPostClick, assets) {
+    return remember(text, linkColor, reserveId, reserveWidthSp, onPostClick, onOpenLink, assets) {
         val inline = mutableMapOf<String, InlineTextContent>()
 
         val annotated = buildAnnotatedString {
@@ -192,6 +193,16 @@ fun rememberMessageAnnotatedString(
                                 tag = fullUrl,
                                 styles = linkStyle,
                                 linkInteractionListener = { onPostClick(articleId) }
+                            )
+                        ) {
+                            append(value)
+                        }
+                    } else if (onOpenLink != null) {
+                        withLink(
+                            LinkAnnotation.Clickable(
+                                tag = fullUrl,
+                                styles = linkStyle,
+                                linkInteractionListener = { onOpenLink(fullUrl) }
                             )
                         ) {
                             append(value)
