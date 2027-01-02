@@ -6,6 +6,7 @@
 // ============================================================
 package com.uno.yhchat.ui.settings
 import com.uno.yhchat.ui.common.UnoToast
+import com.uno.yhchat.ui.common.BrandLogo
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -72,12 +73,15 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -87,7 +91,9 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
+import android.graphics.Bitmap
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -97,8 +103,6 @@ import com.uno.yhchat.ui.theme.pageBackgroundColor
 import com.uno.yhchat.ui.theme.overlayPageModifier
 import com.uno.yhchat.ui.theme.resolveBackgroundUrl
 import com.uno.yhchat.ui.theme.LocalChatBackgroundOpacity
-import com.uno.yhchat.ui.theme.DEFAULT_CHAT_BACKGROUND_BLUR
-import com.uno.yhchat.ui.theme.MAX_CHAT_BACKGROUND_BLUR_DP
 import com.uno.yhchat.ui.theme.chatBackgroundBlur
 import com.uno.yhchat.ui.theme.rememberChatBackgroundModel
 import com.uno.yhchat.ui.common.AppLoadingIndicator
@@ -132,6 +136,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.luminance
@@ -200,6 +207,8 @@ import com.uno.yhchat.ui.theme.UNO_PALETTE_STYLE_LABELS
 import com.uno.yhchat.ui.theme.unoPaletteStyleOf
 import com.uno.yhchat.ui.theme.unoSeedColorOf
 import com.uno.yhchat.ui.common.UnoSegmentedControl
+import com.uno.yhchat.ui.common.GroupShareCardBg
+import com.uno.yhchat.ui.common.buildGroupShareCard
 import com.uno.yhchat.ui.theme.liquidglass.LiquidBottomTabs
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
 import com.uno.yhchat.ui.chat.MENU_ACTION_META
@@ -208,10 +217,14 @@ import com.uno.yhchat.ui.chat.resolveBubbleShape
 import com.uno.yhchat.ui.chat.sortMenuOrder
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.io.FileOutputStream
 
 
 
@@ -242,6 +255,7 @@ private const val PAGE_LOADING_STYLE = 14
 private const val PAGE_NFC_CARDS = 15
 private const val PAGE_BOTTOM_TABS = 16
 private const val PAGE_SCREENSHOT = 17
+private const val PAGE_GROUP_SHARE_BG = 18
 
 /** 设置页顶栏是否用液态悬浮玻璃按钮（子页内部读取，避免逐层传参） */
 private val LocalSettingsFloatingTopBar = compositionLocalOf { false }
@@ -251,7 +265,7 @@ private val LocalSettingsLiquidGlass = compositionLocalOf { false }
 private fun pageDepth(page: Int): Int = when (page) {
     PAGE_HOME -> 0
     PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW, PAGE_THEME_PREVIEW,
-    PAGE_LOADING_STYLE, PAGE_NFC_CARDS, PAGE_BOTTOM_TABS -> 2
+    PAGE_LOADING_STYLE, PAGE_NFC_CARDS, PAGE_BOTTOM_TABS, PAGE_GROUP_SHARE_BG -> 2
     else -> 1
 }
 
@@ -339,7 +353,6 @@ fun SettingsScreen(
     val wsEnabled by settings.wsEnabledFlow.collectAsState(initial = true)
     val bubbleStyle by settings.bubbleStyleFlow.collectAsState(initial = BubbleStyle.UNO)
     val bubbleCornerRadius by settings.bubbleCornerRadiusFlow.collectAsState(initial = 18f)
-    val backgroundBlur by settings.chatBackgroundBlurFlow.collectAsState(initial = DEFAULT_CHAT_BACKGROUND_BLUR)
     val bubbleOpacity by settings.bubbleOpacityFlow.collectAsState(initial = 0.9f)
     val bubbleAvatarTheme by settings.bubbleAvatarThemeFlow.collectAsState(initial = true)
     val showMyBubbleAvatar by settings.showMyBubbleAvatarFlow.collectAsState(initial = true)
@@ -425,6 +438,9 @@ fun SettingsScreen(
     // 启动动画设置（控制 → 启动动画）
     val launchAnimationStyle by settings.launchAnimationStyleFlow.collectAsState(initial = "scale")
     val launchAnimationDuration by settings.launchAnimationDurationFlow.collectAsState(initial = 600f)
+
+    // 群聊分享名片背景（控制 → 群分享名片背景）
+    val groupShareCardBgRaw by settings.groupShareCardBgFlow.collectAsState(initial = "")
 
     // 设置页导航栈：主页 → 一级子页 → 二级预览页，顶栏返回与系统返回键统一逐级回退
     var pageStack by remember { mutableStateOf(listOf(PAGE_HOME)) }
@@ -518,10 +534,6 @@ fun SettingsScreen(
                         largeScreenMode = largeScreenMode,
                         liquidGlassEnabled = liquidGlassEnabled,
                         motionIntensity = motionIntensity,
-                        backgroundBlur = backgroundBlur,
-                        onBackgroundBlur = { value ->
-                            scope.launch { settings.setChatBackgroundBlur(value) }
-                        },
                         onTheme = { openPage(PAGE_THEME_PREVIEW) },
                         onLoadingStyle = { openPage(PAGE_LOADING_STYLE) },
                         onBubble = { openPage(PAGE_BUBBLE_PREVIEW) },
@@ -695,7 +707,19 @@ fun SettingsScreen(
                         onLaunchAnimationStyle = { showLaunchAnimationStyleDialog = true },
                         onLaunchAnimationDuration = {
                             scope.launch { settings.setLaunchAnimationDuration(it) }
-                        }
+                        },
+                        groupShareCardBg = groupShareCardBgRaw,
+                        onOpenGroupShareBg = { openPage(PAGE_GROUP_SHARE_BG) }
+                    )
+                }
+
+                PAGE_GROUP_SHARE_BG -> SettingsSubPage(
+                    title = "群分享名片背景",
+                    onBack = ::popPage
+                ) {
+                    GroupShareBgContent(
+                        configRaw = groupShareCardBgRaw,
+                        onSave = { config -> scope.launch { settings.setGroupShareCardBg(config) } }
                     )
                 }
 
@@ -841,32 +865,16 @@ fun SettingsScreen(
                     title = "关于",
                     onBack = ::popPage
                 ) {
-                    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
-                        when (index) {
-                            0 -> MxSettingsItem(
-                                title = "版本", subtitle = BuildConfig.VERSION_NAME,
-                                isTop = isTop, isBottom = isBottom
-                            )
-                            1 -> MxSettingsItem(
-                                title = "项目主页", subtitle = PROJECT_URL,
-                                isTop = isTop, isBottom = isBottom,
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
-                                        )
-                                    }
-                                },
-                                showArrow = true
-                            )
-                            else -> MxSettingsItem(
-                                title = "重看引导页", subtitle = "重新查看新功能指引",
-                                isTop = isTop, isBottom = isBottom,
-                                onClick = onReplayOnboarding,
-                                showArrow = true
-                            )
-                        }
-                    }
+                    AboutContent(
+                        onOpenProject = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
+                                )
+                            }.onFailure { UnoToast.show("无法打开项目主页") }
+                        },
+                        onReplayOnboarding = onReplayOnboarding
+                    )
                 }
             }
         }
@@ -1456,6 +1464,183 @@ private fun LiquidSettingsTopBar(
 // 各子页面内容
 // ------------------------------------------------------------
 
+// ------------------------------------------------------------
+// 关于页：品牌主视觉 + 版本信息 + 开源入口（MD3e / Mochi 风格）
+// ------------------------------------------------------------
+
+@Composable
+private fun AboutContent(
+    onOpenProject: () -> Unit,
+    onReplayOnboarding: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val clipboard = LocalClipboardManager.current
+    val versionText = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+
+    Spacer(Modifier.height(8.dp))
+
+    // 品牌主视觉：柔和渐变 + 超椭圆卡片 + 主题色光晕，深浅色自动协调
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(squircleShape(28.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        colors.primaryContainer.copy(alpha = 0.85f),
+                        colors.secondaryContainer.copy(alpha = 0.55f),
+                        colors.surfaceContainerHigh
+                    )
+                )
+            )
+            .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), squircleShape(28.dp))
+            .padding(vertical = 36.dp, horizontal = 24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        // 装饰光晕：不参与点击，纯视觉层次
+        // 注意：Modifier.padding 不允许负值（会抛 Padding must be non-negative），
+        // 溢出定位必须用 offset。
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 28.dp, y = (-36).dp)
+                .size(160.dp)
+                .clip(CircleShape)
+                .background(colors.primary.copy(alpha = 0.08f))
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = (-32).dp, y = 48.dp)
+                .size(140.dp)
+                .clip(CircleShape)
+                .background(colors.tertiary.copy(alpha = 0.07f))
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .clip(CircleShape)
+                        .background(colors.primary.copy(alpha = 0.10f))
+                )
+                BrandLogo(size = 72.dp)
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Uno",
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp
+                ),
+                color = colors.onSurface
+            )
+            Text(
+                text = BuildConfig.APP_SUBTITLE,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurfaceVariant
+            )
+            // 版本胶囊
+            Surface(
+                shape = CircleShape,
+                color = colors.surfaceContainerHighest.copy(alpha = 0.85f),
+                border = androidx.compose.foundation.BorderStroke(
+                    0.5.dp, colors.outlineVariant.copy(alpha = 0.6f)
+                )
+            ) {
+                Text(
+                    text = "v$versionText",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = colors.primary,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "为云湖打造的 Material 3 Expressive 客户端",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+            // 技术栈标签
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("Compose", "MD3e", "Mochi").forEach { tag ->
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.surfaceContainerHigh.copy(alpha = 0.8f)
+                    ) {
+                        Text(
+                            text = tag,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    MxGroupHeader("信息")
+    MxSettingsGroup(count = 3) { index, isTop, isBottom ->
+        when (index) {
+            0 -> MxSettingsItem(
+                title = "版本",
+                subtitle = versionText,
+                icon = Icons.Default.Info,
+                iconTint = colors.primary,
+                isTop = isTop, isBottom = isBottom,
+                onClick = {
+                    clipboard.setText(AnnotatedString("Uno v$versionText · ${BuildConfig.APPLICATION_ID}"))
+                    UnoToast.show("已复制版本信息")
+                },
+                trailing = {
+                    Icon(
+                        Icons.Default.ContentCopy,
+                        contentDescription = "复制版本信息",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            )
+            1 -> MxSettingsItem(
+                title = "项目主页",
+                subtitle = PROJECT_URL,
+                icon = Icons.Default.Launch,
+                iconTint = colors.primary,
+                isTop = isTop, isBottom = isBottom,
+                onClick = onOpenProject,
+                showArrow = true
+            )
+            else -> MxSettingsItem(
+                title = "重看引导页",
+                subtitle = "重新查看新功能指引",
+                icon = Icons.Default.PlayArrow,
+                iconTint = colors.primary,
+                isTop = isTop, isBottom = isBottom,
+                onClick = onReplayOnboarding,
+                showArrow = true
+            )
+        }
+    }
+
+    Spacer(Modifier.height(24.dp))
+    Text(
+        text = "开源、自由、持续打磨",
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.onSurfaceVariant.copy(alpha = 0.7f),
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+    )
+}
+
 @Composable
 private fun AppearanceContent(
     themeMode: String,
@@ -1464,8 +1649,6 @@ private fun AppearanceContent(
     largeScreenMode: String,
     liquidGlassEnabled: Boolean,
     motionIntensity: Float,
-    backgroundBlur: Float = DEFAULT_CHAT_BACKGROUND_BLUR,
-    onBackgroundBlur: (Float) -> Unit = {},
     onTheme: () -> Unit,
     onLoadingStyle: () -> Unit,
     onBubble: () -> Unit,
@@ -1500,25 +1683,14 @@ private fun AppearanceContent(
     }
 
     MxGroupHeader("材质")
-    MxSettingsGroup(count = 2) { index, isTop, isBottom ->
-        when (index) {
-            0 -> MxSettingsItem(
-                title = "液态玻璃",
-                subtitle = if (liquidGlassEnabled) "已开启 · 开关、模糊度与实时预览" else "关闭（使用普通纯色材质）",
-                isTop = isTop, isBottom = false,
-                onClick = onGlassPreview, showArrow = true
-            )
-            else -> MxSliderRow(
-                title = "背景模糊度",
-                value = backgroundBlur,
-                valueRange = 0f..MAX_CHAT_BACKGROUND_BLUR_DP,
-                steps = 39,
-                valueLabel = if (backgroundBlur <= 0f) "关闭" else "${backgroundBlur.roundToInt()} dp",
-                description = "数值越高，背景越柔焦；0 关闭模糊",
-                isTop = false, isBottom = isBottom,
-                onValueChange = onBackgroundBlur
-            )
-        }
+    // 背景模糊度已在「聊天背景」页与背景通透度放在一起，这里不再重复
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        MxSettingsItem(
+            title = "液态玻璃",
+            subtitle = if (liquidGlassEnabled) "已开启 · 开关、模糊度与实时预览" else "关闭（使用普通纯色材质）",
+            isTop = isTop, isBottom = isBottom,
+            onClick = onGlassPreview, showArrow = true
+        )
     }
 
     MxGroupHeader("动效")
@@ -1593,6 +1765,8 @@ private fun MessageContent(
     onOpenScreenshotSettings: () -> Unit = {},
     launchAnimationStyle: String = "scale",
     launchAnimationDuration: Float = 600f,
+    groupShareCardBg: String = "",
+    onOpenGroupShareBg: () -> Unit = {},
     onLaunchAnimationStyle: () -> Unit = {},
     onLaunchAnimationDuration: (Float) -> Unit = {}
 ) {
@@ -1811,6 +1985,26 @@ private fun MessageContent(
             isBottom = isBottom,
             showArrow = true,
             onClick = onOpenScreenshotSettings
+        )
+    }
+
+    MxGroupHeader("群聊分享")
+    MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+        val currentBg = GroupShareCardBg.fromJson(groupShareCardBg)
+        val bgLabel = when {
+            currentBg.preset == "image" || currentBg.imageUri.isNotBlank() -> "自定义图片"
+            currentBg.preset == "color" -> "自定义纯色 ${currentBg.color}"
+            else -> GroupShareCardBg.PRESETS.firstOrNull { it.key == currentBg.preset }?.label ?: "纸白"
+        }
+        MxSettingsItem(
+            title = "群分享名片背景",
+            subtitle = "当前：$bgLabel · 更换并实时预览所有群聊分享图片",
+            icon = Icons.Default.QrCode2,
+            iconTint = colors.primary,
+            isTop = isTop,
+            isBottom = isBottom,
+            showArrow = true,
+            onClick = onOpenGroupShareBg
         )
     }
 
@@ -4383,5 +4577,305 @@ private fun SecretContent(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+}
+
+/**
+ * 群聊分享名片背景设置：预设渐变 / 自定义纯色 / 相册图片，实时用同一套生成器预览。
+ * 所有群聊分享（保存名片、分享名片、外部分享）均读取此配置。
+ */
+@Composable
+private fun GroupShareBgContent(
+    configRaw: String,
+    onSave: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val current = remember(configRaw) { GroupShareCardBg.fromJson(configRaw) }
+    var hexInput by remember(current) {
+        mutableStateOf(if (current.preset == "color") current.color else "#FFFFFF")
+    }
+    var preview by remember { mutableStateOf<Bitmap?>(null) }
+    var generating by remember { mutableStateOf(false) }
+    val themeColors = colors.primaryContainer.toArgb() to colors.secondaryContainer.toArgb()
+
+    val scope = rememberCoroutineScope()
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                // 把相册图片复制到应用私有目录，避免 SAF URI 权限在重启后失效
+                val savedPath = runCatching {
+                    val dir = File(context.filesDir, "group_share_bg").apply { mkdirs() }
+                    val file = File(dir, "bg.png")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(file).use { out -> input.copyTo(out) }
+                    } ?: return@runCatching null
+                    file.absolutePath
+                }.getOrNull()
+                val path = savedPath ?: runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                    uri.toString()
+                }.getOrNull()
+                withContext(Dispatchers.Main) {
+                    if (path.isNullOrBlank()) {
+                        UnoToast.show("背景图片读取失败")
+                    } else {
+                        onSave(
+                            current.copy(preset = "image", imageUri = path).toJson()
+                        )
+                        UnoToast.show("已更换为背景图片")
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(configRaw, themeColors) {
+        generating = true
+        preview = buildGroupShareCard(
+            context = context,
+            groupName = "糖味堂-闲聊",
+            groupId = "418769995",
+            avatarUrl = "",
+            qrContent = "https://yhfx.jwznb.com/share?key=demo&ts=0",
+            bg = current,
+            themeColors = themeColors
+        )
+        generating = false
+    }
+
+    // 注意：SettingsSubPage 的外层已包 verticalScroll，此处不能再嵌套滚动，
+    // 否则内层 verticalScroll 会拿到无限高度约束并抛 IllegalStateException 闪退。
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "实时预览",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onSurface
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(squircleShape(24.dp))
+                .background(colors.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            val bmp = preview
+            when {
+                bmp != null -> Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "群分享名片预览",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                generating -> Column(
+                    modifier = Modifier.padding(vertical = 56.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        color = colors.primary,
+                        strokeWidth = 2.5.dp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "正在生成预览…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+                else -> Text(
+                    text = "预览生成失败",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                    modifier = Modifier.padding(vertical = 48.dp)
+                )
+            }
+        }
+        Text(
+            text = "所有群聊分享（保存名片、分享名片、外部分享）都会使用这一格式与背景；动态头像自动截取第一帧。",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant
+        )
+
+        MxGroupHeader("预设背景")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            GroupShareCardBg.PRESETS.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { preset ->
+                        val selected = current.preset == preset.key
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(squircleShape(16.dp))
+                                .background(colors.surfaceContainerHigh)
+                                .border(
+                                    width = if (selected) 2.dp else 0.5.dp,
+                                    color = if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.5f),
+                                    shape = squircleShape(16.dp)
+                                )
+                                .clickable {
+                                    onSave(GroupShareCardBg(preset = preset.key).toJson())
+                                }
+                                .padding(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color(preset.top), Color(preset.bottom))
+                                        )
+                                    )
+                                    .border(
+                                        0.5.dp,
+                                        colors.outlineVariant.copy(alpha = 0.4f),
+                                        RoundedCornerShape(10.dp)
+                                    )
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = if (selected) "${preset.label}  ✓" else preset.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) colors.primary else colors.onSurface
+                            )
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+
+        MxGroupHeader("自定义纯色")
+        MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .clip(settingsItemShape(isTop, isBottom))
+                    .background(colors.surfaceContainerHigh)
+                    .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.5f), settingsItemShape(isTop, isBottom))
+                    .padding(horizontal = 16.dp)
+            ) {
+                Text(
+                    text = "快捷色板",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    listOf("#FFFFFF", "#FFF3E0", "#E3F2FD", "#E8DEF8", "#D7CCC8", "#1E2430", "#2E1F3D")
+                        .forEach { hex ->
+                            val selected = current.preset == "color" && current.color.equals(hex, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(android.graphics.Color.parseColor(hex)))
+                                    .border(
+                                        width = if (selected) 2.dp else 0.5.dp,
+                                        color = if (selected) colors.primary else colors.outlineVariant,
+                                        shape = CircleShape
+                                    )
+                                    .clickable {
+                                        hexInput = hex
+                                        onSave(GroupShareCardBg(preset = "color", color = hex).toJson())
+                                    }
+                            )
+                        }
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = hexInput,
+                    onValueChange = { hexInput = it },
+                    label = { Text("HEX 颜色，如 #E8DEF8") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                MochiButton(
+                    onClick = {
+                        val hex = hexInput.trim()
+                        val valid = runCatching { android.graphics.Color.parseColor(hex) }.isSuccess
+                        if (valid) {
+                            onSave(GroupShareCardBg(preset = "color", color = hex).toJson())
+                            UnoToast.show("已应用自定义颜色")
+                        } else {
+                            UnoToast.show("请输入有效的 HEX 颜色")
+                        }
+                    },
+                    style = MochiButtonStyle.Tonal,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("应用颜色") }
+            }
+        }
+
+        MxGroupHeader("自定义图片")
+        MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+            MxSettingsItem(
+                title = "从相册选择背景图片",
+                subtitle = "图片将裁剪铺满名片，通透度与模糊度可在下方调节",
+                icon = Icons.Default.Image,
+                iconTint = colors.primary,
+                isTop = isTop,
+                isBottom = isBottom,
+                showArrow = true,
+                onClick = { pickImage.launch("image/*") }
+            )
+        }
+
+        MxGroupHeader("背景调节")
+        MxSettingsGroup(count = 2) { index, isTop, isBottom ->
+            when (index) {
+                0 -> MxSliderRow(
+                    title = "背景通透度",
+                    value = current.opacity,
+                    valueRange = 0f..1f,
+                    steps = 9,
+                    valueLabel = "${(current.opacity * 100).roundToInt()}%",
+                    description = "仅对自定义图片生效；越高越清晰，0% 几乎完全遮罩",
+                    isTop = isTop,
+                    isBottom = false,
+                    onValueChange = { onSave(current.copy(opacity = it).toJson()) }
+                )
+                else -> MxSliderRow(
+                    title = "背景模糊度",
+                    value = current.blur,
+                    valueRange = 0f..GroupShareCardBg.MAX_BLUR_DP,
+                    steps = 39,
+                    valueLabel = if (current.blur <= 0f) "关闭" else "${current.blur.roundToInt()} dp",
+                    description = "仅对自定义图片生效；越高越柔焦，0 关闭模糊",
+                    isTop = false,
+                    isBottom = isBottom,
+                    onValueChange = { onSave(current.copy(blur = it).toJson()) }
+                )
+            }
+        }
+
+        MxSettingsGroup(count = 1) { _, isTop, isBottom ->
+            MxSettingsItem(
+                title = "恢复默认纸白背景",
+                subtitle = "回到最初的白底名片样式",
+                isTop = isTop,
+                isBottom = isBottom,
+                onClick = {
+                    onSave(GroupShareCardBg().toJson())
+                    UnoToast.show("已恢复默认背景")
+                }
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
 }
 

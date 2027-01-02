@@ -192,6 +192,7 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -201,6 +202,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -443,7 +445,11 @@ fun ChatScreen(
         showSender = showSenderName
     )
 
-    var input by rememberSaveable { mutableStateOf("") }
+    // 输入框内容用 TextFieldValue 持有：@ 昵称 / 插入表情后能把光标精确放到追加文本之后。
+    // 必须显式指定 TextFieldValue.Saver（它未实现 Parcelable，默认 autoSaver 会在状态保存时崩溃）。
+    var input by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(""))
+    }
     val inputFocusRequester = remember { FocusRequester() }
     var focusInputToken by remember { mutableIntStateOf(0) }
     // 当前发送格式：普通文本 / Markdown / HTML（长按发送按钮可切换，对齐 Murexide）
@@ -504,8 +510,13 @@ fun ChatScreen(
         onMention = { msg ->
             val name = msg.sender.name
             if (name.isBlank()) return@MessageMenuHandlers
-            val prefix = if (input.isEmpty() || input.last().isWhitespace()) "" else " "
-            input = "$input$prefix@$name "
+            val prefix = if (input.text.isEmpty() || input.text.last().isWhitespace()) "" else " "
+            // 追加「@昵称 」并把光标放在昵称后面的空格之后，可直接继续输入
+            val newText = "${input.text}$prefix@$name "
+            input = TextFieldValue(
+                text = newText,
+                selection = TextRange(newText.length)
+            )
             editingMsg = null
             quoteTarget = null
             inputContentType = MessageType.TEXT
@@ -518,7 +529,10 @@ fun ChatScreen(
             UnoToast.show("已复制")
         },
         onEdit = { msg ->
-            input = msg.content.text
+            input = TextFieldValue(
+                text = msg.content.text,
+                selection = TextRange(msg.content.text.length)
+            )
             editingMsg = msg
             quoteTarget = null
             inputContentType = when (msg.contentType) {
@@ -586,8 +600,8 @@ fun ChatScreen(
 
     // 发送：短按恒发纯文本；长按格式菜单可指定 Markdown / HTML；编辑消息默认沿用原格式
     val doSend = { formatOverride: Int? ->
-        val text = input
-        input = ""
+        val text = input.text
+        input = TextFieldValue("")
         val editing = editingMsg
         val contentType = formatOverride ?: inputContentType
         if (editing != null) {
@@ -962,7 +976,11 @@ fun ChatScreen(
                         shrinkVertically(tween(220, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
             ) {
                 ExpressionPanel(
-                    onPickExpression = { code -> input = input + code },
+                    onPickExpression = { code ->
+                        // 插入表情码后把光标放在追加内容之后，避免光标跳回行首
+                        val newText = input.text + code
+                        input = TextFieldValue(newText, TextRange(newText.length))
+                    },
                     onSendSticker = { key, url ->
                         viewModel.sendStickerImage(key, url)
                         showExpressionPicker = false
@@ -1639,6 +1657,12 @@ private fun MessageList(
                         openProfile(msg.sender.id, msg.sender.name, msg.sender.avatarUrl)
                     }
                 },
+                // 群聊长按悬浮头像直接 @ 对方，与行内头像、长按消息保持一致
+                onAvatarLongClick = { msg ->
+                    if (!msg.isOutgoing && messageMenuHandlers.canMention) {
+                        messageMenuHandlers.onMention(msg)
+                    }
+                },
                 modifier = Modifier.matchParentSize()
             )
         }
@@ -1907,7 +1931,11 @@ private fun MessageRow(
                                 message.sender.avatarUrl
                             )
                         }
-                    }
+                    },
+                    // 群聊长按头像直接 @ 对方（对齐长按消息 @TA）
+                    onLongClick = if (messageMenuHandlers.canMention) {
+                        { messageMenuHandlers.onMention(message) }
+                    } else null
                 )
             } else {
                 Spacer(Modifier.width(AvatarSize + 8.dp))
@@ -2016,12 +2044,14 @@ private fun MessageRow(
  * Uno 原创行内头像：有地址显示真实头像（保留动态头像能力），
  * 无地址时用「珊瑚红（对方）/ 紫色（自己）+ 名字首字」兜底。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun InlineAvatar(
     url: String,
     label: String,
     modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     // 无头像时不再用彩色底 + 首字，改为中性默认人形图标；
@@ -2031,7 +2061,14 @@ internal fun InlineAvatar(
             .size(AvatarSize)
             .clip(CircleShape)
             .background(colors.surfaceContainerHighest)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null || onLongClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = { onClick?.invoke() },
+                        onLongClick = { onLongClick?.invoke() }
+                    )
+                } else Modifier
+            ),
         contentAlignment = Alignment.Center
     ) {
         if (url.isNotBlank()) {
@@ -3559,8 +3596,8 @@ private fun MessageButtonChip(
 @Composable
 private fun ChatInputBar(
     modifier: Modifier = Modifier,
-    value: String,
-    onValueChange: (String) -> Unit,
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
     onSendWithFormat: (Int) -> Unit,
     onPickMedia: () -> Unit,
@@ -3580,7 +3617,7 @@ private fun ChatInputBar(
 ) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
-    val hasText = value.isNotEmpty()
+    val hasText = value.text.isNotEmpty()
     val isEditing = editingTarget != null
     // 有引用/编辑提示条时，输入胶囊与上方提示条连通：顶部圆角收平、贴合无断层
     val hasCompanion = quote != null || isEditing
@@ -3707,7 +3744,7 @@ private fun ChatInputBar(
                     .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
                 decorationBox = { innerTextField ->
                     Box(contentAlignment = Alignment.TopStart) {
-                        if (value.isEmpty()) {
+                        if (value.text.isEmpty()) {
                             Text(
                                 text = "输入消息…",
                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),

@@ -36,6 +36,8 @@ import com.uno.yhchat.data.model.EditRecordData
 import com.uno.yhchat.data.model.EditRecordRequest
 import com.uno.yhchat.data.model.EditAvatarRequest
 import com.uno.yhchat.data.model.ChangeInviteCodeRequest
+import com.uno.yhchat.data.model.CreateShareData
+import com.uno.yhchat.data.model.CreateShareRequest
 import com.uno.yhchat.data.model.EditNicknameRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
 import com.uno.yhchat.data.model.GetVerificationCodeRequest
@@ -556,6 +558,13 @@ interface YhchatApiService {
         @Header("token") token: String,
         @Body request: ShareInfoRequest
     ): Response<ApiResponse<ShareInfoData>>
+
+    /** 创建分享链接与二维码卡片（chatType：1 用户 / 2 群聊 / 3 机器人） */
+    @POST("v1/share/create")
+    suspend fun createShare(
+        @Header("token") token: String,
+        @Body request: CreateShareRequest
+    ): Response<ApiResponse<CreateShareData>>
 
     /** 转发消息（+1 即转发到当前会话） */
     @POST("v1/msg/msg-forward")

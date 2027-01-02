@@ -46,11 +46,13 @@ import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,7 +69,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -100,9 +101,6 @@ import com.uno.yhchat.ui.common.ScrollMotionScaffold
 import com.uno.yhchat.ui.common.UnoConfirmDialog
 import com.uno.yhchat.ui.common.UnoMochiSheet
 import com.uno.yhchat.ui.common.UnoToast
-import com.uno.yhchat.ui.common.matchedGeometry
-import com.uno.yhchat.ui.common.matchedGeometryAnchor
-import com.uno.yhchat.ui.common.rememberAnchorDockProgress
 import com.uno.yhchat.ui.common.rememberPageScrollState
 import com.uno.yhchat.ui.common.settingsSquircleShape
 import com.uno.yhchat.ui.common.squircleShape
@@ -120,7 +118,6 @@ import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.list.MochiListRow
 
-private object GroupNameAnchor
 private val GroupCardRadius = 28.dp
 private val GroupActionRadius = 28.dp
 
@@ -145,6 +142,7 @@ fun GroupInfoScreen(
     var showInviteSheet by remember { mutableStateOf(false) }
     var showBotsSheet by remember { mutableStateOf(false) }
     var showTagsSheet by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(groupId) {
         loading = true
@@ -215,6 +213,7 @@ fun GroupInfoScreen(
             onInvite = { showInviteSheet = true },
             onOpenBots = { showBotsSheet = true },
             onOpenTags = { showTagsSheet = true },
+            onShare = { showShareSheet = true },
             onExit = { showExitDialog = true },
             modifier = modifier
         )
@@ -249,6 +248,14 @@ fun GroupInfoScreen(
         onDismiss = { showTagsSheet = false },
         onSessionExpired = onSessionExpired
     )
+    GroupShareSheet(
+        visible = showShareSheet,
+        groupId = groupId,
+        groupName = name,
+        avatarUrl = avatar,
+        onDismiss = { showShareSheet = false },
+        onSessionExpired = onSessionExpired
+    )
 }
 
 @Composable
@@ -265,6 +272,7 @@ private fun GroupInfoContent(
     onInvite: () -> Unit,
     onOpenBots: () -> Unit,
     onOpenTags: () -> Unit,
+    onShare: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -275,7 +283,6 @@ private fun GroupInfoContent(
     val headerThreshold = with(density) { 128.dp.toPx() }
     val headerGone by remember { derivedStateOf { scrollState.value > headerThreshold } }
     val page = rememberPageScrollState()
-    val nameDock = rememberAnchorDockProgress(GroupNameAnchor, page = page)
     val displayName = name.ifBlank { "群聊" }
 
     fun copy(value: String) {
@@ -305,9 +312,7 @@ private fun GroupInfoContent(
                 color = colors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .matchedGeometry(GroupNameAnchor, nameDock)
+                modifier = Modifier.weight(1f)
             )
         }
     ) {
@@ -331,37 +336,38 @@ private fun GroupInfoContent(
                     .background(colors.surfaceContainerLow)
                     .padding(20.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(88.dp)
+                            .size(76.dp)
                             .clip(CircleShape)
                             .background(colors.surfaceContainerHighest),
                         contentAlignment = Alignment.Center
                     ) {
                         if (avatar.isNotBlank()) {
-                            RemoteAvatar(url = avatar, size = 88.dp, contentDescription = displayName)
+                            RemoteAvatar(url = avatar, size = 76.dp, contentDescription = displayName)
                         } else {
                             Icon(
                                 Icons.Default.People,
                                 contentDescription = null,
                                 tint = colors.primary,
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(36.dp)
                             )
                         }
                     }
-                    Spacer(Modifier.width(18.dp))
+                    Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = displayName,
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .matchedGeometryAnchor(GroupNameAnchor)
-                                .graphicsLayer { alpha = 0f }
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(4.dp))
                         Row(
@@ -397,6 +403,22 @@ private fun GroupInfoContent(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(
+                        onClick = onShare,
+                        modifier = Modifier
+                            .align(Alignment.Top)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = "分享群聊",
+                            tint = colors.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
                 if (intro != null) {
@@ -953,7 +975,7 @@ private fun GroupTagsSheet(
 }
 
 @Composable
-private fun GroupSheetHeader(
+internal fun GroupSheetHeader(
     title: String,
     subtitle: String,
     onDismiss: () -> Unit

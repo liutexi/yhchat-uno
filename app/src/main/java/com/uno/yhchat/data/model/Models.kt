@@ -522,6 +522,21 @@ data class DraftListData(
 data class ShareInfoRequest(val key: String = "", val ts: String = "")
 
 @Serializable
+data class CreateShareRequest(
+    val chatId: String = "",
+    val chatType: Int = 2,
+    val chatName: String = ""
+)
+
+@Serializable
+data class CreateShareData(
+    val imageKey: String = "",
+    val key: String = "",
+    val shareUrl: String = "",
+    val ts: Long = 0L
+)
+
+@Serializable
 data class ShareInfoData(
     val share: ShareInfo? = null
 )

@@ -134,6 +134,8 @@ class SettingsDataStore(private val context: Context) {
         // 应用启动动画：样式（scale/fade/slide_up/none）与时长（毫秒）
         private val KEY_LAUNCH_ANIMATION_STYLE = stringPreferencesKey("launch_animation_style")
         private val KEY_LAUNCH_ANIMATION_DURATION = floatPreferencesKey("launch_animation_duration")
+        // 群聊分享名片背景配置（JSON：preset / color / imageUri）
+        private val KEY_GROUP_SHARE_CARD_BG = stringPreferencesKey("group_share_card_bg")
     }
 
     /** 新人引导是否已完成；默认 false（首次登录需展示） */
@@ -625,6 +627,15 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setThemeMode(mode: String) {
         cachedThemeMode = mode
         context.settingsStore.edit { it[KEY_THEME_MODE] = mode }
+    }
+
+    /** 群聊分享名片背景配置（JSON 字符串），空 = 默认纸白 */
+    val groupShareCardBgFlow: Flow<String> = context.settingsStore.data.map {
+        it[KEY_GROUP_SHARE_CARD_BG] ?: ""
+    }
+
+    suspend fun setGroupShareCardBg(config: String) {
+        context.settingsStore.edit { it[KEY_GROUP_SHARE_CARD_BG] = config }
     }
 
     /** 主题种子色（ARGB Long）；0L 表示 Uno 内置紫色配色 */

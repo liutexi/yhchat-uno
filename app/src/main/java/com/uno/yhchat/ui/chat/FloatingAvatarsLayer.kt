@@ -48,6 +48,7 @@ internal fun FloatingAvatarsLayer(
     myAvatarUrl: String,
     showMyAvatar: Boolean,
     onAvatarClick: (ChatMessage) -> Unit,
+    onAvatarLongClick: ((ChatMessage) -> Unit)? = null,
     modifier: Modifier = Modifier,
     avatarSize: Dp = 36.dp
 ) {
@@ -56,6 +57,7 @@ internal fun FloatingAvatarsLayer(
     var layerTopPx by remember { mutableFloatStateOf(0f) }
     val avatarSizePx = with(density) { avatarSize.toPx() }
     val currentOnClick by rememberUpdatedState(onAvatarClick)
+    val currentOnLongClick by rememberUpdatedState(onAvatarLongClick)
 
     val placements by remember(
         items, anchors, composerHeightPx, listHeightPx, layerTopPx, showMyAvatar, avatarSizePx
@@ -84,7 +86,8 @@ internal fun FloatingAvatarsLayer(
                     placement = placement,
                     myAvatarUrl = myAvatarUrl,
                     avatarSize = avatarSize,
-                    onClick = currentOnClick
+                    onClick = currentOnClick,
+                    onLongClick = { currentOnLongClick?.invoke(it) }
                 )
             }
         }
@@ -96,7 +99,8 @@ private fun BoxScope.FloatingAvatar(
     placement: FloatingAvatarPlacement,
     myAvatarUrl: String,
     avatarSize: Dp,
-    onClick: (ChatMessage) -> Unit
+    onClick: (ChatMessage) -> Unit,
+    onLongClick: (ChatMessage) -> Unit
 ) {
     val message = placement.message
     val url = if (placement.isMine) {
@@ -113,7 +117,8 @@ private fun BoxScope.FloatingAvatar(
         InlineAvatar(
             url = url,
             label = if (placement.isMine) "我" else message.sender.name,
-            onClick = { onClick(message) }
+            onClick = { onClick(message) },
+            onLongClick = { onLongClick(message) }
         )
     }
 }
