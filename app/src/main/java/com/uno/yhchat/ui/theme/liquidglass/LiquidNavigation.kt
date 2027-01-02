@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -87,16 +86,13 @@ fun LiquidBottomTabs(
     content: @Composable (index: Int, selected: Boolean, overlayPass: Boolean) -> Unit,
 ) {
     val blurScale = LocalLiquidGlassBlur.current
-    val isLightTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val containerColor = if (isLightTheme) {
-        Color(0xFFFAFAFA).copy(alpha = 0.6f)
-    } else {
-        Color(0xFF121212).copy(alpha = 0.6f)
-    }
+    val scheme = MaterialTheme.colorScheme
+    // 玻璃底栏表面取主题容器色，跟随种子色与动态取色，不再固定黑白
+    val containerColor = scheme.surfaceContainer.copy(alpha = 0.62f)
     val navigationContentColor = liquidGlassContentColor(
-        preferredColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        preferredColor = scheme.onSurfaceVariant,
         glassColor = containerColor,
-        backgroundColor = MaterialTheme.colorScheme.background,
+        backgroundColor = scheme.background,
     )
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -309,8 +305,7 @@ fun LiquidBottomTabs(
                     },
                     onDrawSurface = {
                         drawRect(
-                            if (isLightTheme) Color.Black.copy(alpha = 0.1f)
-                            else Color.White.copy(alpha = 0.1f),
+                            scheme.onSurface.copy(alpha = 0.10f),
                             alpha = 1f - dragAnimation.pressProgress,
                         )
                         drawRect(Color.Black.copy(alpha = 0.03f * dragAnimation.pressProgress))

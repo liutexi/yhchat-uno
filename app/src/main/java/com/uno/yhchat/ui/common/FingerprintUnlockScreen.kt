@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.uno.yhchat.data.local.NfcCard
 import java.util.concurrent.atomic.AtomicBoolean
+import com.uno.yhchat.ui.theme.globalPageBackgroundModifier
 
 /** 检测设备是否具备可用的生物识别（强安全级别） */
 fun canUseBiometric(context: Context): Boolean =
@@ -116,9 +117,7 @@ fun FingerprintUnlockScreen(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background),
+        modifier = modifier.then(globalPageBackgroundModifier()),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -272,9 +271,7 @@ fun UnoUnlockScreen(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background),
+        modifier = modifier.then(globalPageBackgroundModifier()),
         contentAlignment = Alignment.Center
     ) {
         Column(

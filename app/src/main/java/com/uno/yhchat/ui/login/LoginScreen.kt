@@ -88,6 +88,7 @@ import com.uno.yhchat.ui.common.BrandLogo
 import ui.feice.mochi.effect.content.MochiBlurRevealText
 import ui.feice.mochi.effect.content.MochiBlurRevealUnit
 import ui.feice.mochi.effect.content.MochiBlurText
+import com.uno.yhchat.ui.theme.globalPageBackgroundModifier
 
 /**
  * 登录界面。
@@ -145,8 +146,7 @@ fun LoginScreen(
 
     Box(
         modifier = modifier
-            .fillMaxSize()
-            .background(colors.background)
+            .then(globalPageBackgroundModifier())
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding(),

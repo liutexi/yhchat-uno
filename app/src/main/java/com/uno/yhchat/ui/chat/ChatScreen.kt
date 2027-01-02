@@ -2569,8 +2569,8 @@ private fun SenderHeader(
             overflow = TextOverflow.Ellipsis
         )
         if (roleLabel != null) {
-            val ownerColor = Color(0xFFF5A524)
-            val roleColor = if (roleLabel == "群主") ownerColor else colors.primary
+            // 群主标识用主题第三色，跟随种子色与动态取色
+            val roleColor = if (roleLabel == "群主") colors.tertiary else colors.primary
             SenderTagChip(
                 text = roleLabel,
                 containerColor = roleColor.copy(alpha = 0.2f),

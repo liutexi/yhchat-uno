@@ -1,13 +1,10 @@
 // ============================================================
 // Uno — Theme.kt
-// Material 3 Expressive 风格：紫色深色主题，强制 Dark。
-// 只用官方 material3 组件，不依赖第三方主题库。
+// Material 3 Expressive 风格，支持跟随系统 / 浅色 / 深色。
 // ============================================================
 package com.uno.yhchat.ui.theme
 
 import android.app.Activity
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -20,12 +17,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -34,18 +27,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import ui.feice.mochi.effect.content.MochiThemeRevealHost
-import ui.feice.mochi.effect.content.MochiThemeRevealState
-import ui.feice.mochi.effect.content.rememberMochiThemeRevealState
 import ui.feice.mochi.theme.LocalMochiTonalSurfaces
 import ui.feice.mochi.theme.MochiHostTheme
-import ui.feice.mochi.theme.animateMochiColorScheme
 import ui.feice.mochi.theme.defaultMotionScheme
 import ui.feice.mochi.theme.defaultShapes
 import ui.feice.mochi.theme.defaultTextStyles
-
-/** 主题切换揭示动效状态；设置页在切换深浅色时从点击位置展开新主题 */
-val LocalUnoThemeReveal = staticCompositionLocalOf<MochiThemeRevealState?> { null }
 
 // 形状：统一 4dp 小圆角，保持几何感
 private val UnoShapes = Shapes(
@@ -102,76 +88,6 @@ private fun unoTypography(fontFamily: FontFamily?, fontScale: Float): Typography
 }
 
 /**
- * 主题切换柔和过渡：用单个进度动画在「起始配色」和「目标配色」间插值。
- * Uno 的两套配色是稳定单例，故用引用相等判断是否发生变化。
- */
-@Composable
-private fun animateColorScheme(target: ColorScheme, durationMs: Int): ColorScheme {
-    var from by remember { mutableStateOf(target) }
-    var to by remember { mutableStateOf(target) }
-    val progress = remember { Animatable(1f) }
-
-    LaunchedEffect(target) {
-        if (target !== to) {
-            // 若上一次动画未结束，from 取当前插值结果，避免跳变
-            if (progress.value < 1f) from = lerpColorScheme(from, to, progress.value)
-            to = target
-            progress.snapTo(0f)
-            if (durationMs <= 0) {
-                progress.snapTo(1f)
-                from = target
-            } else {
-                progress.animateTo(1f, animationSpec = tween(durationMs))
-                from = target
-            }
-        }
-    }
-
-    val fraction = progress.value
-    return if (fraction >= 1f) to else lerpColorScheme(from, to, fraction)
-}
-
-/** 逐字段线性插值两套配色（Color 分量 lerp）。 */
-private fun lerpColorScheme(a: ColorScheme, b: ColorScheme, f: Float): ColorScheme = a.copy(
-    primary = lerp(a.primary, b.primary, f),
-    onPrimary = lerp(a.onPrimary, b.onPrimary, f),
-    primaryContainer = lerp(a.primaryContainer, b.primaryContainer, f),
-    onPrimaryContainer = lerp(a.onPrimaryContainer, b.onPrimaryContainer, f),
-    inversePrimary = lerp(a.inversePrimary, b.inversePrimary, f),
-    secondary = lerp(a.secondary, b.secondary, f),
-    onSecondary = lerp(a.onSecondary, b.onSecondary, f),
-    secondaryContainer = lerp(a.secondaryContainer, b.secondaryContainer, f),
-    onSecondaryContainer = lerp(a.onSecondaryContainer, b.onSecondaryContainer, f),
-    tertiary = lerp(a.tertiary, b.tertiary, f),
-    onTertiary = lerp(a.onTertiary, b.onTertiary, f),
-    tertiaryContainer = lerp(a.tertiaryContainer, b.tertiaryContainer, f),
-    onTertiaryContainer = lerp(a.onTertiaryContainer, b.onTertiaryContainer, f),
-    background = lerp(a.background, b.background, f),
-    onBackground = lerp(a.onBackground, b.onBackground, f),
-    surface = lerp(a.surface, b.surface, f),
-    onSurface = lerp(a.onSurface, b.onSurface, f),
-    surfaceVariant = lerp(a.surfaceVariant, b.surfaceVariant, f),
-    onSurfaceVariant = lerp(a.onSurfaceVariant, b.onSurfaceVariant, f),
-    surfaceTint = lerp(a.surfaceTint, b.surfaceTint, f),
-    inverseSurface = lerp(a.inverseSurface, b.inverseSurface, f),
-    inverseOnSurface = lerp(a.inverseOnSurface, b.inverseOnSurface, f),
-    error = lerp(a.error, b.error, f),
-    onError = lerp(a.onError, b.onError, f),
-    errorContainer = lerp(a.errorContainer, b.errorContainer, f),
-    onErrorContainer = lerp(a.onErrorContainer, b.onErrorContainer, f),
-    outline = lerp(a.outline, b.outline, f),
-    outlineVariant = lerp(a.outlineVariant, b.outlineVariant, f),
-    scrim = lerp(a.scrim, b.scrim, f),
-    surfaceDim = lerp(a.surfaceDim, b.surfaceDim, f),
-    surfaceBright = lerp(a.surfaceBright, b.surfaceBright, f),
-    surfaceContainerLowest = lerp(a.surfaceContainerLowest, b.surfaceContainerLowest, f),
-    surfaceContainerLow = lerp(a.surfaceContainerLow, b.surfaceContainerLow, f),
-    surfaceContainer = lerp(a.surfaceContainer, b.surfaceContainer, f),
-    surfaceContainerHigh = lerp(a.surfaceContainerHigh, b.surfaceContainerHigh, f),
-    surfaceContainerHighest = lerp(a.surfaceContainerHighest, b.surfaceContainerHighest, f)
-)
-
-/**
  * Uno 应用主题。
  *
  * @param themeMode "dark"（默认）/ "light" / "system"，来自设置页，持久化在 DataStore。
@@ -215,62 +131,68 @@ fun UnoTheme(
         tonalSurfaces = tonalSurfaces
     )
     val mochiScheme = unoMochiColorScheme(controller, dark)
-    val targetScheme = mochiScheme.toUnoMaterialColorScheme()
-    // 深/浅色与种子色切换时对整套配色做插值，柔和过渡而非瞬间跳变
-    val colorScheme = animateColorScheme(targetScheme, themeTransitionMs)
-    val animatedMochiScheme = animateMochiColorScheme(mochiScheme, themeTransitionMs > 0)
+    val colorScheme = mochiScheme.toUnoMaterialColorScheme()
+    // 直接按当前 dark 计算配色：不经过任何中间动画状态，避免揭示动画/插值动画
+    // 捕获异常时把旧深浅色画面永久冻结，导致切换「看起来没反应」。
+    LaunchedEffect(themeMode, dark) {
+        android.util.Log.d(
+            "UnoTheme",
+            "themeMode=$themeMode dark=$dark bg=#${Integer.toHexString(colorScheme.background.toArgb())}"
+        )
+    }
     // 普通材质毛玻璃（haze）在 API<31 的降级截图缓存，按主题生命周期保持
     val legacyBlurRegistry = remember { LegacyBlurRegistry() }
-    // 深浅模式切换的圆形揭示动效（Mochi 主题切换）
-    val themeReveal = rememberMochiThemeRevealState()
 
-    MochiThemeRevealHost(themeReveal) {
-        val view = LocalView.current
-        if (!view.isInEditMode) {
-            SideEffect {
-                val window = (view.context as? Activity)?.window ?: return@SideEffect
-                window.statusBarColor = colorScheme.background.toArgb()
-                window.navigationBarColor = colorScheme.background.toArgb()
-                // 浅色主题下状态栏图标要变深，否则白底白字看不见
-                WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            // 全页边到边：状态栏 / 导航栏透明，让全局背景与页面底色一直铺到屏幕边缘，
+            // 同时主题级的深浅图标适配保留（浅色主题深色图标，深色主题浅色图标）
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.statusBarColor = Color.Transparent.toArgb()
+            window.navigationBarColor = Color.Transparent.toArgb()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+            }
+            // 浅色主题下状态栏图标要变深，否则白底白字看不见
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
+
+    val typography = remember(fontFamily, fontScale) { unoTypography(fontFamily, fontScale) }
+    MaterialTheme(
+        colorScheme = colorScheme,
+        shapes = UnoShapes,
+        typography = typography,
+        content = {
+            // 把 Mochi 主题令牌挂到 Uno 根部，所有 Mochi 组件跟随 Uno 主题色与深浅色
+            MochiHostTheme(
+                colors = mochiScheme,
+                textStyles = defaultTextStyles(),
+                shapes = defaultShapes(),
+                motionScheme = defaultMotionScheme(),
+                contentColor = colorScheme.onBackground,
+                textStyle = typography.bodyLarge
+            ) {
+                // 液态玻璃材质：轮廓样式、模糊倍率、高级材质开关
+                CompositionLocalProvider(
+                    // 根节点没有 Surface，这里统一提供内容色，避免深色下默认黑字
+                    LocalContentColor provides colorScheme.onBackground,
+                    LocalMaterialOutline provides MaterialOutline.STROKE,
+                    LocalAdvancedMaterialsEnabled provides true,
+                    LocalLegacyBlurRegistry provides legacyBlurRegistry,
+                    LocalLiquidGlassBlur provides glassBlur,
+                    LocalMochiTonalSurfaces provides tonalSurfaces
+                ) {
+                    content()
                 }
             }
         }
-
-        val typography = remember(fontFamily, fontScale) { unoTypography(fontFamily, fontScale) }
-        MaterialTheme(
-            colorScheme = colorScheme,
-            shapes = UnoShapes,
-            typography = typography,
-            content = {
-                // 把 Mochi 主题令牌挂到 Uno 根部，所有 Mochi 组件跟随 Uno 主题色与深浅色
-                MochiHostTheme(
-                    colors = animatedMochiScheme,
-                    textStyles = defaultTextStyles(),
-                    shapes = defaultShapes(),
-                    motionScheme = defaultMotionScheme(),
-                    contentColor = colorScheme.onBackground,
-                    textStyle = typography.bodyLarge
-                ) {
-                    // 液态玻璃材质：轮廓样式、模糊倍率、高级材质开关
-                    CompositionLocalProvider(
-                        // 根节点没有 Surface，这里统一提供内容色，避免深色下默认黑字
-                        LocalContentColor provides colorScheme.onBackground,
-                        LocalMaterialOutline provides MaterialOutline.STROKE,
-                        LocalAdvancedMaterialsEnabled provides true,
-                        LocalLegacyBlurRegistry provides legacyBlurRegistry,
-                        LocalLiquidGlassBlur provides glassBlur,
-                        LocalMochiTonalSurfaces provides tonalSurfaces,
-                        LocalUnoThemeReveal provides themeReveal
-                    ) {
-                        content()
-                    }
-                }
-            }
-        )
-    }
+    )
 }
 
 /** 主题模式取值，设置页与主题共用，避免各写各的字符串 */

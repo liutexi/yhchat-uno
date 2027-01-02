@@ -661,7 +661,7 @@ private fun Avatar(
             val badgeSize = if (label.length >= 2) 22.dp else 18.dp
             Surface(
                 color = colors.error,
-                contentColor = androidx.compose.ui.graphics.Color.White,
+                contentColor = colors.onError,
                 shape = CircleShape,
                 modifier = Modifier
                     .align(Alignment.TopEnd)

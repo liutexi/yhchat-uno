@@ -78,6 +78,7 @@ import androidx.compose.material.icons.filled.ThumbUp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
+import com.uno.yhchat.ui.theme.globalPageBackgroundModifier
 
 private data class OnboardingPage(
     val eyebrow: String,
@@ -153,8 +154,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .then(globalPageBackgroundModifier())
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {

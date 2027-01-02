@@ -66,11 +66,9 @@ private fun ShimmerSurface(
     // 暗色/亮色主题都能用的两级灰，避免纯平色显得"贴片"
     val baseTop = colors.surfaceContainerHigh
     val baseBottom = colors.surfaceContainerHighest
-    val highlight = if (colors.surface.isLight()) {
-        Color.Black.copy(alpha = 0.025f)
-    } else {
-        Color.White.copy(alpha = 0.04f)
-    }
+    val highlight = colors.onSurface.copy(
+        alpha = if (colors.surface.isLight()) 0.03f else 0.06f
+    )
 
     val transition = rememberInfiniteTransition(label = "skeleton")
     val progress by transition.animateFloat(

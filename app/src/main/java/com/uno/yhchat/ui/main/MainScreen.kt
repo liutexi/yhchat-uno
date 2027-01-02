@@ -94,7 +94,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -1143,16 +1142,16 @@ private fun FloatingNavBar(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val isLight = colors.background.luminance() > 0.5f
     val tabItems = remember(items) {
         items.map { (icon, label, _) ->
             MochiTabItem(label = label, icon = icon, selectedIcon = icon, size = 22.dp)
         }.toImmutableList()
     }
     val tabColors = MochiTabBarDefaults.colors(
-        container = if (isLight) Color(0xFFFAFAFA).copy(alpha = 0.92f) else Color(0xFF1C1C1E).copy(alpha = 0.92f),
-        indicator = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f),
-        selectedContent = colors.onSurface,
+        // 底栏容器与选中指示器跟随主题表面 / 主色，切种子色与 Monet 动态取色时一起联动
+        container = colors.surfaceContainer.copy(alpha = 0.94f),
+        indicator = colors.primary.copy(alpha = 0.16f),
+        selectedContent = colors.primary,
         content = colors.onSurfaceVariant,
         shadow = Color.Black.copy(alpha = 0.16f)
     )

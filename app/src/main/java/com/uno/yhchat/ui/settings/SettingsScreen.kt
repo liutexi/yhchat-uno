@@ -191,7 +191,6 @@ import com.uno.yhchat.ui.theme.materialOutline
 import com.uno.yhchat.ui.theme.materialSource
 import com.uno.yhchat.ui.theme.ThemeMode
 import com.uno.yhchat.ui.common.unoMochiListColors
-import com.uno.yhchat.ui.theme.LocalUnoThemeReveal
 import com.uno.yhchat.ui.theme.unoColorSchemeFor
 import com.uno.yhchat.ui.theme.UnoPrimary
 import com.uno.yhchat.ui.theme.UNO_DEFAULT_SEED_COLOR
@@ -221,12 +220,9 @@ import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiSwitch
-import ui.feice.mochi.effect.content.revealIfShadeChanges
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.picker.MochiSeedPalette
 import ui.feice.mochi.picker.MochiSeedPaletteDefaults
-import ui.feice.mochi.theme.ColorSchemeMode
-import ui.feice.mochi.theme.isDark
 private const val PROJECT_URL = "https://github.com/liutexi/yhchat-uno"
 
 // 页面 id
@@ -324,7 +320,9 @@ fun SettingsScreen(
     val settings = remember { UnoApplication.instance.settingsDataStore }
 
     // 共享设置值（子页面与对话框共用）
-    val themeMode by settings.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
+    val themeMode by settings.themeModeFlow.collectAsState(
+        initial = com.uno.yhchat.data.local.SettingsDataStore.cachedThemeMode
+    )
     val themeSeedColor by settings.themeSeedColorFlow.collectAsState(initial = UNO_DEFAULT_SEED_COLOR)
     val themePaletteStyle by settings.themePaletteStyleFlow.collectAsState(initial = UNO_DEFAULT_PALETTE_STYLE)
     val themeUseWallpaper by settings.themeUseWallpaperFlow.collectAsState(initial = false)
@@ -573,8 +571,6 @@ fun SettingsScreen(
                     title = "主题",
                     onBack = ::popPage
                 ) {
-                    val reveal = LocalUnoThemeReveal.current
-                    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
                     ThemePreviewContent(
                         currentMode = themeMode,
                         seedColor = themeSeedColor,
@@ -585,20 +581,11 @@ fun SettingsScreen(
                         tonalSurfaces = themeTonalSurfaces,
                         backgroundUrl = chatPreviewBackground,
                         onSelect = { mode ->
-                            val fromDark = when (themeMode) {
-                                ThemeMode.LIGHT -> false
-                                ThemeMode.SYSTEM -> systemDark
-                                else -> true
-                            }
-                            val toMode = when (mode) {
-                                ThemeMode.SYSTEM -> ColorSchemeMode.System
-                                ThemeMode.LIGHT -> ColorSchemeMode.Light
-                                else -> ColorSchemeMode.Dark
-                            }
-                            val toDark = toMode.isDark(systemDark)
-                            reveal.revealIfShadeChanges(fromDark, toDark) {
-                                scope.launch { settings.setThemeMode(mode) }
-                            }
+                            // 直接落盘主题模式：不要依赖揭示动画的回调来写入设置，
+                            // 否则动画捕获/播放异常时主题模式永远不会生效。
+                            // 深浅色过渡由 UnoTheme 的 420ms 配色插值统一完成。
+                            android.util.Log.d("UnoTheme", "onSelect mode=$mode")
+                            scope.launch { settings.setThemeMode(mode) }
                         },
                         onSeedChange = { color ->
                             scope.launch {
@@ -2489,11 +2476,11 @@ private fun PreviewChatBackground(
         } else if (fallbackSamples) {
             Box(
                 Modifier.fillMaxSize(0.55f).clip(CircleShape)
-                    .background(Color(0xFF6750A4)).align(Alignment.TopStart)
+                    .background(colors.primary).align(Alignment.TopStart)
             )
             Box(
                 Modifier.fillMaxSize(0.45f).clip(CircleShape)
-                    .background(Color(0xFF00BFA5)).align(Alignment.BottomEnd)
+                    .background(colors.tertiary).align(Alignment.BottomEnd)
             )
         }
     }
@@ -2539,6 +2526,17 @@ private fun ThemePreviewContent(
         onSelect = { onSelect(listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)[it]) },
         items = persistentListOf("跟随系统", "浅色", "深色"),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    )
+    val effectiveDark = when (currentMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        else -> true
+    }
+    Text(
+        text = "当前生效：${if (effectiveDark) "深色" else "浅色"}配色",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
     )
 
     MxGroupHeader("主题颜色")

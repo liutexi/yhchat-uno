@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiDialog
@@ -21,7 +20,7 @@ fun unoMochiDialogColors(): MochiDialogColors {
         container = scheme.surfaceContainerHigh,
         title = scheme.onSurface,
         message = scheme.onSurfaceVariant,
-        scrim = Color.Black.copy(alpha = 0.42f),
+        scrim = scheme.scrim.copy(alpha = 0.42f),
         button = scheme.surfaceContainerHighest,
         buttonContent = scheme.onSurface,
         primary = scheme.primary,

@@ -84,6 +84,28 @@ fun rememberChatBackgroundModel(
 fun pageBackgroundColor(fallback: Color = MaterialTheme.colorScheme.background): Color =
     if (LocalAppBackgroundEnabled.current) fallback.copy(alpha = 1f - LocalChatBackgroundOpacity.current) else fallback
 
+/**
+ * 通用页面根背景：登录 / 注册 / 引导 / 应用锁等不在 MainScreen 叠加层栈里的页面共用。
+ * 启用全局背景时铺同一张背景图（单独模糊，不影响页面文字），再叠一层按通透度计算的页面底色；
+ * 未启用时退化为主题背景色，和普通页面一致。
+ */
+@Composable
+fun globalPageBackgroundModifier(): Modifier {
+    val active = LocalAppBackgroundEnabled.current
+    val url = LocalAppBackgroundUrl.current
+    val backgroundUrl = resolveBackgroundUrl(url).takeIf { active && it.isNotBlank() } ?: ""
+    if (backgroundUrl.isBlank()) {
+        return Modifier.fillMaxSize().background(pageBackgroundColor())
+    }
+    val model = rememberChatBackgroundModel(backgroundUrl, forceTransformation = true)
+    val painter = rememberAsyncImagePainter(model = model)
+    return Modifier
+        .fillMaxSize()
+        .background(MaterialTheme.colorScheme.background)
+        .paint(painter, contentScale = ContentScale.Crop, alpha = 1f)
+        .background(pageBackgroundColor())
+}
+
 /** 云端背景 imgUrl 可能是七牛文件 key，统一补全为可加载的完整地址 */
 fun resolveBackgroundUrl(url: String?): String {
     val raw = url?.trim().orEmpty()

@@ -36,6 +36,12 @@ import com.uno.yhchat.ui.common.MotionConfig
 import com.uno.yhchat.ui.common.UnoToastHost
 import com.uno.yhchat.ui.common.UnoUnlockScreen
 import com.uno.yhchat.ui.common.canUseBiometric
+import com.uno.yhchat.ui.theme.DEFAULT_CHAT_BACKGROUND_BLUR
+import com.uno.yhchat.ui.theme.DEFAULT_CHAT_BACKGROUND_OPACITY
+import com.uno.yhchat.ui.theme.LocalAppBackgroundEnabled
+import com.uno.yhchat.ui.theme.LocalAppBackgroundUrl
+import com.uno.yhchat.ui.theme.LocalChatBackgroundBlur
+import com.uno.yhchat.ui.theme.LocalChatBackgroundOpacity
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.UnoTheme
@@ -67,7 +73,9 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             // 主题模式存 DataStore，改设置后整棵树重组，立刻生效
-            val themeMode by settings.themeModeFlow.collectAsState(initial = "dark")
+            val themeMode by settings.themeModeFlow.collectAsState(
+                initial = com.uno.yhchat.data.local.SettingsDataStore.cachedThemeMode
+            )
             val themeSeedColor by settings.themeSeedColorFlow.collectAsState(
                 initial = com.uno.yhchat.ui.theme.UNO_DEFAULT_SEED_COLOR
             )
@@ -91,13 +99,25 @@ class MainActivity : FragmentActivity() {
             val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
             // 全局毛玻璃采样状态（haze），供普通材质玻璃控件（如设置按钮）跨页面共享
             val hazeState = rememberHazeState()
+            // 全局背景：在根入口提供，登录 / 注册 / 引导 / 应用锁也能与主界面共用同一套背景
+            val backgroundScope by settings.backgroundScopeFlow.collectAsState(initial = "chats")
+            val appBackgroundUrl by settings.appBackgroundUrlFlow.collectAsState(initial = "")
+            val chatBackgroundOpacity by settings.chatBackgroundOpacityFlow
+                .collectAsState(initial = DEFAULT_CHAT_BACKGROUND_OPACITY)
+            val chatBackgroundBlur by settings.chatBackgroundBlurFlow
+                .collectAsState(initial = DEFAULT_CHAT_BACKGROUND_BLUR)
+            val appBackgroundActive = backgroundScope == "all" && appBackgroundUrl.isNotBlank()
             // 启动动画叠加层：首次进入时按「控制 → 启动动画」的样式与时长播放一次
             var launchAnimationSpec by remember { mutableStateOf<Pair<String, Float>?>(null) }
 
             CompositionLocalProvider(
                 LocalLiquidGlassEnabled provides liquidGlassEnabled,
                 LocalMotionConfig provides MotionConfig(motionIntensity),
-                LocalHazeState provides hazeState
+                LocalHazeState provides hazeState,
+                LocalAppBackgroundEnabled provides appBackgroundActive,
+                LocalAppBackgroundUrl provides appBackgroundUrl,
+                LocalChatBackgroundOpacity provides chatBackgroundOpacity,
+                LocalChatBackgroundBlur provides chatBackgroundBlur
             ) {
             // 主题深/浅切换过渡时长随全局动效强度联动；0 = 关闭动效时立即切换
             val themeTransitionMs = (420f * motionIntensity).toInt().coerceAtLeast(0)

@@ -590,7 +590,7 @@ private fun ScreenshotMessageRow(
                     roleLabel?.let { role ->
                         ShotTagChip(
                             text = role,
-                            color = if (role == "群主") Color(0xFFF5A524) else colors.primary
+                            color = if (role == "群主") colors.tertiary else colors.primary
                         )
                     }
                     if (message.sender.type == 3) {

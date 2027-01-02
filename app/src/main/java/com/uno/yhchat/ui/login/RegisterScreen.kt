@@ -84,6 +84,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import com.uno.yhchat.ui.theme.globalPageBackgroundModifier
 
 /**
  * 注册界面。
@@ -135,8 +136,7 @@ fun RegisterScreen(
 
     Box(
         modifier = modifier
-            .fillMaxSize()
-            .background(colors.background)
+            .then(globalPageBackgroundModifier())
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding(),

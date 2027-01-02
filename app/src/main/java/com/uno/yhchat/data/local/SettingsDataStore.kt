@@ -42,6 +42,11 @@ class SettingsDataStore(private val context: Context) {
         var cachedFloatingTopBar: Boolean = false
             private set
 
+        /** 主题模式首帧同步缓存，避免冷启动先渲染深色再跳到浅色 */
+        @Volatile
+        var cachedThemeMode: String = ThemeMode.DARK
+            private set
+
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_THEME_SEED_COLOR = longPreferencesKey("theme_seed_color")
         private val KEY_THEME_PALETTE_STYLE = stringPreferencesKey("theme_palette_style")
@@ -611,11 +616,14 @@ class SettingsDataStore(private val context: Context) {
     }
 
     /** 主题模式流；没设置过时默认深色（Uno 原本就是深色优先） */
-    val themeModeFlow: Flow<String> = context.settingsStore.data.map {
-        it[KEY_THEME_MODE] ?: ThemeMode.DARK
+    val themeModeFlow: Flow<String> = context.settingsStore.data.map { prefs ->
+        val mode = prefs[KEY_THEME_MODE] ?: ThemeMode.DARK
+        cachedThemeMode = mode
+        mode
     }
 
     suspend fun setThemeMode(mode: String) {
+        cachedThemeMode = mode
         context.settingsStore.edit { it[KEY_THEME_MODE] = mode }
     }
 

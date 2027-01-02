@@ -66,6 +66,8 @@ fun ScrollMotionScaffold(
     val statusBarTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
     val statusBar = WindowInsets.statusBars
     val colors = MaterialTheme.colorScheme
+    // 顶部渐隐遮罩跟随全局背景通透度，避免启用全局背景时顶部出现一块不透明纯色
+    val pageScrim = pageBackgroundColor()
     val liquidEnabled = LocalLiquidGlassEnabled.current
     val hazeState = LocalHazeState.current ?: rememberHazeState()
     val liquidBackdrop = if (liquidEnabled) {
@@ -109,9 +111,9 @@ fun ScrollMotionScaffold(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                colors.background.copy(alpha = 0.96f),
-                                colors.background.copy(alpha = 0.96f),
-                                colors.background.copy(alpha = 0f)
+                                pageScrim.copy(alpha = pageScrim.alpha * 0.96f),
+                                pageScrim.copy(alpha = pageScrim.alpha * 0.96f),
+                                pageScrim.copy(alpha = 0f)
                             )
                         )
                     )
