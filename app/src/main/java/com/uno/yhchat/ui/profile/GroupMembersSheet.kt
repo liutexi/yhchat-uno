@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -68,6 +69,8 @@ import com.uno.yhchat.ui.common.Motion
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.UnoToast
 import com.uno.yhchat.ui.common.unoMochiListColors
+import com.uno.yhchat.ui.common.UnoBarBackButton
+import com.uno.yhchat.ui.common.UnoGlassFab
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -258,6 +261,7 @@ internal fun GroupMembersSheet(
                 exit = Motion.tabPushOut(true, slidePx, motionConfig)
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
+            Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier
                     .fillMaxSize()
@@ -269,9 +273,7 @@ internal fun GroupMembersSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
+                    UnoBarBackButton(onBack = onDismiss, navId = "uno.shared.back")
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "群成员",
@@ -287,9 +289,7 @@ internal fun GroupMembersSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    MochiButton(onClick = onInvite, style = MochiButtonStyle.Text) {
-                        Text("邀请成员")
-                    }
+                    Spacer(Modifier.size(48.dp))
                 }
                 Spacer(Modifier.height(6.dp))
 
@@ -411,6 +411,18 @@ internal fun GroupMembersSheet(
                         }
                     }
                 }
+            }
+            // 右下角液态玻璃悬浮按钮：邀请成员
+            UnoGlassFab(
+                onClick = onInvite,
+                icon = Icons.Default.Add,
+                contentDescription = "邀请成员",
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 20.dp),
+                size = 56.dp,
+                surfaceAlpha = 0.36f
+            )
             }
         }
     }

@@ -1,8 +1,8 @@
 package com.uno.yhchat.ui.common
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
@@ -23,6 +24,14 @@ import ui.feice.mochi.effect.metaball.MochiMetaballShadow
 import ui.feice.mochi.effect.metaball.drawMochiMetaball
 import ui.feice.mochi.effect.metaball.proximityFuse
 import ui.feice.mochi.effect.metaball.rememberMochiMetaballRenderer
+
+/** 记录某个浮层在根坐标系中的矩形，供 [UnoMetaballLink] 绘制液态颈部。 */
+@Composable
+fun rememberUnoBounds(): MutableState<Rect?> = remember { mutableStateOf<Rect?>(null) }
+
+/** 挂在浮层上，实时把它的根坐标矩形写入 [state]。 */
+fun Modifier.unoTrackBounds(state: MutableState<Rect?>): Modifier =
+    this.onGloballyPositioned { state.value = it.boundsInRoot() }
 
 /**
  * 两个相邻浮层之间的融球连接。

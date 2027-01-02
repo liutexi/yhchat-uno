@@ -94,8 +94,9 @@ class MainActivity : FragmentActivity() {
             val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(
                 initial = com.uno.yhchat.data.local.SettingsDataStore.cachedLiquidGlassEnabled
             )
-            // 动效强度 / 玻璃模糊倍率：设置页调节后整棵树重组，实时生效
-            val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
+            // 动效配置 / 玻璃模糊倍率：设置页调节后整棵树重组，实时生效
+            val motionConfig by settings.motionConfigFlow.collectAsState(initial = com.uno.yhchat.ui.common.MotionConfig.Default)
+            val motionIntensity = motionConfig.intensity
             val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
             // 全局毛玻璃采样状态（haze），供普通材质玻璃控件（如设置按钮）跨页面共享
             val hazeState = rememberHazeState()
@@ -112,7 +113,7 @@ class MainActivity : FragmentActivity() {
 
             CompositionLocalProvider(
                 LocalLiquidGlassEnabled provides liquidGlassEnabled,
-                LocalMotionConfig provides MotionConfig(motionIntensity),
+                LocalMotionConfig provides motionConfig,
                 LocalHazeState provides hazeState,
                 LocalAppBackgroundEnabled provides appBackgroundActive,
                 LocalAppBackgroundUrl provides appBackgroundUrl,

@@ -73,6 +73,7 @@ import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.UnoMochiDialog
 import com.uno.yhchat.ui.common.UnoToast
+import com.uno.yhchat.ui.common.UnoGlassFab
 import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.effect.content.MochiCounterText
 import com.uno.yhchat.ui.theme.LocalHazeState
@@ -299,26 +300,16 @@ private fun MineHeader(
             color = colors.onSurface
         )
         Spacer(Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .glassControl(
-                    shape = CircleShape,
-                    liquidBackdrop = backdrop,
-                    hazeState = hazeState,
-                    useGlassBar = glassEnabled,
-                    staticHighlightAlpha = 0.55f
-                )
-                .clickable(onClick = onOpenSettings),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Settings,
-                contentDescription = "设置",
-                tint = colors.primary,
-                modifier = Modifier.size(24.dp)
-            )
-        }
+        UnoGlassFab(
+            onClick = onOpenSettings,
+            icon = Icons.Default.Settings,
+            contentDescription = "设置",
+            backdrop = backdrop,
+            hazeState = hazeState,
+            size = 48.dp,
+            surfaceAlpha = 0.42f,
+            tint = colors.primary
+        )
     }
 }
 

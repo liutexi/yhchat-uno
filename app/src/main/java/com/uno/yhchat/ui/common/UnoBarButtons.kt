@@ -2,6 +2,7 @@ package com.uno.yhchat.ui.common
 
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -9,8 +10,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
+import com.uno.yhchat.ui.theme.liquidglass.glassControl
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.collections.immutable.ImmutableList
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiBarGroup
@@ -50,6 +58,54 @@ fun unoTransparentBarButtonColors(): MochiButtonColors {
         disabledContainer = Color.Transparent,
         disabledContent = scheme.onSurface.copy(alpha = 0.38f)
     )
+}
+
+/**
+ * 液态玻璃 + Mochi 共享顶部按钮：既保留 Uno 的 backdrop 折射玻璃外形，
+ * 又让按钮本体走 MochiBarIconButton 的按压形变与 navId 跨页共享动画。
+ */
+@Composable
+fun UnoSharedGlassIconButton(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String,
+    liquidBackdrop: Backdrop?,
+    hazeState: HazeState? = null,
+    modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
+    enabled: Boolean = true,
+    navId: String = "uno.shared.back",
+    contentKey: Any? = "back",
+    surfaceAlpha: Float = 0.26f,
+    iconSize: Dp = 21.dp
+) {
+    val resolvedHaze = hazeState ?: LocalHazeState.current ?: rememberHazeState()
+    val glassActive = LocalLiquidGlassEnabled.current && liquidBackdrop != null
+    UnoBarIconButton(
+        onClick = onClick,
+        modifier = modifier
+            .size(size)
+            .glassControl(
+                shape = CircleShape,
+                liquidBackdrop = liquidBackdrop,
+                hazeState = resolvedHaze,
+                useGlassBar = glassActive,
+                isInteractive = false,
+                surfaceAlpha = surfaceAlpha,
+                staticHighlightAlpha = 0.55f
+            ),
+        enabled = enabled,
+        navId = navId,
+        contentKey = contentKey,
+        colors = unoTransparentBarButtonColors()
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(iconSize)
+        )
+    }
 }
 
 /** 共享顶栏返回按钮：mochi 的 44dp 栏按钮 + 按压形变，navId 为跨页共享预留。 */

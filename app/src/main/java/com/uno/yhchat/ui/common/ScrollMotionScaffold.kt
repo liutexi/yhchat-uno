@@ -154,29 +154,19 @@ fun RowScope.ScrollMotionBackButton(onBack: () -> Unit) {
     val liquidBackdrop = LocalLiquidGlassBackdrop.current
     val hazeState = LocalHazeState.current ?: rememberHazeState()
     if (liquidBackdrop != null) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .glassControl(
-                    shape = CircleShape,
-                    liquidBackdrop = liquidBackdrop,
-                    hazeState = hazeState,
-                    useGlassBar = true,
-                    surfaceAlpha = 0.24f,
-                    staticHighlightAlpha = 0.6f
-                )
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "返回",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(21.dp)
-            )
-        }
+        UnoSharedGlassIconButton(
+            onClick = onBack,
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "返回",
+            liquidBackdrop = liquidBackdrop,
+            hazeState = hazeState,
+            size = 48.dp,
+            navId = "uno.shared.back",
+            contentKey = "back",
+            surfaceAlpha = 0.24f
+        )
     } else {
-        UnoBarBackButton(onBack = onBack)
+        UnoBarBackButton(onBack = onBack, navId = "uno.shared.back")
     }
     Spacer(Modifier.width(10.dp))
 }

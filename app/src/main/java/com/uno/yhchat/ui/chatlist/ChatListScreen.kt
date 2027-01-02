@@ -118,6 +118,7 @@ import com.uno.yhchat.ui.common.ConversationRecentPreviewPlatter
 import com.uno.yhchat.ui.common.UnoToast
 import com.uno.yhchat.ui.common.unoMochiPopoverColors
 import com.uno.yhchat.ui.common.formatConversationTime
+import com.uno.yhchat.ui.common.UnoGlassFab
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
@@ -400,7 +401,7 @@ fun ChatListScreen(
         }
     }
 
-    // 顶部只保留搜索和添加两个液态玻璃悬浮按钮，不再使用整条遮罩。
+    // 顶部只保留搜索玻璃按钮；添加会话移到右下角液态玻璃悬浮按钮，避免重复入口。
     Row(
         modifier = Modifier
             .align(Alignment.TopStart)
@@ -421,30 +422,36 @@ fun ChatListScreen(
                 modifier = Modifier.weight(1f)
             )
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-        listOf(Icons.Default.Search to "搜索", Icons.Default.Add to "添加会话").forEach { (icon, label) ->
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .glassControl(
-                        shape = CircleShape,
-                        liquidBackdrop = topBarBackdrop,
-                        hazeState = hazeState,
-                        useGlassBar = liquidGlassEnabled,
-                        isInteractive = true,
-                        surfaceAlpha = 0.42f
-                    )
-                    .clickable(enabled = label != "搜索" || !isSearchActive) {
-                        if (label == "搜索") isSearchActive = true else onAddConversation()
-                    },
-                contentAlignment = Alignment.Center
-            ) { Icon(icon, contentDescription = label, tint = colors.onSurface) }
-        }
-        }
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .glassControl(
+                    shape = CircleShape,
+                    liquidBackdrop = topBarBackdrop,
+                    hazeState = hazeState,
+                    useGlassBar = liquidGlassEnabled,
+                    isInteractive = true,
+                    surfaceAlpha = 0.42f
+                )
+                .clickable(enabled = !isSearchActive) { isSearchActive = true },
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Default.Search, contentDescription = "搜索", tint = colors.onSurface) }
     }
+
+    // 右下角液态玻璃悬浮按钮：新建会话（Mochi 按压弹性 + 触感反馈）
+    UnoGlassFab(
+        onClick = onAddConversation,
+        icon = Icons.Default.Add,
+        contentDescription = "添加会话",
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = 18.dp, bottom = 18.dp)
+            .zIndex(5f),
+        backdrop = topBarBackdrop,
+        hazeState = hazeState,
+        size = 56.dp,
+        surfaceAlpha = 0.36f
+    )
     if (isSearchActive) {
         Box(
             modifier = Modifier

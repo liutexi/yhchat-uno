@@ -15,10 +15,13 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.uno.yhchat.ui.common.MotionConfig
+import com.uno.yhchat.ui.common.MotionPreset
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "uno_settings")
 
@@ -74,6 +77,7 @@ class SettingsDataStore(private val context: Context) {
         // 会话顶栏：液态悬浮玻璃顶栏（Murexide 风格）
         private val KEY_FLOATING_TOP_BAR = booleanPreferencesKey("floating_top_bar")
         private val KEY_MOTION_INTENSITY = floatPreferencesKey("motion_intensity")
+        private val KEY_MOTION_CONFIG = stringPreferencesKey("motion_config")
         private val KEY_GLASS_BLUR = floatPreferencesKey("glass_blur")
         // 会话列表 - 置顶会话显示设置（对齐 MD3 的 display_settings 偏好）
         private val KEY_SHOW_STICKY = booleanPreferencesKey("show_sticky_conversations")
@@ -556,17 +560,49 @@ class SettingsDataStore(private val context: Context) {
         context.settingsStore.edit { it[KEY_STICKY_COLLAPSE] = enabled }
     }
 
+    private val motionJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
     /**
-     * 动效强度倍率：0 = 关闭动画（瞬时切换），0.5 = 舒缓，1 = 标准，1.5 = 浓郁。
-     * 默认 1（标准）。范围由设置页滑块限制在 0f..1.5f。
+     * 完整动效配置（预设、转场方向、缓动、时长、位移、弹簧、按压缩放、触感）。
+     * 首次使用时迁移旧的 motion_intensity 偏好，保持旧设置不丢失。
      */
-    val motionIntensityFlow: Flow<Float> = context.settingsStore.data.map {
-        (it[KEY_MOTION_INTENSITY] ?: 1f).coerceIn(0f, 1.5f)
+    val motionConfigFlow: Flow<MotionConfig> = context.settingsStore.data.map { prefs ->
+        val raw = prefs[KEY_MOTION_CONFIG]
+        if (!raw.isNullOrBlank()) {
+            runCatching { motionJson.decodeFromString<MotionConfig>(raw) }.getOrNull()
+                ?: MotionConfig.Default
+        } else {
+            val legacy = (prefs[KEY_MOTION_INTENSITY] ?: 1f).coerceIn(0f, 1.5f)
+            if (legacy <= 0.01f) MotionConfig.fromPreset(MotionPreset.OFF)
+            else MotionConfig.Default.copy(intensity = legacy, preset = MotionPreset.CUSTOM)
+        }
     }
 
-    suspend fun setMotionIntensity(intensity: Float) {
+    suspend fun setMotionConfig(config: MotionConfig) {
         context.settingsStore.edit {
-            it[KEY_MOTION_INTENSITY] = intensity.coerceIn(0f, 1.5f)
+            it[KEY_MOTION_CONFIG] = motionJson.encodeToString(config)
+            it[KEY_MOTION_INTENSITY] = config.intensity.coerceIn(0f, 1.5f)
+        }
+    }
+
+    /**
+     * 动效强度倍率：0 = 关闭动画（瞬时切换），0.5 = 舒缓，1 = 标准，1.5 = 浓郁。
+     * 与完整动效配置同步，供旧滑块调用方继续使用。
+     */
+    val motionIntensityFlow: Flow<Float> = motionConfigFlow.map { it.intensity }
+
+    suspend fun setMotionIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0f, 1.5f)
+        context.settingsStore.edit { prefs ->
+            prefs[KEY_MOTION_INTENSITY] = clamped
+            val current = prefs[KEY_MOTION_CONFIG]?.let {
+                runCatching { motionJson.decodeFromString<MotionConfig>(it) }.getOrNull()
+            } ?: MotionConfig.Default
+            val next = current.copy(
+                intensity = clamped,
+                preset = if (clamped <= 0.01f) MotionPreset.OFF else MotionPreset.CUSTOM
+            )
+            prefs[KEY_MOTION_CONFIG] = motionJson.encodeToString(next)
         }
     }
 

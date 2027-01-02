@@ -73,7 +73,8 @@ fun InstructionPicker(
     onDismiss: () -> Unit,
     liquidBackdrop: Backdrop? = null,
     hazeState: HazeState? = null,
-    liquidGlassEnabled: Boolean = false
+    liquidGlassEnabled: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val motion = LocalMotionConfig.current
@@ -97,7 +98,7 @@ fun InstructionPicker(
     val panelShape = RoundedCornerShape(22.dp)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .height(286.dp)

@@ -46,6 +46,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -129,6 +130,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -168,6 +170,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -190,6 +193,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -266,6 +270,13 @@ import com.uno.yhchat.ui.common.videoDisplayUrl
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.formatBubbleTime
 import com.uno.yhchat.ui.common.squircleShape
+import com.uno.yhchat.ui.common.UnoBarBackButton
+import com.uno.yhchat.ui.common.UnoBarIconButton
+import com.uno.yhchat.ui.common.UnoSharedGlassIconButton
+import com.uno.yhchat.ui.common.UnoGlassFab
+import com.uno.yhchat.ui.common.UnoMetaballLink
+import com.uno.yhchat.ui.common.rememberUnoBounds
+import com.uno.yhchat.ui.common.unoTrackBounds
 import com.uno.yhchat.ui.theme.BubbleStyle
 import com.uno.yhchat.ui.theme.AvatarBubbleTheme
 
@@ -459,14 +470,22 @@ fun ChatScreen(
     var focusInputToken by remember { mutableIntStateOf(0) }
     // 当前发送格式：普通文本 / Markdown / HTML（长按发送按钮可切换，对齐 Murexide）
     var inputContentType by rememberSaveable { mutableStateOf(MessageType.TEXT) }
+    // 全局动效强度：面板展开、提示条、整页转场统一从这里取时长
+    val motion = LocalMotionConfig.current
     // 表情选择面板开关
     var showExpressionPicker by remember { mutableStateOf(false) }
     // 指令选择面板开关、当前选中的普通指令、待填写的自定义输入指令表单
     var showInstructionPicker by remember { mutableStateOf(false) }
+    // 输入栏 / 面板 / 回到底部悬浮按钮的融球连接坐标
+    val chatInputBounds = rememberUnoBounds()
+    val chatPanelBounds = rememberUnoBounds()
+    val chatPanelMetaball by animateFloatAsState(
+        targetValue = if (showExpressionPicker || showInstructionPicker) 1f else 0f,
+        animationSpec = Motion.tweenSpec(200, motion, Motion.EmphasizedDecelerate),
+        label = "chatPanelMetaball"
+    )
     var selectedInstruction by remember { mutableStateOf<UnoInstruction?>(null) }
     var formInstruction by remember { mutableStateOf<UnoInstruction?>(null) }
-    // 全局动效强度：面板展开、提示条、整页转场统一从这里取时长
-    val motion = LocalMotionConfig.current
     // 点开的图片地址（null = 没在看图）
     var viewerUrl by remember { mutableStateOf<String?>(null) }
     // 全屏视频播放地址
@@ -827,7 +846,8 @@ fun ChatScreen(
                             onDownloadSplit = { target, onStatus ->
                                 viewModel.downloadSplitFile(target, context, onStatus)
                             },
-                            composerHeightPx = bottomBarHeightPx
+                            composerHeightPx = bottomBarHeightPx,
+                            chatInputBounds = chatInputBounds
                         )
 
                         state.error != null && !state.isLoading -> ChatHint(
@@ -978,10 +998,21 @@ fun ChatScreen(
         }
 
         // 底部：多选时替换为生成截图操作栏；否则显示表情面板 + 输入栏
+        Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+            // 表情 / 指令面板与输入栏之间的液态融球颈部
+            UnoMetaballLink(
+                primary = chatInputBounds.value,
+                secondary = chatPanelBounds.value,
+                progress = chatPanelMetaball,
+                color = colors.surfaceContainerHigh.copy(alpha = 0.88f),
+                modifier = Modifier.matchParentSize(),
+                fuse = 28.dp,
+                restGap = 48.dp,
+                primaryCorner = 28.dp,
+                secondaryCorner = 22.dp
+            )
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .onSizeChanged { bottomBarHeightPx = it.height }
+            modifier = Modifier.onSizeChanged { bottomBarHeightPx = it.height }
         ) {
             if (selectionMode) {
                 Box(
@@ -1044,7 +1075,8 @@ fun ChatScreen(
                     onDismiss = { showExpressionPicker = false },
                     liquidBackdrop = liquidBackdrop,
                     hazeState = hazeState,
-                    liquidGlassEnabled = liquidGlassEnabled
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    modifier = Modifier.unoTrackBounds(chatPanelBounds)
                 )
             }
             val canUseInstructions = conversation.chatType == 2 || conversation.chatType == 3
@@ -1064,9 +1096,11 @@ fun ChatScreen(
                     onDismiss = { showInstructionPicker = false },
                     liquidBackdrop = liquidBackdrop,
                     hazeState = hazeState,
-                    liquidGlassEnabled = liquidGlassEnabled
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    modifier = Modifier.unoTrackBounds(chatPanelBounds)
                 )
             }
+            val keyboardController = LocalSoftwareKeyboardController.current
             ChatInputBar(
                 value = input,
                 onValueChange = { input = it },
@@ -1080,6 +1114,8 @@ fun ChatScreen(
                 onPickFile = { filePicker.launch("*/*") },
                 onExpressionClick = {
                     showInstructionPicker = false
+                    // 展开面板时收起键盘，避免面板被键盘顶到屏幕外
+                    if (!showExpressionPicker) keyboardController?.hide()
                     showExpressionPicker = !showExpressionPicker
                 },
                 showInstructionButton = canUseInstructions && editingMsg == null,
@@ -1088,6 +1124,7 @@ fun ChatScreen(
                 selectedInstruction = selectedInstruction,
                 onToggleInstructions = {
                     showExpressionPicker = false
+                    if (!showInstructionPicker) keyboardController?.hide()
                     showInstructionPicker = !showInstructionPicker
                 },
                 onClearInstruction = { selectedInstruction = null },
@@ -1100,13 +1137,16 @@ fun ChatScreen(
                 },
                 isUploading = state.isUploadingImage,
                 uploadProgress = state.uploadProgress,
+                myAvatarUrl = state.myAvatarUrl,
                 isLargeScreen = isLargeScreen,
                 hazeState = hazeState,
                 liquidBackdrop = liquidBackdrop,
                 focusRequester = inputFocusRequester,
-                focusToken = focusInputToken
+                focusToken = focusInputToken,
+                metaballBounds = chatInputBounds
             )
             }
+        }
         }
 
         if (showScreenshotSheet) {
@@ -1268,22 +1308,12 @@ private fun ChatTopBar(
                 .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 返回：圆形 tonal 按钮
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHigh)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            // 返回：Mochi 共享顶部按钮（跨页按压形变）
+            UnoBarBackButton(
+                onBack = onBack,
+                modifier = Modifier.size(44.dp),
+                navId = "uno.shared.back"
+            )
 
             Spacer(Modifier.width(10.dp))
 
@@ -1387,26 +1417,18 @@ private fun FloatingChatTopBar(
                 .zIndex(1f),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 返回：圆形玻璃按钮
-            Box(
-                modifier = Modifier
-                    .size(controlSize)
-                    .glassControl(
-                        shape = CircleShape,
-                        liquidBackdrop = liquidBackdrop,
-                        hazeState = hazeState,
-                        useGlassBar = glassActive,
-                        surfaceAlpha = surfaceAlpha,
-                        staticHighlightAlpha = 0.55f
-                    )
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack, "返回",
-                    tint = colors.onSurface, modifier = Modifier.size(21.dp)
-                )
-            }
+            // 返回：液态玻璃 + Mochi 共享顶部按钮
+            UnoSharedGlassIconButton(
+                onClick = onBack,
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回",
+                liquidBackdrop = liquidBackdrop,
+                hazeState = hazeState,
+                size = controlSize,
+                navId = "uno.shared.back",
+                contentKey = "back",
+                surfaceAlpha = surfaceAlpha
+            )
 
             Spacer(Modifier.width(4.dp))
 
@@ -1555,7 +1577,8 @@ private fun MessageList(
     consumeFreshMessage: (String) -> Boolean = { false },
     onOpenPost: (Long) -> Unit = {},
     onDownloadSplit: suspend (ChatMessage, (String) -> Unit) -> Result<com.uno.yhchat.data.network.splitfile.SplitFileController.SplitDownloadResult> = { _, _ -> Result.failure(IllegalStateException("分块下载不可用")) },
-    composerHeightPx: Int = 0
+    composerHeightPx: Int = 0,
+    chatInputBounds: MutableState<Rect?>? = null
 ) {
     // 悬浮输入栏占据底部空间，列表内容需要让出这段距离，避免最后一条被遮挡
     // reverseLayout：index 0 贴在底部；最旧的消息在 ordered 的最后一个
@@ -1635,7 +1658,20 @@ private fun MessageList(
     }
 
     // 全部使用行内头像（见 MessageRow 的 isGroupTop 分支）
+    val jumpFabBounds = rememberUnoBounds()
     Box(modifier = Modifier.fillMaxSize()) {
+        // 回到底部悬浮按钮与输入栏之间的液态融球颈部
+        UnoMetaballLink(
+            primary = chatInputBounds?.value,
+            secondary = jumpFabBounds.value,
+            progress = if (showJumpToBottom) 1f else 0f,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+            modifier = Modifier.fillMaxSize(),
+            fuse = 26.dp,
+            restGap = 52.dp,
+            primaryCorner = 28.dp,
+            secondaryCorner = 24.dp
+        )
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -1779,22 +1815,16 @@ private fun MessageList(
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 14.dp)
         ) {
-            FloatingActionButton(
+            UnoGlassFab(
                 onClick = {
                     scope.launch { listState.animateScrollToItem(index = 0) }
                 },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.primary,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp),
-                shape = CircleShape,
-                modifier = Modifier.size(46.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "回到底部",
-                    modifier = Modifier.size(26.dp)
-                )
-            }
+                icon = Icons.Default.KeyboardArrowDown,
+                contentDescription = "回到底部",
+                modifier = Modifier.unoTrackBounds(jumpFabBounds),
+                size = 48.dp,
+                surfaceAlpha = 0.58f
+            )
         }
     }
 }
@@ -3720,11 +3750,13 @@ private fun ChatInputBar(
     onCancelEdit: () -> Unit = {},
     isUploading: Boolean,
     uploadProgress: Float,
+    myAvatarUrl: String = "",
     isLargeScreen: Boolean = false,
     hazeState: dev.chrisbanes.haze.HazeState,
     liquidBackdrop: com.kyant.backdrop.Backdrop? = null,
     focusRequester: FocusRequester? = null,
-    focusToken: Int = 0
+    focusToken: Int = 0,
+    metaballBounds: MutableState<Rect?>? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -3760,6 +3792,7 @@ private fun ChatInputBar(
             .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
             .padding(horizontal = 12.dp)
             .padding(top = companionTopPad, bottom = 8.dp)
+            .let { if (metaballBounds != null) it.unoTrackBounds(metaballBounds) else it }
             .glassControl(
                 shape = RoundedCornerShape(28.dp),
                 liquidBackdrop = glassBackdrop,
@@ -3767,6 +3800,8 @@ private fun ChatInputBar(
                 useGlassBar = glassEnabled,
                 isInteractive = false
             )
+            // 与 MX 一致：整块胶囊仅一条极细外描边，内部不再叠第二层边框/底色
+            .border(0.5.dp, colors.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(28.dp))
     ) {
         // 引用 / 编辑 / 指令提示条：与输入行同处一块玻璃内，仅用细分割线区分层次
         AnimatedVisibility(
@@ -3806,20 +3841,21 @@ private fun ChatInputBar(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "取消指令",
-                        tint = colors.onSurfaceVariant,
+                    Box(
                         modifier = Modifier
-                            .size(20.dp)
-                            .clickable(onClick = onClearInstruction)
-                    )
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onClearInstruction),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "取消指令",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                    thickness = 0.5.dp,
-                    color = colors.outlineVariant.copy(alpha = 0.35f)
-                )
             }
             Row(
                 modifier = Modifier
@@ -3868,113 +3904,73 @@ private fun ChatInputBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 6.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-        // 表情入口：展开态用主题色胶囊点亮，收起态仅图标
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(
-                    if (expressionOpen) colors.primary.copy(alpha = 0.14f) else Color.Transparent
-                )
-                .clickable(onClick = onExpressionClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Face,
-                contentDescription = "表情",
-                tint = if (expressionOpen) colors.primary else colors.onSurfaceVariant,
-                modifier = Modifier.size(23.dp)
-            )
-        }
-
-        // 指令入口（群聊 / 机器人私聊，编辑态隐藏）：同表情按钮一致的选中胶囊
-        if (showInstructionButton) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (instructionOpen || selectedInstruction != null) {
-                            colors.primary.copy(alpha = 0.14f)
-                        } else Color.Transparent
-                    )
-                    .clickable(onClick = onToggleInstructions),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Code,
-                    contentDescription = "指令",
-                    tint = if (instructionOpen || selectedInstruction != null) {
-                        colors.primary
-                    } else colors.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-
-        Spacer(Modifier.size(4.dp))
-
-        // 输入框：外层胶囊已承载玻璃，内层做一层「聚焦点亮」的胶囊——
-        // 静止时细描边 + 半透明底；聚焦时描边过渡为主题色、底色微微提亮。
-        var inputFocused by remember { mutableStateOf(false) }
-        val inputBorderColor by animateColorAsState(
-            targetValue = if (inputFocused) colors.primary.copy(alpha = 0.55f)
-            else colors.outlineVariant.copy(alpha = 0.32f),
-            animationSpec = tween(220, easing = FastOutSlowInEasing),
-            label = "inputBorder"
-        )
-        val inputBgColor by animateColorAsState(
-            targetValue = if (inputFocused) colors.surfaceContainerHigh.copy(alpha = 0.62f)
-            else colors.surfaceContainerHigh.copy(alpha = 0.4f),
-            animationSpec = tween(220, easing = FastOutSlowInEasing),
-            label = "inputBg"
-        )
-        Box(
+        // 文本区：整块玻璃胶囊直接承载输入，无内层底色与描边；
+        // 单行与按钮等高，多行自动增高并保持底部对齐。
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+                color = colors.onSurface
+            ),
+            cursorBrush = SolidColor(colors.primary),
+            maxLines = 5,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 40.dp, max = 132.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(inputBgColor)
-                .border(0.5.dp, inputBorderColor, RoundedCornerShape(20.dp)),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 21.sp,
-                    color = colors.onSurface
-                ),
-                cursorBrush = SolidColor(colors.primary),
-                maxLines = 5,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                    .onFocusChanged { inputFocused = it.isFocused }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.TopStart) {
-                        if (value.text.isEmpty()) {
-                            Text(
-                                text = selectedInstruction?.hintText?.takeIf { it.isNotBlank() }
-                                    ?: selectedInstruction?.defaultText?.takeIf { it.isNotBlank() }
-                                    ?: "输入消息…",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                                color = colors.onSurfaceVariant.copy(alpha = 0.6f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        innerTextField()
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            decorationBox = { innerTextField ->
+                Box(contentAlignment = Alignment.TopStart) {
+                    if (value.text.isEmpty()) {
+                        Text(
+                            text = selectedInstruction?.hintText?.takeIf { it.isNotBlank() }
+                                ?: selectedInstruction?.defaultText?.takeIf { it.isNotBlank() }
+                                ?: "输入消息…",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                            color = colors.onSurfaceVariant.copy(alpha = 0.62f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                    innerTextField()
                 }
+            }
+        )
+
+        // 指令入口（群聊 / 机器人私聊，编辑态隐藏）：与表情/发送同排同尺寸
+        if (showInstructionButton) {
+            val instructionTint by animateColorAsState(
+                targetValue = if (instructionOpen || selectedInstruction != null) {
+                    colors.primary
+                } else colors.onSurfaceVariant,
+                animationSpec = Motion.tweenSpec(180, motion, Motion.EmphasizedDecelerate),
+                label = "instructionTint"
+            )
+            MochiPressIcon(
+                imageVector = Icons.Default.Code,
+                contentDescription = "指令",
+                tint = instructionTint,
+                onClick = onToggleInstructions
             )
         }
 
-        Spacer(Modifier.size(4.dp))
+        // 表情入口：与指令/发送同排同尺寸，展开态仅图标染主题色
+        val expressionTint by animateColorAsState(
+            targetValue = if (expressionOpen) colors.primary else colors.onSurfaceVariant,
+            animationSpec = Motion.tweenSpec(180, motion, Motion.EmphasizedDecelerate),
+            label = "expressionTint"
+        )
+        MochiPressIcon(
+            imageVector = Icons.Default.Face,
+            contentDescription = "表情",
+            tint = expressionTint,
+            onClick = onExpressionClick
+        )
 
         // 发送 / 加号按钮：未输入时点按弹出图片/视频/文件；输入后短按直接发纯文本、长按选格式发送。
         val composerGlass = LocalLiquidGlassEnabled.current && liquidBackdrop != null
@@ -4002,48 +3998,21 @@ private fun ChatInputBar(
                 },
                 width = 168.dp,
                 align = MochiAlign.End,
-                anchorCornerRadius = 21.dp,
+                anchorCornerRadius = 20.dp,
                 contentPadding = PaddingValues(6.dp),
                 colors = unoMochiPopoverColors(),
                 anchor = {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .then(
-                                if (composerGlass) {
-                                    Modifier.glassControl(
-                                        shape = CircleShape,
-                                        liquidBackdrop = liquidBackdrop,
-                                        hazeState = hazeState,
-                                        useGlassBar = true,
-                                        isInteractive = false,
-                                        surfaceAlpha = 0.28f,
-                                        staticHighlightAlpha = 0.45f
-                                    )
-                                } else {
-                                    Modifier
-                                        .clip(CircleShape)
-                                        .background(colors.primary)
-                                }
-                            )
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                onClick = onSend,
-                                onLongClick = {
-                                    focusManager.clearFocus()
-                                    showFormatMenu = true
-                                },
-                                onLongClickLabel = "选择发送格式"
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "发送",
-                            tint = if (composerGlass) colors.onSurface else colors.onPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    // 与表情/指令一致：纯图标触控区 + Mochi 按压动画，不再叠玻璃/主色圆底盘
+                    MochiPressIcon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "发送",
+                        tint = colors.primary,
+                        onClick = onSend,
+                        onLongClick = {
+                            focusManager.clearFocus()
+                            showFormatMenu = true
+                        }
+                    )
                 }
             )
         } else {
@@ -4052,17 +4021,9 @@ private fun ChatInputBar(
                 MochiItem("文件", icon = { Icon(Icons.Default.InsertDriveFile, null, tint = it, modifier = Modifier.size(20.dp)) })
             )
             UnoDropdownMenu(
-                modifier = if (composerGlass) {
-                    Modifier.glassControl(
-                        shape = CircleShape,
-                        liquidBackdrop = liquidBackdrop,
-                        hazeState = hazeState,
-                        useGlassBar = true,
-                        isInteractive = false,
-                        surfaceAlpha = 0.28f,
-                        staticHighlightAlpha = 0.45f
-                    )
-                } else Modifier,
+                // 不再套玻璃圆底盘：与表情/指令一致的纯图标按钮，
+                // 弹层本身保留 Mochi 的形变弹出与按住滑选动画
+                modifier = Modifier,
                 expanded = showMediaMenu,
                 onExpandedChange = { expanded ->
                     showMediaMenu = expanded
@@ -4082,7 +4043,7 @@ private fun ChatInputBar(
                 enabled = !isUploading,
                 selectedIndex = -1,
                 colors = unoMochiDropdownColors(
-                    buttonColor = if (composerGlass) Color.Transparent else colors.surfaceContainerHigh,
+                    buttonColor = Color.Transparent,
                     buttonContentColor = colors.onSurface
                 ),
                 behavior = MochiDropdownDefaults.behavior(
@@ -4091,27 +4052,83 @@ private fun ChatInputBar(
                     align = MochiAlign.End
                 ),
                 menuWidth = 176.dp,
-                buttonMinWidth = 42.dp,
-                buttonMinHeight = 42.dp,
-                buttonCornerRadius = 21.dp,
+                buttonMinWidth = 40.dp,
+                buttonMinHeight = 40.dp,
+                buttonCornerRadius = 20.dp,
                 buttonContent = {
                     if (isUploading) {
                         AppLoadingIndicator(
                             color = colors.primary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "添加媒体或文件",
                             tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
             )
         }
     }
+    }
+}
+
+// ------------------------------------------------------------
+// 输入栏 Mochi 按压图标：40dp 圆形触控区，无底盘不肥大
+// ------------------------------------------------------------
+
+/**
+ * Mochi 手感按压图标按钮：与 Mochi 按钮一致的按压节奏——
+ * 按下轻微缩小、松开弹性回弹；纯图标无底盘，保持整排协调。
+ */
+@Composable
+private fun MochiPressIcon(
+    imageVector: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    iconSize: androidx.compose.ui.unit.Dp = 22.dp,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    val motion = LocalMotionConfig.current
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.84f else 1f,
+        animationSpec = if (pressed) {
+            Motion.tweenSpec(90, motion, Motion.EmphasizedAccelerate)
+        } else {
+            Motion.springBouncy(motion)
+        },
+        label = "mochiPressIconScale"
+    )
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .pointerInput(imageVector, onClick, onLongClick) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    },
+                    onTap = { onClick() },
+                    onLongPress = onLongClick?.let { action -> { action() } }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
     }
 }
 

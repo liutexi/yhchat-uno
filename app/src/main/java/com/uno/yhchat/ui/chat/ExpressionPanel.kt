@@ -92,7 +92,8 @@ fun ExpressionPanel(
     onDismiss: () -> Unit,
     liquidBackdrop: Backdrop? = null,
     hazeState: HazeState? = null,
-    liquidGlassEnabled: Boolean = false
+    liquidGlassEnabled: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val repo = remember { UnoApplication.instance.stickerRepository }
@@ -136,7 +137,7 @@ fun ExpressionPanel(
 
     val panelShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(max = 340.dp)
             .then(

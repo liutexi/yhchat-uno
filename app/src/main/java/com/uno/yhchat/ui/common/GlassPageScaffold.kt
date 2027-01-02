@@ -161,28 +161,17 @@ fun GlassTopBar(
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .glassControl(
-                    shape = CircleShape,
-                    liquidBackdrop = liquidBackdrop,
-                    hazeState = hazeState,
-                    useGlassBar = glassActive,
-                    isInteractive = true,
-                    surfaceAlpha = if (glassActive) 0.24f else 0.85f,
-                    staticHighlightAlpha = 0.6f
-                )
-                .clickable(enabled = backEnabled, onClick = onBack),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "返回",
-                tint = colors.onSurface,
-                modifier = Modifier.size(21.dp)
-            )
-        }
+        UnoSharedGlassIconButton(
+            onClick = onBack,
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "返回",
+            liquidBackdrop = liquidBackdrop,
+            hazeState = hazeState,
+            enabled = backEnabled,
+            navId = "uno.shared.back",
+            contentKey = "back",
+            surfaceAlpha = if (glassActive) 0.24f else 0.85f
+        )
         Spacer(Modifier.width(12.dp))
         Text(
             text = title,

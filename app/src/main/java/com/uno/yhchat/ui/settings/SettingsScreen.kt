@@ -62,6 +62,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Fingerprint
@@ -183,6 +184,7 @@ import com.uno.yhchat.ui.common.UnoConfirmDialog
 import com.uno.yhchat.ui.common.UnoMochiDialog
 import com.uno.yhchat.ui.common.UnoBarBackButton
 import com.uno.yhchat.ui.common.UnoBarIconButton
+import com.uno.yhchat.ui.common.UnoSharedGlassIconButton
 import com.uno.yhchat.ui.common.UnoActionSheetItem
 import com.uno.yhchat.ui.common.UnoButton
 import com.uno.yhchat.ui.common.UnoButtonStyle
@@ -256,6 +258,7 @@ private const val PAGE_NFC_CARDS = 15
 private const val PAGE_BOTTOM_TABS = 16
 private const val PAGE_SCREENSHOT = 17
 private const val PAGE_GROUP_SHARE_BG = 18
+private const val PAGE_ANIMATION = 19
 
 /** 设置页顶栏是否用液态悬浮玻璃按钮（子页内部读取，避免逐层传参） */
 private val LocalSettingsFloatingTopBar = compositionLocalOf { false }
@@ -265,7 +268,8 @@ private val LocalSettingsLiquidGlass = compositionLocalOf { false }
 private fun pageDepth(page: Int): Int = when (page) {
     PAGE_HOME -> 0
     PAGE_GLASS_PREVIEW, PAGE_BUBBLE_PREVIEW, PAGE_MENU_PREVIEW, PAGE_THEME_PREVIEW,
-    PAGE_LOADING_STYLE, PAGE_NFC_CARDS, PAGE_BOTTOM_TABS, PAGE_GROUP_SHARE_BG -> 2
+    PAGE_LOADING_STYLE, PAGE_NFC_CARDS, PAGE_BOTTOM_TABS, PAGE_GROUP_SHARE_BG,
+    PAGE_ANIMATION -> 2
     else -> 1
 }
 
@@ -366,7 +370,7 @@ fun SettingsScreen(
     val liquidGlassEnabled by settings.liquidGlassEnabledFlow.collectAsState(initial = false)
     val floatingNavEnabled by settings.floatingNavEnabledFlow.collectAsState(initial = true)
     val floatingTopBar by settings.floatingTopBarFlow.collectAsState(initial = false)
-    val motionIntensity by settings.motionIntensityFlow.collectAsState(initial = 1f)
+    val savedMotionConfig by settings.motionConfigFlow.collectAsState(initial = com.uno.yhchat.ui.common.MotionConfig.Default)
     val glassBlur by settings.glassBlurFlow.collectAsState(initial = 1f)
 
     // 自身头像（气泡预览里「我方」用真实头像）
@@ -533,7 +537,7 @@ fun SettingsScreen(
                         bubbleStyle = bubbleStyle,
                         largeScreenMode = largeScreenMode,
                         liquidGlassEnabled = liquidGlassEnabled,
-                        motionIntensity = motionIntensity,
+                        motionPresetLabel = savedMotionConfig.preset.label,
                         onTheme = { openPage(PAGE_THEME_PREVIEW) },
                         onLoadingStyle = { openPage(PAGE_LOADING_STYLE) },
                         onBubble = { openPage(PAGE_BUBBLE_PREVIEW) },
@@ -544,9 +548,7 @@ fun SettingsScreen(
                                 settings.setLargeScreenMode(if (enabled) "auto" else "phone")
                             }
                         },
-                        onMotionIntensity = { value ->
-                            scope.launch { settings.setMotionIntensity(value) }
-                        },
+                        onAnimation = { openPage(PAGE_ANIMATION) },
                         onGlassPreview = { openPage(PAGE_GLASS_PREVIEW) },
                         onBottomTabOrder = { openPage(PAGE_BOTTOM_TABS) }
                     )
@@ -720,6 +722,17 @@ fun SettingsScreen(
                     GroupShareBgContent(
                         configRaw = groupShareCardBgRaw,
                         onSave = { config -> scope.launch { settings.setGroupShareCardBg(config) } }
+                    )
+                }
+
+                PAGE_ANIMATION -> SettingsSubPage(
+                    title = "动画",
+                    onBack = ::popPage
+                ) {
+                    AnimationSettingsContent(
+                        config = savedMotionConfig,
+                        settings = settings,
+                        scope = scope
                     )
                 }
 
@@ -1011,6 +1024,16 @@ private fun SettingsHomePage(
                     onClick = { onOpenPage(PAGE_CHAT_LIST) }
                 )
             )
+        if (matches("动画", "转场、缓动、时长与按压反馈"))
+            add(
+                HomeEntry(
+                    icon = Icons.Default.AutoAwesome,
+                    tint = colors.tertiary,
+                    title = "动画",
+                    subtitle = "转场、缓动、时长与按压反馈",
+                    onClick = { onOpenPage(PAGE_ANIMATION) }
+                )
+            )
         if (matches("控制", "消息操作与实时连接"))
             add(
                 HomeEntry(
@@ -1084,34 +1107,24 @@ private fun SettingsHomePage(
                     .zIndex(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .glassControl(
-                            shape = CircleShape,
-                            liquidBackdrop = liquidBackdrop,
-                            hazeState = hazeState,
-                            useGlassBar = true,
-                            surfaceAlpha = 0.24f,
-                            staticHighlightAlpha = 0.6f
-                        )
-                        .clickable {
-                            if (searchActive) {
-                                searchActive = false
-                                query = ""
-                            } else {
-                                onBack()
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (searchActive) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = if (searchActive) "关闭搜索" else "返回",
-                        tint = colors.onSurface,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
+                UnoSharedGlassIconButton(
+                    onClick = {
+                        if (searchActive) {
+                            searchActive = false
+                            query = ""
+                        } else {
+                            onBack()
+                        }
+                    },
+                    icon = if (searchActive) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = if (searchActive) "关闭搜索" else "返回",
+                    liquidBackdrop = liquidBackdrop,
+                    hazeState = hazeState,
+                    size = 48.dp,
+                    navId = "uno.shared.back",
+                    contentKey = if (searchActive) "close" else "back",
+                    surfaceAlpha = 0.24f
+                )
                 Spacer(Modifier.width(12.dp))
                 AnimatedContent(
                     targetState = searchActive,
@@ -1426,26 +1439,18 @@ private fun LiquidSettingsTopBar(
                 .zIndex(1f),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 返回：唯一的液态玻璃圆形按钮
-            Box(
-                Modifier
-                    .size(controlSize)
-                    .glassControl(
-                        shape = CircleShape,
-                        liquidBackdrop = liquidBackdrop,
-                        hazeState = hazeState,
-                        useGlassBar = true,
-                        surfaceAlpha = 0.24f,
-                        staticHighlightAlpha = 0.6f
-                    )
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack, "返回",
-                    tint = colors.onSurface, modifier = Modifier.size(21.dp)
-                )
-            }
+            // 返回：液态玻璃圆形按钮 + Mochi 共享顶部按钮形变
+            UnoSharedGlassIconButton(
+                onClick = onBack,
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回",
+                liquidBackdrop = liquidBackdrop,
+                hazeState = hazeState,
+                size = controlSize,
+                navId = "uno.shared.back",
+                contentKey = "back",
+                surfaceAlpha = 0.24f
+            )
             Spacer(Modifier.width(12.dp))
             // 标题：裸文字，无胶囊、无遮罩
             Text(
@@ -1648,14 +1653,14 @@ private fun AppearanceContent(
     bubbleStyle: String,
     largeScreenMode: String,
     liquidGlassEnabled: Boolean,
-    motionIntensity: Float,
+    motionPresetLabel: String,
     onTheme: () -> Unit,
     onLoadingStyle: () -> Unit,
     onBubble: () -> Unit,
     onFont: () -> Unit,
     onBackground: () -> Unit,
     onLargeScreen: (Boolean) -> Unit,
-    onMotionIntensity: (Float) -> Unit,
+    onAnimation: () -> Unit,
     onGlassPreview: () -> Unit,
     onBottomTabOrder: () -> Unit = {}
 ) {
@@ -1695,15 +1700,11 @@ private fun AppearanceContent(
 
     MxGroupHeader("动效")
     MxSettingsGroup(count = 1) { _, isTop, isBottom ->
-        MxSliderRow(
-            title = "动效强度",
-            value = motionIntensity,
-            valueRange = 0f..1.5f,
-            steps = 3,
-            valueLabel = motionIntensityLabel(motionIntensity),
-            description = "控制页面转场与元素的动画幅度",
+        MxSettingsItem(
+            title = "动画",
+            subtitle = "当前预设：$motionPresetLabel · 转场、缓动、时长与按压反馈",
             isTop = isTop, isBottom = isBottom,
-            onValueChange = onMotionIntensity
+            onClick = onAnimation, showArrow = true
         )
     }
 

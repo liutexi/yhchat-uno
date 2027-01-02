@@ -85,6 +85,8 @@ import com.uno.yhchat.data.model.PostItem
 import com.uno.yhchat.ui.common.UnoSegmentedControl
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.common.UnoBarBackButton
+import com.uno.yhchat.ui.common.unoTransparentBarButtonColors
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -307,20 +309,12 @@ fun CommunityScreen(
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable { viewModel.closeBoard() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            UnoBarBackButton(
+                onBack = { viewModel.closeBoard() },
+                modifier = Modifier.size(44.dp),
+                navId = "uno.shared.back",
+                colors = unoTransparentBarButtonColors()
+            )
         }
     } else {
         CommunityTabBar(
