@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,8 +49,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.uno.yhchat.data.network.ExternalContentParserRepository
 import com.uno.yhchat.data.network.ParsedExternalContent
 import kotlinx.coroutines.Dispatchers
@@ -80,10 +82,11 @@ fun ExternalContentReaderDialog(
         modifier = Modifier.fillMaxSize(),
         color = colors.surface
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -171,6 +174,9 @@ private fun ExternalContentBody(
 ) {
     val colors = MaterialTheme.colorScheme
     val referer = content.imageReferer
+    var avatarFailed by remember(content.authorAvatar) { mutableStateOf(false) }
+    var coverFailed by remember(content.coverUrl) { mutableStateOf(false) }
+    val failedImages = remember { mutableStateMapOf<String, Boolean>() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
@@ -187,17 +193,14 @@ private fun ExternalContentBody(
         if (content.authorName.isNotBlank() || content.publishTime.isNotBlank() || content.locationLabel.isNotBlank()) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (!content.authorAvatar.isNullOrBlank()) {
+                    if (!content.authorAvatar.isNullOrBlank() && !avatarFailed) {
                         AsyncImage(
                             model = remember(content.authorAvatar, referer) {
-                                ImageRequest.Builder(context)
-                                    .data(content.authorAvatar)
-                                    .crossfade(true)
-                                    .apply { if (!referer.isNullOrBlank()) addHeader("Referer", referer) }
-                                    .build()
+                                unoExternalImageRequest(context, content.authorAvatar, referer)
                             },
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            onError = { avatarFailed = true },
                             modifier = Modifier.size(36.dp).clip(CircleShape).background(colors.surfaceContainer)
                         )
                     }
@@ -225,14 +228,14 @@ private fun ExternalContentBody(
         }
         if (content.stats.isNotEmpty()) {
             item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     content.stats.forEach { (label, value) ->
                         Surface(shape = RoundedCornerShape(999.dp), color = colors.surfaceContainerHigh) {
                             Text(
                                 text = "$label $value",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -240,18 +243,15 @@ private fun ExternalContentBody(
             }
         }
         val cover = content.coverUrl
-        if (!cover.isNullOrBlank()) {
+        if (!cover.isNullOrBlank() && !coverFailed) {
             item {
                 AsyncImage(
                     model = remember(cover, referer) {
-                        ImageRequest.Builder(context)
-                            .data(cover)
-                            .crossfade(true)
-                            .apply { if (!referer.isNullOrBlank()) addHeader("Referer", referer) }
-                            .build()
+                        unoExternalImageRequest(context, cover, referer)
                     },
                     contentDescription = content.title,
                     contentScale = ContentScale.Crop,
+                    onError = { coverFailed = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(200.dp)
@@ -261,10 +261,13 @@ private fun ExternalContentBody(
                 )
             }
         }
-        if (content.body.isNotBlank()) {
+        val bodyText = content.body.trim()
+        val repeatsTitle = bodyText == content.title ||
+            (content.title.length >= 20 && bodyText.startsWith(content.title.take(20)))
+        if (bodyText.isNotBlank() && !repeatsTitle) {
             item {
                 Text(
-                    text = content.body,
+                    text = bodyText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurface,
                     lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
@@ -275,12 +278,12 @@ private fun ExternalContentBody(
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     content.tags.forEach { tag ->
-                        Surface(shape = RoundedCornerShape(999.dp), color = colors.primaryContainer.copy(alpha = 0.6f)) {
+                        Surface(shape = RoundedCornerShape(999.dp), color = colors.primaryContainer.copy(alpha = 0.45f)) {
                             Text(
                                 text = "#$tag",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -298,16 +301,14 @@ private fun ExternalContentBody(
                 )
             }
             items(extraImages, key = { it }) { image ->
+                if (failedImages[image] == true) return@items
                 AsyncImage(
                     model = remember(image, referer) {
-                        ImageRequest.Builder(context)
-                            .data(image)
-                            .crossfade(true)
-                            .apply { if (!referer.isNullOrBlank()) addHeader("Referer", referer) }
-                            .build()
+                        unoExternalImageRequest(context, image, referer)
                     },
                     contentDescription = null,
                     contentScale = ContentScale.FillWidth,
+                    onError = { failedImages[image] = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))

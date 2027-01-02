@@ -38,10 +38,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -50,7 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.uno.yhchat.data.network.ExternalContentParserRepository
 import com.uno.yhchat.data.network.LinkPreviewData
 import com.uno.yhchat.data.network.LinkPreviewRepository
@@ -66,6 +68,8 @@ fun MessageLinkPreviewSection(
     onSelectionClick: () -> Unit = {},
     onOpenUrl: ((String) -> Unit)? = null,
     bottomClearance: Dp = 6.dp,
+    contentColor: Color? = null,
+    accentColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
     val motion = LocalMotionConfig.current
@@ -99,6 +103,9 @@ fun MessageLinkPreviewSection(
 
     val visiblePreviews = urls.mapNotNull { resolvedPreviews[it] }
     val uriHandler = LocalUriHandler.current
+    val colors = MaterialTheme.colorScheme
+    val cardContentColor = contentColor ?: colors.onSurface
+    val cardAccentColor = accentColor ?: colors.primary
 
     AnimatedVisibility(
         visible = visiblePreviews.isNotEmpty(),
@@ -110,7 +117,7 @@ fun MessageLinkPreviewSection(
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp, bottom = bottomClearance),
+                .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = bottomClearance),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             visiblePreviews.forEach { data ->
@@ -118,11 +125,14 @@ fun MessageLinkPreviewSection(
                     data = data,
                     isMine = isMine,
                     hideImages = hideImages,
+                    contentColor = cardContentColor,
+                    accentColor = cardAccentColor,
                     onClick = {
                         if (isSelectionMode) {
                             onSelectionClick()
                         } else if (onOpenUrl != null) {
-                            onOpenUrl(data.resolvedUrl)
+                            // 传原始链接以命中解析缓存，避免点击时重复请求短链
+                            onOpenUrl(data.originalUrl)
                         } else {
                             runCatching { uriHandler.openUri(data.resolvedUrl) }
                         }
@@ -138,30 +148,28 @@ private fun LinkPreviewCard(
     data: LinkPreviewData,
     isMine: Boolean,
     hideImages: Boolean,
+    contentColor: Color,
+    accentColor: Color,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val colors = MaterialTheme.colorScheme
-    val accentColor = if (data.isYunhuNative) colors.primary else colors.tertiary
-    val containerColor = if (isMine) {
-        colors.surface.copy(alpha = 0.38f)
-    } else {
-        colors.surfaceContainerHighest.copy(alpha = 0.68f)
+    // 与 QuoteCard / PostBubble 一致：内嵌卡片完全由气泡正文色派生，跟随深浅色与头像主题
+    val containerColor = contentColor.copy(alpha = 0.15f)
+    val borderColor = contentColor.copy(alpha = 0.10f)
+    val mutedColor = contentColor.copy(alpha = 0.72f)
+    val referer = remember(data.resolvedUrl, data.originalUrl) {
+        (ExternalContentParserRepository.detectPlatform(data.resolvedUrl)
+            ?: ExternalContentParserRepository.detectPlatform(data.originalUrl))
+            ?.referer?.takeIf { it.isNotBlank() }
     }
-    val borderColor = if (data.isYunhuNative) {
-        colors.primary.copy(alpha = 0.28f)
-    } else {
-        colors.outlineVariant.copy(alpha = 0.45f)
-    }
-    val referer = remember(data.resolvedUrl) {
-        ExternalContentParserRepository.detectPlatform(data.resolvedUrl)?.referer?.takeIf { it.isNotBlank() }
-    }
+    var faviconFailed by remember(data.faviconUrl) { mutableStateOf(false) }
+    var coverFailed by remember(data.imageUrl) { mutableStateOf(false) }
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         color = containerColor,
-        border = BorderStroke(0.75.dp, borderColor),
+        border = BorderStroke(0.5.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 58.dp)
@@ -175,6 +183,8 @@ private fun LinkPreviewCard(
                 modifier = Modifier
                     .width(3.dp)
                     .fillMaxHeight()
+                    .padding(vertical = 7.dp)
+                    .clip(RoundedCornerShape(2.dp))
                     .background(accentColor)
             )
             Row(
@@ -192,17 +202,14 @@ private fun LinkPreviewCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        if (!hideImages && !data.faviconUrl.isNullOrBlank() && !data.isYunhuNative) {
+                        if (!hideImages && !data.faviconUrl.isNullOrBlank() && !data.isYunhuNative && !faviconFailed) {
                             AsyncImage(
                                 model = remember(data.faviconUrl, referer) {
-                                    ImageRequest.Builder(context)
-                                        .data(data.faviconUrl)
-                                        .crossfade(true)
-                                        .apply { if (referer != null) addHeader("Referer", referer) }
-                                        .build()
+                                    unoExternalImageRequest(context, data.faviconUrl, referer)
                                 },
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                onError = { faviconFailed = true },
                                 modifier = Modifier
                                     .size(14.dp)
                                     .clip(RoundedCornerShape(3.dp))
@@ -218,7 +225,7 @@ private fun LinkPreviewCard(
                         Text(
                             text = data.siteName.ifBlank { "外部链接" },
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
+                            color = mutedColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -243,7 +250,7 @@ private fun LinkPreviewCard(
                         text = data.title,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
+                        color = contentColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -251,27 +258,24 @@ private fun LinkPreviewCard(
                         Text(
                             text = data.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
+                            color = mutedColor,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                if (!hideImages && !data.imageUrl.isNullOrBlank()) {
+                if (!hideImages && !data.imageUrl.isNullOrBlank() && !coverFailed) {
                     AsyncImage(
                         model = remember(data.imageUrl, referer) {
-                            ImageRequest.Builder(context)
-                                .data(data.imageUrl)
-                                .crossfade(true)
-                                .apply { if (referer != null) addHeader("Referer", referer) }
-                                .build()
+                            unoExternalImageRequest(context, data.imageUrl, referer)
                         },
                         contentDescription = data.title,
                         contentScale = ContentScale.Crop,
+                        onError = { coverFailed = true },
                         modifier = Modifier
                             .size(56.dp)
                             .clip(RoundedCornerShape(9.dp))
-                            .background(colors.surfaceContainer)
+                            .background(containerColor)
                     )
                 }
             }

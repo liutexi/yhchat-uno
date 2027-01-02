@@ -2729,7 +2729,9 @@ private fun MessageBubble(
                             isSelectionMode = selectionMode,
                             onSelectionClick = onToggleSelect,
                             onOpenUrl = handleLinkClick,
-                            bottomClearance = if (buttonRows.isEmpty()) 4.dp else 0.dp
+                            bottomClearance = if (buttonRows.isEmpty()) 4.dp else 0.dp,
+                            contentColor = textColor,
+                            accentColor = if (outgoing) textColor.copy(alpha = 0.65f) else colors.primary
                         )
                     }
 

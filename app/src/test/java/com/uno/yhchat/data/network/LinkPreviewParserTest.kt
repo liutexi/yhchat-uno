@@ -79,4 +79,34 @@ class LinkPreviewParserTest {
         )
         assertEquals(listOf("https://www.coolapk.com/feed/999"), links)
     }
+
+    @Test
+    fun cleanBilibiliTitleSuffixAndExtractInitialState() {
+        assertEquals(
+            "澎湃4在垃圾note18pro上的表现如何？屎上雕花还是力挽狂澜？",
+            ExternalContentParserRepository.cleanPageTitle(
+                "澎湃4在垃圾note18pro上的表现如何？屎上雕花还是力挽狂澜？_哔哩哔哩_bilibili"
+            )
+        )
+        val html = """
+            <html><head><title>测试_哔哩哔哩_bilibili</title></head>
+            <body><script>window.__INITIAL_STATE__={"videoData":{"title":"干净标题","desc":"视频简介","owner":{"name":"Hurlone"}}};</script>
+            <p>下载 App</p><p>在App内观看完整视频 立即打开</p><p>wplayer embedded player</p>
+            <p>相关推荐</p><p>查看更多</p><p>12.1万 46</p></body></html>
+        """.trimIndent()
+        val state = ExternalContentParserRepository.extractJsonObjectAfter(html, "window.__INITIAL_STATE__")
+        assertEquals("干净标题", state?.optJSONObject("videoData")?.optString("title"))
+        assertEquals("", ExternalContentParserRepository.extractArticleSectionText(html))
+    }
+
+    @Test
+    fun noiseLinesAreFilteredFromArticleBody() {
+        val html = """
+            <article><p>下载 App</p><p>打开App，流畅又高清</p><p>这篇文章讲的是液态玻璃与融球动效的实现细节，正文内容完整可读。</p></article>
+        """.trimIndent()
+        val body = ExternalContentParserRepository.extractArticleSectionText(html)
+        assertTrue(body.contains("液态玻璃与融球动效"))
+        assertFalse(body.contains("下载 App"))
+        assertFalse(body.contains("打开App"))
+    }
 }

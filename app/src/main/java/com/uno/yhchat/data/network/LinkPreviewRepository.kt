@@ -204,10 +204,18 @@ object LinkPreviewRepository {
         if (ExternalContentParserRepository.isSupportedShareUrl(url)) {
             val rich = ExternalContentParserRepository.parse(url)
             if (rich != null) {
+                val cleanSummary = rich.summary
+                    .lines()
+                    .firstOrNull { line ->
+                        line.isNotBlank() &&
+                            !line.contains("下载 App", ignoreCase = true) &&
+                            !line.contains("立即打开", ignoreCase = true) &&
+                            !line.contains("wplayer", ignoreCase = true)
+                    }.orEmpty()
                 val metaLine = listOfNotNull(
                     rich.authorName.takeIf { it.isNotBlank() },
                     rich.publishTime.takeIf { it.isNotBlank() },
-                    rich.summary.takeIf { it.isNotBlank() }
+                    cleanSummary.takeIf { it.isNotBlank() }
                 ).joinToString(" · ")
                 return LinkPreviewData(
                     originalUrl = url,

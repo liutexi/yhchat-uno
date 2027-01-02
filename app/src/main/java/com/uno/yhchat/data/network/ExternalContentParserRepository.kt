@@ -6,6 +6,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Cookie
+import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
@@ -67,6 +69,20 @@ object ExternalContentParserRepository {
         client.newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
+            .build()
+    }
+
+    /** 内存 CookieJar：B 站等站点 API 需要首页下发的 buvid3/b_nut 才能通过风控。 */
+    private val cookieStore = ConcurrentHashMap<String, List<Cookie>>()
+    private val cookieClient by lazy {
+        client.newBuilder()
+            .cookieJar(object : CookieJar {
+                override fun loadForRequest(url: HttpUrl): List<Cookie> =
+                    cookieStore[url.host].orEmpty()
+                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+                    if (cookies.isNotEmpty()) cookieStore[url.host] = cookies
+                }
+            })
             .build()
     }
 
@@ -195,7 +211,7 @@ object ExternalContentParserRepository {
             Platform.GENERIC -> null
         }
 
-        if (parsed != null && (parsed.title.isNotBlank() || parsed.body.isNotBlank())) {
+        if (parsed != null && parsed.title.isNotBlank() && !isNoiseLine(parsed.title)) {
             return parsed
         }
         return parseGenericHtml(originalUrl, resolvedUrl, platform)
@@ -231,7 +247,14 @@ object ExternalContentParserRepository {
                         null
                     }
                 }
-            }.getOrNull() ?: return current
+            }.getOrNull()
+            if (next == null) {
+                // 部分短链直接返回 200 + JS 跳转或由客户端跟随重定向，再试一次跟随模式
+                val followed = runCatching {
+                    client.newCall(req).execute().use { resp -> resp.request.url.toString() }
+                }.getOrNull()
+                return if (followed != null && followed != current) followed else current
+            }
             current = next
         }
         return current
@@ -249,10 +272,10 @@ object ExternalContentParserRepository {
             } else {
                 "https://api.bilibili.com/x/web-interface/view?aid=${avMatch!!.groupValues[1]}"
             }
-            val json = fetchJson(apiUrl, referer = Platform.BILIBILI.referer)
+            val json = fetchBiliJson(apiUrl)
             val data = json?.optJSONObject("data")
             if (data != null && json.optInt("code", -1) == 0) {
-                val title = data.optString("title").trim()
+                val title = cleanBiliTitle(data.optString("title"))
                 val desc = data.optString("desc").trim()
                 val owner = data.optJSONObject("owner")
                 val stat = data.optJSONObject("stat")
@@ -270,7 +293,6 @@ object ExternalContentParserRepository {
                 }
                 val tags = buildList {
                     if (tname.isNotBlank()) add(tname)
-                    bvMatch?.groupValues?.getOrNull(1)?.let { add(it) }
                 }
                 return ParsedExternalContent(
                     originalUrl = originalUrl,
@@ -381,6 +403,113 @@ object ExternalContentParserRepository {
                     stats = stats,
                     imageReferer = Platform.BILIBILI.referer
                 )
+            }
+        }
+        // B 站 API 被风控时，直接从视频页 SSR 的 window.__INITIAL_STATE__ 提取结构化数据
+        return parseBilibiliVideoFromHtml(originalUrl, resolvedUrl)
+    }
+
+    private fun parseBilibiliVideoFromHtml(originalUrl: String, resolvedUrl: String): ParsedExternalContent? {
+        val fetched = fetchText(resolvedUrl, userAgent = DESKTOP_UA, referer = Platform.BILIBILI.referer)
+            ?: return null
+        val (finalUrl, html) = fetched
+        val state = extractJsonObjectAfter(html, "window.__INITIAL_STATE__")
+        val data = state?.optJSONObject("videoData")
+        if (data != null && data.optString("title").isNotBlank()) {
+            val title = cleanBiliTitle(data.optString("title"))
+            val desc = data.optString("desc").trim()
+            val owner = data.optJSONObject("owner")
+            val stat = data.optJSONObject("stat")
+            val pic = normalizeMediaUrl(data.optString("pic"))
+            val pubDate = data.optLong("pubdate", 0L)
+            val duration = data.optInt("duration", 0)
+            val tname = data.optString("tname").trim()
+            val stats = buildList {
+                stat?.optLong("view", -1)?.takeIf { it >= 0 }?.let { add("播放" to formatCount(it)) }
+                stat?.optLong("like", -1)?.takeIf { it >= 0 }?.let { add("点赞" to formatCount(it)) }
+                stat?.optLong("coin", -1)?.takeIf { it >= 0 }?.let { add("投币" to formatCount(it)) }
+                stat?.optLong("favorite", -1)?.takeIf { it >= 0 }?.let { add("收藏" to formatCount(it)) }
+                stat?.optLong("danmaku", -1)?.takeIf { it >= 0 }?.let { add("弹幕" to formatCount(it)) }
+                if (duration > 0) add("时长" to formatDurationSec(duration))
+            }
+            return ParsedExternalContent(
+                originalUrl = originalUrl,
+                resolvedUrl = finalUrl,
+                platformId = Platform.BILIBILI.id,
+                platformName = Platform.BILIBILI.displayName,
+                title = title,
+                body = desc.ifBlank { "B站视频，点击下方按钮可在内置浏览器中观看。" },
+                summary = desc.take(140),
+                authorName = owner?.optString("name").orEmpty(),
+                authorAvatar = normalizeMediaUrl(owner?.optString("face")),
+                publishTime = formatEpochSeconds(pubDate),
+                coverUrl = pic,
+                images = listOfNotNull(pic),
+                stats = stats,
+                tags = buildList {
+                    if (tname.isNotBlank()) add(tname)
+                },
+                imageReferer = Platform.BILIBILI.referer
+            )
+        }
+        // 没有 SSR 状态时，只用干净的 meta 信息，不抓整页 DOM 文本
+        val metaTitle = cleanBiliTitle(firstNonBlank(extractMeta(html, "og:title"), extractHtmlTitle(html)).orEmpty())
+        val metaDesc = cleanText(firstNonBlank(
+            extractMeta(html, "og:description"),
+            extractMeta(html, "description")
+        ).orEmpty())
+        val metaCover = normalizeMediaUrl(extractMeta(html, "og:image"), baseUrl = finalUrl)
+        if (metaTitle.isBlank()) return null
+        return ParsedExternalContent(
+            originalUrl = originalUrl,
+            resolvedUrl = finalUrl,
+            platformId = Platform.BILIBILI.id,
+            platformName = Platform.BILIBILI.displayName,
+            title = metaTitle,
+            body = metaDesc.ifBlank { "B站视频，点击下方按钮可在内置浏览器中观看。" },
+            summary = metaDesc.take(140),
+            coverUrl = metaCover,
+            images = listOfNotNull(metaCover),
+            imageReferer = Platform.BILIBILI.referer
+        )
+    }
+
+    internal fun cleanBiliTitle(raw: String): String = cleanText(raw)
+        .replace(Regex("""[\s_—－-]*(哔哩哔哩_bilibili|bilibili|哔哩哔哩)\s*$""", RegexOption.IGNORE_CASE), "")
+        .trim()
+
+    internal fun cleanPageTitle(raw: String): String = cleanText(raw)
+        .replace(Regex("""[\s_—－|·-]*(哔哩哔哩_bilibili|bilibili|哔哩哔哩|酷安|知乎|微博|今日头条)\s*$""", RegexOption.IGNORE_CASE), "")
+        .trim()
+
+    /** 从 HTML 中按大括号配对提取某个赋值语句后的 JSON 对象（如 window.__INITIAL_STATE__={...}）。 */
+    internal fun extractJsonObjectAfter(html: String, marker: String): JSONObject? {
+        val start = html.indexOf(marker)
+        if (start < 0) return null
+        val braceStart = html.indexOf('{', start + marker.length)
+        if (braceStart < 0) return null
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in braceStart until html.length) {
+            val c = html[i]
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    c == '\\' -> escaped = true
+                    c == '"' -> inString = false
+                }
+                continue
+            }
+            when (c) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        return runCatching { JSONObject(html.substring(braceStart, i + 1)) }.getOrNull()
+                    }
+                }
             }
         }
         return null
@@ -942,7 +1071,8 @@ object ExternalContentParserRepository {
             extractMeta(html, "og:title"),
             extractMeta(html, "twitter:title"),
             extractHtmlTitle(html)
-        )?.let { cleanText(it) }.orEmpty()
+        )?.let { cleanPageTitle(it) }.orEmpty()
+        if (title.isBlank() || isNoiseLine(title)) return null
 
         val articleText = extractArticleSectionText(html)
         val desc = firstNonBlank(
@@ -998,10 +1128,31 @@ object ExternalContentParserRepository {
         return runCatching { JSONObject(text) }.getOrNull()
     }
 
+    private fun fetchBiliJson(url: String): JSONObject? {
+        // 先访问主站获取 buvid3 / b_nut Cookie，降低 API -412 风控概率
+        runCatching {
+            val warmup = Request.Builder()
+                .url("https://www.bilibili.com/")
+                .header("User-Agent", DESKTOP_UA)
+                .header("Accept-Language", "zh-CN,zh;q=0.9")
+                .get()
+                .build()
+            cookieClient.newCall(warmup).execute().use { it.code }
+        }
+        val text = fetchText(
+            url,
+            userAgent = DESKTOP_UA,
+            referer = Platform.BILIBILI.referer,
+            httpClient = cookieClient
+        )?.second ?: return null
+        return runCatching { JSONObject(text) }.getOrNull()
+    }
+
     private fun fetchText(
         url: String,
         userAgent: String = MOBILE_UA,
-        referer: String = ""
+        referer: String = "",
+        httpClient: okhttp3.OkHttpClient = client
     ): Pair<String, String>? {
         val httpUrl = url.toHttpUrlOrNull() ?: return null
         if (!isSafePublicHost(httpUrl.host)) return null
@@ -1014,7 +1165,7 @@ object ExternalContentParserRepository {
             builder.header("Referer", referer)
         }
         return runCatching {
-            client.newCall(builder.build()).execute().use { resp ->
+            httpClient.newCall(builder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
                 val finalUrl = resp.request.url
                 if (!isSafePublicHost(finalUrl.host)) return@use null
@@ -1076,21 +1227,42 @@ object ExternalContentParserRepository {
         return null
     }
 
-    private fun extractArticleSectionText(html: String): String {
+    private val PAGE_NOISE_LINE = Regex(
+        """(?i)^(下载\s*app|在\s*app.*|打开\s*app.*|立即打开|相关推荐|查看更多|.*(?:wplayer|embedded\s*player).*|登录.*|注册.*|扫码.*|客户端.*|点击.*打开.*|前往.*下载.*)$"""
+    )
+
+    internal fun isNoiseLine(line: String): Boolean {
+        val trimmed = line.trim()
+        if (trimmed.length < 12) return true
+        if (PAGE_NOISE_LINE.matches(trimmed)) return true
+        if (Regex("""^[\d.,:：+\s万千]+$""").matches(trimmed)) return true
+        return false
+    }
+
+    private fun cleanArticleLines(text: String): String = text
+        .lines()
+        .map { it.trim() }
+        .filter { it.isNotBlank() && !isNoiseLine(it) }
+        .joinToString("\n\n")
+        .trim()
+
+    internal fun extractArticleSectionText(html: String): String {
+        val withoutChrome = html
+            .replace(Regex("""(?is)<(script|style|noscript|nav|header|footer|aside)[^>]*>.*?</\1>"""), "")
         val articleMatch = Regex(
             """<article[^>]*>(.*?)</article>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-        ).find(html)?.groupValues?.getOrNull(1)
+        ).find(withoutChrome)?.groupValues?.getOrNull(1)
         if (!articleMatch.isNullOrBlank()) {
-            val cleaned = stripHtmlToText(articleMatch)
+            val cleaned = cleanArticleLines(stripHtmlToText(articleMatch))
             if (cleaned.length > 30) return cleaned
         }
         val paragraphs = Regex(
             """<p[^>]*>(.*?)</p>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-        ).findAll(html)
-            .map { stripHtmlToText(it.groupValues[1]) }
-            .filter { it.length >= 12 }
+        ).findAll(withoutChrome)
+            .map { cleanArticleLines(stripHtmlToText(it.groupValues[1])) }
+            .filter { it.length >= 12 && !isNoiseLine(it) }
             .take(30)
             .toList()
         return paragraphs.joinToString("\n\n")
