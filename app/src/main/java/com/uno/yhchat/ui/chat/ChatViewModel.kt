@@ -16,8 +16,10 @@ import com.uno.yhchat.data.model.BoardPanelState
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.ContactGroup
 import com.uno.yhchat.data.model.EditRecordRequest
+import com.uno.yhchat.data.model.GroupInstructionListRequest
 import com.uno.yhchat.data.model.MessageContent
 import com.uno.yhchat.data.model.Sender
+import com.uno.yhchat.data.model.UnoInstruction
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.BoardRepository
 import com.uno.yhchat.data.network.ProtoDecoder
@@ -28,6 +30,8 @@ import com.uno.yhchat.data.network.splitfile.SplitFileController
 import com.uno.yhchat.proto.AddressBookListRequest
 import com.uno.yhchat.proto.ButtonReportRequest
 import com.uno.yhchat.proto.Content
+import com.uno.yhchat.proto.GetBotInstructionRequest
+import com.uno.yhchat.proto.GroupBotListRequest
 import com.uno.yhchat.proto.GroupInfoRequest
 import com.uno.yhchat.proto.GroupInfoResponse
 import com.uno.yhchat.proto.ListMsgBySeqRequest
@@ -35,6 +39,8 @@ import com.uno.yhchat.proto.ListMsgRequest
 import com.uno.yhchat.proto.MsgSendRequest
 import com.uno.yhchat.proto.RecallMsg
 import com.uno.yhchat.ui.theme.resolveBackgroundUrl
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,7 +98,11 @@ class ChatViewModel(
         /** 管理员 ID 集合（用于在消息昵称旁显示「管理员」标签） */
         val groupAdminIds: Set<String> = emptySet(),
         /** 群 / 机器人看板面板状态（顶栏展开箭头 + BoardPanel） */
-        val boardPanel: BoardPanelState = BoardPanelState()
+        val boardPanel: BoardPanelState = BoardPanelState(),
+        /** 当前会话可用指令（群聊 / 机器人私聊） */
+        val instructions: List<UnoInstruction> = emptyList(),
+        val instructionsLoading: Boolean = false,
+        val instructionsError: String? = null
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -116,7 +126,127 @@ class ChatViewModel(
         }
         if (chatType == 2 || chatType == 3) {
             loadBoard()
+            loadInstructions()
         }
+    }
+
+    // ------------------------------------------------------------
+    // 指令列表：群聊合并权限列表 + bot-list 详情；机器人私聊取 instruction/list
+    // ------------------------------------------------------------
+
+    /** 手动重试加载指令（面板内「重试」按钮） */
+    fun loadInstructions() {
+        _uiState.update { it.copy(instructionsLoading = true, instructionsError = null) }
+        viewModelScope.launch {
+            try {
+                val token = tokenDataStore.tokenFlow.firstOrNull()
+                if (token.isNullOrBlank()) throw SessionExpiredException()
+                val result = if (chatType == 2) {
+                    loadGroupInstructions(token)
+                } else {
+                    loadBotInstructions(token)
+                }
+                result.onSuccess { list ->
+                    _uiState.update {
+                        it.copy(instructions = list, instructionsLoading = false, instructionsError = null)
+                    }
+                }.onFailure { e ->
+                    if (e is SessionExpiredException) {
+                        _uiState.update { it.copy(sessionExpired = true, instructionsLoading = false) }
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                instructionsLoading = false,
+                                instructionsError = e.message?.takeIf { msg -> msg.isNotBlank() }
+                                    ?: "获取指令失败"
+                            )
+                        }
+                    }
+                }
+            } catch (e: SessionExpiredException) {
+                _uiState.update { it.copy(sessionExpired = true, instructionsLoading = false) }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        instructionsLoading = false,
+                        instructionsError = e.message?.takeIf { msg -> msg.isNotBlank() }
+                            ?: "获取指令失败"
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun loadGroupInstructions(token: String): Result<List<UnoInstruction>> =
+        coroutineScope {
+            // 权限列表（JSON）决定 auth 与排序，bot-list（Protobuf）提供 type/hint/default/form。
+            val pendingDetails = async {
+                val body = GroupBotListRequest.newBuilder()
+                    .setGroupId(chatId)
+                    .build()
+                    .toByteArray()
+                    .toRequestBody(PROTO_MEDIA_TYPE)
+                val response = ApiClient.apiService.getGroupBots(token, body)
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+                val bytes = response.body()?.bytes() ?: throw IOException("群机器人响应为空")
+                ProtoDecoder.decodeGroupBotInstructions(bytes).getOrThrow()
+            }
+            val rules = runCatching {
+                val response = ApiClient.apiService.getGroupInstructionList(
+                    token,
+                    GroupInstructionListRequest(chatId)
+                )
+                if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+                val body = response.body() ?: throw IOException("群指令响应为空")
+                if (body.code != 1 && body.code != 0) {
+                    throw java.io.IOException(body.msg.ifBlank { "获取群指令权限失败" })
+                }
+                body.data?.instructions.orEmpty()
+            }
+            val details = runCatching { pendingDetails.await() }
+            val merged = linkedMapOf<Long, UnoInstruction>()
+            rules.getOrNull().orEmpty().forEach { item ->
+                merged[item.id] = UnoInstruction(
+                    id = item.id,
+                    name = item.name,
+                    desc = item.desc,
+                    botId = item.botId,
+                    botName = item.botName,
+                    auth = item.auth,
+                    sort = item.sort
+                )
+            }
+            details.getOrNull().orEmpty().forEach { item ->
+                val rule = merged[item.id]
+                merged[item.id] = item.copy(
+                    auth = rule?.auth ?: item.auth,
+                    name = item.name.ifBlank { rule?.name.orEmpty() },
+                    desc = item.desc.ifBlank { rule?.desc.orEmpty() },
+                    botId = item.botId.ifBlank { rule?.botId.orEmpty() },
+                    botName = item.botName.ifBlank { rule?.botName.orEmpty() }
+                )
+            }
+            val failure = details.exceptionOrNull() ?: rules.exceptionOrNull()
+            if (merged.isEmpty() && failure != null) {
+                Result.failure(failure)
+            } else {
+                Result.success(merged.values.sortedBy { it.sort })
+            }
+        }
+
+    private suspend fun loadBotInstructions(token: String): Result<List<UnoInstruction>> = runCatching {
+        val body = GetBotInstructionRequest.newBuilder()
+            .setBotId(chatId)
+            .build()
+            .toByteArray()
+            .toRequestBody(PROTO_MEDIA_TYPE)
+        val response = ApiClient.apiService.getBotInstructions(token, body)
+        if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+        if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+        val bytes = response.body()?.bytes() ?: throw IOException("机器人指令响应为空")
+        ProtoDecoder.decodeBotInstructions(bytes).getOrThrow()
     }
 
     /** 加载群 / 机器人看板（GET 语义的 POST /v1/bot/board），失败静默忽略 */
@@ -580,7 +710,12 @@ class ChatViewModel(
      * 发送文本消息；quote 非空时作为引用消息发出（parent_id = 被引用消息 id）。
      * 纯空格消息也允许发送：只拦截真正的空串，普通文本仍去掉首尾空白。
      */
-    fun sendText(text: String, quote: QuoteTarget? = null, contentType: Int = CONTENT_TYPE_TEXT) {
+    fun sendText(
+        text: String,
+        quote: QuoteTarget? = null,
+        contentType: Int = CONTENT_TYPE_TEXT,
+        instructionId: Long? = null
+    ) {
         if (text.isEmpty()) return
         val body = if (text.isBlank()) text else text.trim()
 
@@ -605,7 +740,46 @@ class ChatViewModel(
         _uiState.update {
             it.copy(messages = it.messages + pending, lastSentMsgId = msgId)
         }
-        dispatch(msgId, body, quote?.msgId, quote?.preview, quote?.imageUrl, contentType)
+        dispatch(
+            msgId = msgId,
+            text = body,
+            quoteMsgId = quote?.msgId,
+            quoteText = quote?.preview,
+            quoteImageUrl = quote?.imageUrl,
+            contentType = contentType,
+            instructionId = instructionId
+        )
+    }
+
+    /**
+     * 发送自定义输入指令表单：content_type=5 + content.form_json + instruction_id。
+     * displayText 仅用于本地乐观气泡展示，不写入表单请求体。
+     */
+    fun sendFormMessage(formJson: String, displayText: String, instructionId: Long) {
+        if (formJson.isBlank()) return
+        val msgId = UUID.randomUUID().toString().replace("-", "")
+        val pending = ChatMessage(
+            msgId = msgId,
+            chatId = chatId,
+            sender = Sender(type = 1, avatarUrl = _uiState.value.myAvatarUrl),
+            direction = "right",
+            contentType = CONTENT_TYPE_FORM,
+            content = MessageContent(text = displayText),
+            sendTimestampMs = System.currentTimeMillis(),
+            msgSeq = Long.MAX_VALUE,
+            isSending = true
+        )
+        freshMessageIds.add(msgId)
+        _uiState.update {
+            it.copy(messages = it.messages + pending, lastSentMsgId = msgId)
+        }
+        dispatch(
+            msgId = msgId,
+            text = "",
+            contentType = CONTENT_TYPE_FORM,
+            instructionId = instructionId,
+            formJson = formJson
+        )
     }
 
     // ------------------------------------------------------------
@@ -965,7 +1139,9 @@ class ChatViewModel(
         quoteMsgId: String? = null,
         quoteText: String? = null,
         quoteImageUrl: String? = null,
-        contentType: Int = CONTENT_TYPE_TEXT
+        contentType: Int = CONTENT_TYPE_TEXT,
+        instructionId: Long? = null,
+        formJson: String? = null
     ) {
         viewModelScope.launch {
             try {
@@ -978,6 +1154,7 @@ class ChatViewModel(
                 val contentBuilder = Content.newBuilder().setText(text)
                 if (!quoteText.isNullOrBlank()) contentBuilder.setParent(quoteText)
                 if (!quoteImageUrl.isNullOrBlank()) contentBuilder.setParentImgUrl(quoteImageUrl)
+                if (!formJson.isNullOrBlank()) contentBuilder.setFormJson(formJson)
                 val builder = MsgSendRequest.newBuilder()
                     .setMsgId(msgId)
                     .setChatId(chatId)
@@ -985,6 +1162,7 @@ class ChatViewModel(
                     .setContentTypeValue(contentType)
                     .setContent(contentBuilder.build())
                 if (!quoteMsgId.isNullOrBlank()) builder.setParentId(quoteMsgId)
+                instructionId?.let(builder::setInstructionId)
                 val payload = builder.build()
 
                 val response = ApiClient.apiService.sendMessage(
@@ -1191,6 +1369,8 @@ class ChatViewModel(
 
         /** ContentType.CONTENT_TYPE_FILE */
         const val CONTENT_TYPE_FILE = 4
+        /** ContentType.CONTENT_TYPE_FORM —— 自定义输入指令表单 */
+        const val CONTENT_TYPE_FORM = 5
 
         /** ContentType.CONTENT_TYPE_VIDEO */
         const val CONTENT_TYPE_VIDEO = 10

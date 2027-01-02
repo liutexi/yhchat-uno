@@ -126,6 +126,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     // 只保留中英文资源，剔除依赖库附带的几十种语言翻译
     androidResources {
         localeFilters.clear()
@@ -255,6 +259,9 @@ dependencies {
 
     // ---- 测试 ----
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.19")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
 // AGP 9.4.1 在开启 R8 时会向 APK 写入大量约 64KB 的全零 ZIP 对齐占位记录（约 20MB）。

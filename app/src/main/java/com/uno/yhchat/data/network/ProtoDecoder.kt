@@ -13,8 +13,11 @@ import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.model.MessageContent
 import com.uno.yhchat.data.model.Sender
 import com.uno.yhchat.data.model.SenderTag
+import com.uno.yhchat.data.model.UnoInstruction
 import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.proto.AddressBookListResponse
+import com.uno.yhchat.proto.BotInstructionListResponse
+import com.uno.yhchat.proto.GroupBotListResponse
 import com.uno.yhchat.proto.CommonResponse
 import com.uno.yhchat.proto.Content
 import com.uno.yhchat.proto.ConversationListResponse
@@ -189,6 +192,7 @@ object ProtoDecoder {
         return MessageContent(
             text = text,
             buttons = buttons,
+            formJson = formJson,
             // 表情消息可能只有 sticker_url，与 image_url 合并成可展示地址
             imageUrl = imageUrl.ifBlank { sticker },
             fileName = fileName,
@@ -275,6 +279,60 @@ object ProtoDecoder {
                 }
             )
         }.filter { it.contacts.isNotEmpty() }
+    }
+
+    /**
+     * 解码 POST /v1/group/bot-list 中的指令列表 → UnoInstruction。
+     * 提供指令类型、提示文字、默认文字与表单 JSON（与权限列表按 id 合并）。
+     */
+    fun decodeGroupBotInstructions(bytes: ByteArray): Result<List<UnoInstruction>> = runCatching {
+        val response = GroupBotListResponse.parseFrom(bytes)
+        val status = response.status
+        if (status.codeValue == 2) throw SessionExpiredException()
+        if (status.codeValue != 1 && status.codeValue != 0) {
+            throw IllegalStateException(
+                status.message.takeIf { it.isNotBlank() } ?: "获取群指令失败（code=${status.codeValue}）"
+            )
+        }
+        response.instructionList.map { item ->
+            UnoInstruction(
+                id = item.id,
+                name = item.name,
+                desc = item.desc,
+                botId = item.botId,
+                botName = item.botName,
+                type = item.type,
+                hintText = item.hintText,
+                defaultText = item.defaultText,
+                form = item.form,
+                sort = item.sort.toInt()
+            )
+        }
+    }
+
+    /**
+     * 解码 POST /v1/instruction/list 的响应体 → 机器人私聊指令列表。
+     */
+    fun decodeBotInstructions(bytes: ByteArray): Result<List<UnoInstruction>> = runCatching {
+        val response = BotInstructionListResponse.parseFrom(bytes)
+        val status = response.status
+        if (status.code == 2L) throw SessionExpiredException()
+        if (status.code != 1L && status.code != 0L) {
+            throw IllegalStateException(
+                status.msg.takeIf { it.isNotBlank() } ?: "获取机器人指令失败（code=${status.code}）"
+            )
+        }
+        response.dataList.map { item ->
+            UnoInstruction(
+                id = item.commandId.toLong(),
+                name = item.commandName,
+                desc = item.commandDescription,
+                botId = item.botId,
+                type = item.instructionType.toInt(),
+                defaultText = item.defaultText,
+                form = item.botSettingsJson
+            )
+        }
     }
 
     /** 工具：判断解析失败是否因为字节流非法 */

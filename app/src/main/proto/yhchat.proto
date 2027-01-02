@@ -419,6 +419,7 @@ message GroupBotListRequest {
 message GroupBotListResponse {
   ResponseHeader status = 1;
   repeated Bot bot = 2;
+  repeated InstructionData instruction = 3;  // 群机器人指令（对齐官方 group.proto bot_list.instruction）
 
   message Bot {
     string bot_id = 1;
@@ -433,6 +434,46 @@ message GroupBotListResponse {
     int32 private = 10;
     int32 is_stop = 11;
     string setting = 12;
+  }
+
+  message InstructionData {
+    int64 id = 1;
+    string bot_id = 2;
+    string name = 3;          // 指令名
+    string desc = 4;          // 指令描述
+    int32 type = 5;           // 1-普通指令 2-直发指令 5-自定义输入指令
+    string hint_text = 6;     // 输入框提示文字
+    string default_text = 7;  // 输入框默认文字
+    int64 sort = 9;
+    string form = 10;         // 表单 JSON（自定义输入指令）
+    string bot_name = 11;
+  }
+}
+
+// ---------------- 机器人私聊指令（POST v1/instruction/list）----------------
+// 字段编号对齐官方 instruction.proto get_bot_instruction / instruction_list
+message GetBotInstructionRequest {
+  string bot_id = 3;
+}
+
+message BotInstructionListResponse {
+  InstructionStatus status = 1;
+  repeated BotInstructionData data = 2;
+
+  message InstructionStatus {
+    uint64 number = 1;
+    uint64 code = 2;
+    string msg = 3;
+  }
+
+  message BotInstructionData {
+    uint64 command_id = 1;
+    string bot_id = 2;
+    string command_name = 3;
+    string command_description = 4;
+    uint64 instruction_type = 5;  // 1-普通指令 2-直发指令 5-自定义输入指令
+    string default_text = 7;
+    string bot_settings_json = 10;
   }
 }
 
@@ -455,5 +496,40 @@ message BoardResponse {
     int32 content_type = 5;     // 1-文本 2-markdown 3-html
     int64 last_update_time = 6;
     string bot_name = 7;
+  }
+}
+
+// ---------------- 群成员列表（POST v1/group/list-member） ----------------
+// 字段名与编号对齐官方 group.proto 的 list_member_send / list_member / User
+message GroupMemberListRequest {
+  Data data = 2;
+
+  message Data {
+    int32 size = 1;             // 每页条数
+    int32 page = 2;             // 页码，从 1 开始
+  }
+
+  string group_id = 3;
+  string keywords = 4;          // 搜索关键词
+}
+
+message GroupMemberListResponse {
+  ResponseHeader status = 1;
+  repeated Member user = 2;
+
+  message Member {
+    string group_id = 1;
+    UserInfo user_info = 2;
+
+    message UserInfo {
+      string user_id = 1;
+      string name = 2;
+      string avatar_url = 4;
+      int32 is_vip = 6;
+    }
+
+    int32 permission_level = 3; // 0-普通 2-管理员 100-群主
+    int64 gag_time = 4;         // 禁言截止时间
+    int32 is_gag = 5;           // 是否被禁言
   }
 }

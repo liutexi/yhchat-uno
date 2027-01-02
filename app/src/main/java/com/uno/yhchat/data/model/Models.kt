@@ -305,6 +305,8 @@ data class MessageContent(
     val text: String = "",
     /** 消息附带的按钮（JSON 字符串），本客户端暂不渲染，只用于提示 */
     val buttons: String = "",
+    /** 自定义输入指令的表单数据 JSON（content.form_json） */
+    val formJson: String = "",
     val imageUrl: String = "",
     val fileName: String = "",
     val fileUrl: String = "",
@@ -676,4 +678,65 @@ data class GroupTagData(
 @Serializable
 data class GroupTagListData(
     @SerialName("list") val list: List<GroupTagData> = emptyList()
+)
+
+// ------------------------------------------------------------
+// 指令消息（POST /v1/group/instruction-list + /v1/instruction/list）
+// ------------------------------------------------------------
+
+/**
+ * 指令领域模型。
+ * type：1-普通指令（选中后在输入框填写内容，随消息带 instruction_id）
+ *       2-直发指令（点按即发送 "/name"，随消息带 instruction_id）
+ *       5-自定义输入指令（表单输入，content_type=5 + form_json + instruction_id）
+ */
+data class UnoInstruction(
+    val id: Long = 0L,
+    val name: String = "",
+    val desc: String = "",
+    val botId: String = "",
+    val botName: String = "",
+    val type: Int = 1,
+    val hintText: String = "",
+    val defaultText: String = "",
+    val form: String = "",
+    /** 0-所有人可用 1-所有人禁用 2-群主可用 3-群主管理员可用 */
+    val auth: Int = 0,
+    val sort: Int = 0
+) {
+    val isDirect: Boolean get() = type == INSTRUCTION_TYPE_DIRECT
+    val isCustomInput: Boolean get() = type == INSTRUCTION_TYPE_CUSTOM_INPUT
+}
+
+const val INSTRUCTION_TYPE_NORMAL = 1
+const val INSTRUCTION_TYPE_DIRECT = 2
+const val INSTRUCTION_TYPE_CUSTOM_INPUT = 5
+
+/** 群指令权限列表请求：POST /v1/group/instruction-list */
+@Serializable
+data class GroupInstructionListRequest(
+    @SerialName("groupId") val groupId: String
+)
+
+@Serializable
+data class GroupInstructionListResponse(
+    @SerialName("code") val code: Int = 0,
+    @SerialName("msg") val msg: String = "",
+    @SerialName("data") val data: GroupInstructionListData? = null
+)
+
+@Serializable
+data class GroupInstructionListData(
+    @SerialName("instructions") val instructions: List<GroupInstructionItem> = emptyList()
+)
+
+@Serializable
+data class GroupInstructionItem(
+    @SerialName("id") val id: Long = 0L,
+    @SerialName("botId") val botId: String = "",
+    @SerialName("botName") val botName: String = "",
+    @SerialName("name") val name: String = "",
+    @SerialName("desc") val desc: String = "",
+    @SerialName("sort") val sort: Int = 0,
+    @SerialName("auth") val auth: Int = 0
 )

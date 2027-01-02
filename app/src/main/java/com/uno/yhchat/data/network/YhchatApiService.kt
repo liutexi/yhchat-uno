@@ -42,6 +42,9 @@ import com.uno.yhchat.data.model.EditNicknameRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
 import com.uno.yhchat.data.model.GetVerificationCodeRequest
 import com.uno.yhchat.data.model.FriendApplyRequest
+import com.uno.yhchat.data.model.GroupInstructionListData
+import com.uno.yhchat.data.model.GroupInstructionListRequest
+import com.uno.yhchat.data.model.GroupInstructionListResponse
 import com.uno.yhchat.data.model.GroupTagListData
 import com.uno.yhchat.data.model.GroupTagListRequest
 import com.uno.yhchat.data.model.InviteGroupRequest
@@ -388,12 +391,33 @@ interface YhchatApiService {
         @Body request: RequestBody
     ): Response<ResponseBody>
 
+    /** 群成员列表：body 为 GroupMemberListRequest 序列化字节，支持分页与关键词搜索 */
+    @POST("v1/group/list-member")
+    suspend fun listGroupMembers(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
+
     /** 群标签列表（JSON 接口） */
     @POST("v1/group-tag/list")
     suspend fun getGroupTags(
         @Header("token") token: String,
         @Body request: GroupTagListRequest
     ): Response<ApiResponse<GroupTagListData>>
+
+    /** 群指令权限列表（JSON 接口）：POST /v1/group/instruction-list */
+    @POST("v1/group/instruction-list")
+    suspend fun getGroupInstructionList(
+        @Header("token") token: String,
+        @Body request: GroupInstructionListRequest
+    ): Response<GroupInstructionListResponse>
+
+    /** 机器人私聊指令列表（Protobuf）：body 为 GetBotInstructionRequest 序列化字节 */
+    @POST("v1/instruction/list")
+    suspend fun getBotInstructions(
+        @Header("token") token: String,
+        @Body request: RequestBody
+    ): Response<ResponseBody>
 
     // ---------------- 发现（JSON）----------------
 

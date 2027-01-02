@@ -495,6 +495,9 @@ fun MainScreen(
                     fromAdd = addEntryContext?.first == 2,
                     applyRemark = addEntryContext?.second.orEmpty(),
                     onSessionExpired = onSessionExpired,
+                    onOpenProfile = { id, name, avatar ->
+                        userProfilePage = Triple(id, name, avatar)
+                    },
                     onBack = { groupInfoPage = null; addEntryContext = null },
                     onExit = { groupInfoPage = null; openedChat = null },
                     modifier = overlayPageModifier()

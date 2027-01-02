@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Label
@@ -130,6 +131,7 @@ fun GroupInfoScreen(
     applyRemark: String = "",
     onApplied: () -> Unit = {},
     onSessionExpired: () -> Unit = {},
+    onOpenProfile: (userId: String, name: String, avatarUrl: String) -> Unit = { _, _, _ -> },
     onBack: () -> Unit,
     onExit: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -139,6 +141,7 @@ fun GroupInfoScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var showExitDialog by remember { mutableStateOf(false) }
+    var showMembersSheet by remember { mutableStateOf(false) }
     var showInviteSheet by remember { mutableStateOf(false) }
     var showBotsSheet by remember { mutableStateOf(false) }
     var showTagsSheet by remember { mutableStateOf(false) }
@@ -210,6 +213,7 @@ fun GroupInfoScreen(
             onApplied = onApplied,
             onSessionExpired = onSessionExpired,
             onBack = onBack,
+            onOpenMembers = { showMembersSheet = true },
             onInvite = { showInviteSheet = true },
             onOpenBots = { showBotsSheet = true },
             onOpenTags = { showTagsSheet = true },
@@ -256,6 +260,16 @@ fun GroupInfoScreen(
         onDismiss = { showShareSheet = false },
         onSessionExpired = onSessionExpired
     )
+    GroupMembersSheet(
+        visible = showMembersSheet,
+        groupId = groupId,
+        groupName = name,
+        memberCount = info?.member ?: 0L,
+        onOpenProfile = onOpenProfile,
+        onInvite = { showInviteSheet = true },
+        onDismiss = { showMembersSheet = false },
+        onSessionExpired = onSessionExpired
+    )
 }
 
 @Composable
@@ -269,6 +283,7 @@ private fun GroupInfoContent(
     onApplied: () -> Unit,
     onSessionExpired: () -> Unit,
     onBack: () -> Unit,
+    onOpenMembers: () -> Unit,
     onInvite: () -> Unit,
     onOpenBots: () -> Unit,
     onOpenTags: () -> Unit,
@@ -463,7 +478,17 @@ private fun GroupInfoContent(
 
             // 群信息：一整组拼接卡，无装饰图标列，只展示真实字段
             val infoRows = buildList {
-                if (member > 0L) add(GroupInfoField("群成员", "${member} 人", null))
+                if (member > 0L) {
+                    add(
+                        GroupInfoField(
+                            label = "群成员",
+                            value = "${member} 人",
+                            copyValue = null,
+                            onClick = onOpenMembers,
+                            showArrow = true
+                        )
+                    )
+                }
                 if (owner.isNotBlank()) add(GroupInfoField("群主", owner, owner))
                 if (myNickname != null) add(GroupInfoField("我的群昵称", myNickname, null))
                 if (category.isNotBlank()) add(GroupInfoField("分类", category, null))
@@ -490,7 +515,8 @@ private fun GroupInfoContent(
                     GroupInfoRow(
                         label = field.label,
                         value = field.value,
-                        onClick = field.copyValue?.let { v -> { copy(v) } }
+                        onClick = field.copyValue?.let { v -> { copy(v) } } ?: field.onClick,
+                        showArrow = field.showArrow
                     )
                 }
             }
@@ -527,7 +553,13 @@ private fun GroupInfoContent(
     }
 }
 
-private data class GroupInfoField(val label: String, val value: String, val copyValue: String?)
+private data class GroupInfoField(
+    val label: String,
+    val value: String,
+    val copyValue: String?,
+    val onClick: (() -> Unit)? = null,
+    val showArrow: Boolean = false
+)
 
 @Composable
 private fun GroupQuickAction(
@@ -566,7 +598,8 @@ private fun GroupQuickAction(
 private fun GroupInfoRow(
     label: String,
     value: String,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    showArrow: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -595,10 +628,10 @@ private fun GroupInfoRow(
         if (onClick != null) {
             Spacer(Modifier.width(6.dp))
             Icon(
-                Icons.Default.ContentCopy,
-                contentDescription = "复制",
+                imageVector = if (showArrow) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Default.ContentCopy,
+                contentDescription = if (showArrow) "查看" else "复制",
                 tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(if (showArrow) 18.dp else 15.dp)
             )
         }
     }

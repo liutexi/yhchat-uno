@@ -7,6 +7,7 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import com.uno.yhchat.data.model.UnoInstruction
 import com.uno.yhchat.ui.common.UnoDropdownMenu
 import com.uno.yhchat.ui.common.UnoMochiContextMenu
 import com.uno.yhchat.ui.common.unoMochiEditMenuColors
@@ -24,6 +25,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -95,6 +98,7 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Edit
@@ -168,6 +172,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Rect
@@ -456,6 +461,12 @@ fun ChatScreen(
     var inputContentType by rememberSaveable { mutableStateOf(MessageType.TEXT) }
     // 表情选择面板开关
     var showExpressionPicker by remember { mutableStateOf(false) }
+    // 指令选择面板开关、当前选中的普通指令、待填写的自定义输入指令表单
+    var showInstructionPicker by remember { mutableStateOf(false) }
+    var selectedInstruction by remember { mutableStateOf<UnoInstruction?>(null) }
+    var formInstruction by remember { mutableStateOf<UnoInstruction?>(null) }
+    // 全局动效强度：面板展开、提示条、整页转场统一从这里取时长
+    val motion = LocalMotionConfig.current
     // 点开的图片地址（null = 没在看图）
     var viewerUrl by remember { mutableStateOf<String?>(null) }
     // 全屏视频播放地址
@@ -535,6 +546,8 @@ fun ChatScreen(
             )
             editingMsg = msg
             quoteTarget = null
+            selectedInstruction = null
+            showInstructionPicker = false
             inputContentType = when (msg.contentType) {
                 MessageType.MARKDOWN -> MessageType.MARKDOWN
                 MessageType.HTML -> MessageType.HTML
@@ -599,21 +612,57 @@ fun ChatScreen(
     }
 
     // 发送：短按恒发纯文本；长按格式菜单可指定 Markdown / HTML；编辑消息默认沿用原格式
+    // 选中的普通/自定义输入指令随消息带上 instruction_id，发送后即清除选中态
     val doSend = { formatOverride: Int? ->
         val text = input.text
         input = TextFieldValue("")
         val editing = editingMsg
         val contentType = formatOverride ?: inputContentType
+        val instructionId = if (editing == null) selectedInstruction?.id else null
         if (editing != null) {
             viewModel.editMessage(editing.msgId, text, contentType)
             editingMsg = null
             quoteTarget = null
         } else {
-            viewModel.sendText(text, quoteTarget, contentType)
+            viewModel.sendText(text, quoteTarget, contentType, instructionId)
             quoteTarget = null
         }
+        selectedInstruction = null
         inputContentType = MessageType.TEXT
         Unit
+    }
+
+    // 指令点击：直发立即发送 "/name"，普通指令选中后填输入框，自定义输入指令打开表单
+    val handleInstructionClick: (UnoInstruction) -> Unit = { instruction ->
+        showInstructionPicker = false
+        showExpressionPicker = false
+        when {
+            instruction.auth == 1 -> UnoToast.show("该指令已禁用")
+            instruction.auth == 2 && state.myRole < 100 -> UnoToast.show("仅群主可用该指令")
+            instruction.auth == 3 && state.myRole < 2 -> UnoToast.show("仅群主和管理员可用该指令")
+            instruction.isDirect -> {
+                val text = "/${instruction.name}"
+                selectedInstruction = null
+                viewModel.sendText(text, quoteTarget, MessageType.TEXT, instruction.id)
+                input = TextFieldValue("")
+                quoteTarget = null
+                editingMsg = null
+                inputContentType = MessageType.TEXT
+            }
+            instruction.isCustomInput -> {
+                formInstruction = instruction
+            }
+            else -> {
+                selectedInstruction = instruction
+                if (instruction.defaultText.isNotBlank() && input.text.isBlank()) {
+                    input = TextFieldValue(
+                        text = instruction.defaultText,
+                        selection = TextRange(instruction.defaultText.length)
+                    )
+                }
+                focusInputToken++
+            }
+        }
     }
 
     // 跳转高亮：闪烁一段时间后通知 VM 清理（滚动定位由 MessageList 消费）
@@ -899,8 +948,10 @@ fun ChatScreen(
                     val boardUriHandler = LocalUriHandler.current
                     AnimatedVisibility(
                         visible = state.boardPanel.isExpanded && state.boardPanel.boards.isNotEmpty(),
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
+                        enter = fadeIn(Motion.tweenSpec(180, motion, Motion.EmphasizedDecelerate)) +
+                            expandVertically(Motion.tweenSpec(220, motion, Motion.EmphasizedDecelerate)),
+                        exit = fadeOut(Motion.tweenSpec(120, motion, Motion.EmphasizedAccelerate)) +
+                            shrinkVertically(Motion.tweenSpec(160, motion, Motion.EmphasizedAccelerate))
                     ) {
                         Box(
                             modifier = Modifier
@@ -970,10 +1021,10 @@ fun ChatScreen(
             } else {
             androidx.compose.animation.AnimatedVisibility(
                 visible = showExpressionPicker,
-                enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                        expandVertically(tween(300, easing = FastOutSlowInEasing), expandFrom = Alignment.Top),
-                exit = fadeOut(tween(160)) +
-                        shrinkVertically(tween(220, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
+                enter = fadeIn(Motion.tweenSpec(180, motion, Motion.EmphasizedDecelerate)) +
+                        expandVertically(Motion.tweenSpec(220, motion, Motion.EmphasizedDecelerate), expandFrom = Alignment.Top),
+                exit = fadeOut(Motion.tweenSpec(120, motion, Motion.EmphasizedAccelerate)) +
+                        shrinkVertically(Motion.tweenSpec(160, motion, Motion.EmphasizedAccelerate), shrinkTowards = Alignment.Top)
             ) {
                 ExpressionPanel(
                     onPickExpression = { code ->
@@ -996,6 +1047,26 @@ fun ChatScreen(
                     liquidGlassEnabled = liquidGlassEnabled
                 )
             }
+            val canUseInstructions = conversation.chatType == 2 || conversation.chatType == 3
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showInstructionPicker && canUseInstructions && editingMsg == null,
+                enter = fadeIn(Motion.tweenSpec(180, motion, Motion.EmphasizedDecelerate)) +
+                        expandVertically(Motion.tweenSpec(220, motion, Motion.EmphasizedDecelerate), expandFrom = Alignment.Bottom),
+                exit = fadeOut(Motion.tweenSpec(120, motion, Motion.EmphasizedAccelerate)) +
+                        shrinkVertically(Motion.tweenSpec(160, motion, Motion.EmphasizedAccelerate), shrinkTowards = Alignment.Bottom)
+            ) {
+                InstructionPicker(
+                    instructions = state.instructions,
+                    isLoading = state.instructionsLoading,
+                    error = state.instructionsError,
+                    onInstructionClick = handleInstructionClick,
+                    onRetry = viewModel::loadInstructions,
+                    onDismiss = { showInstructionPicker = false },
+                    liquidBackdrop = liquidBackdrop,
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled
+                )
+            }
             ChatInputBar(
                 value = input,
                 onValueChange = { input = it },
@@ -1007,7 +1078,19 @@ fun ChatScreen(
                     )
                 },
                 onPickFile = { filePicker.launch("*/*") },
-                onExpressionClick = { showExpressionPicker = !showExpressionPicker },
+                onExpressionClick = {
+                    showInstructionPicker = false
+                    showExpressionPicker = !showExpressionPicker
+                },
+                showInstructionButton = canUseInstructions && editingMsg == null,
+                instructionOpen = showInstructionPicker,
+                expressionOpen = showExpressionPicker,
+                selectedInstruction = selectedInstruction,
+                onToggleInstructions = {
+                    showExpressionPicker = false
+                    showInstructionPicker = !showInstructionPicker
+                },
+                onClearInstruction = { selectedInstruction = null },
                 quote = quoteTarget,
                 onCancelQuote = { quoteTarget = null },
                 editingTarget = editingMsg?.content?.text,
@@ -1053,6 +1136,23 @@ fun ChatScreen(
         }
     }
     }
+
+    // 自定义输入指令表单弹窗：提交后以 content_type=5 + form_json + instruction_id 发出
+    // visible 驱动弹层退场动画，内部自行保留最后一条指令
+    InstructionFormSheet(
+        visible = formInstruction != null,
+        instruction = formInstruction,
+        onDismiss = { formInstruction = null },
+        onSubmit = { formJson, displayText ->
+            val instruction = formInstruction
+            if (instruction != null) {
+                viewModel.sendFormMessage(formJson, displayText, instruction.id)
+                selectedInstruction = null
+                quoteTarget = null
+            }
+            formInstruction = null
+        }
+    )
 
     // 编辑历史弹窗：点击气泡「已编辑」后，按消息类型还原各次编辑前的内容
     // 历史里自带的按钮点击时，用原消息(msgId/senderId)发请求，即「发送原来的请求」
@@ -1668,10 +1768,13 @@ private fun MessageList(
         }
 
         // 回到底部（最新消息）：翻看更早消息离开底部时出现在右下角
+        val motion = LocalMotionConfig.current
         AnimatedVisibility(
             visible = showJumpToBottom,
-            enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
-            exit = fadeOut(tween(140)) + slideOutVertically { it / 2 },
+            enter = fadeIn(Motion.tweenSpec(180, motion, Motion.EmphasizedDecelerate)) +
+                slideInVertically(Motion.tweenSpec(220, motion, Motion.EmphasizedDecelerate)) { it / 2 },
+            exit = fadeOut(Motion.tweenSpec(140, motion, Motion.EmphasizedAccelerate)) +
+                slideOutVertically(Motion.tweenSpec(160, motion, Motion.EmphasizedAccelerate)) { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 14.dp)
@@ -2524,7 +2627,9 @@ private fun MessageBubble(
                         }
                     } else if (isA2ui) {
                         BotInstructionBubble(
-                            raw = message.content.text.ifBlank { message.content.buttons },
+                            raw = message.content.text.ifBlank {
+                                message.content.buttons.ifBlank { message.content.formJson }
+                            },
                             contentColor = textColor,
                             accentColor = if (outgoing) textColor else colors.primary
                         )
@@ -3603,6 +3708,12 @@ private fun ChatInputBar(
     onPickMedia: () -> Unit,
     onPickFile: () -> Unit = {},
     onExpressionClick: () -> Unit,
+    showInstructionButton: Boolean = false,
+    instructionOpen: Boolean = false,
+    expressionOpen: Boolean = false,
+    selectedInstruction: UnoInstruction? = null,
+    onToggleInstructions: () -> Unit = {},
+    onClearInstruction: () -> Unit = {},
     quote: QuoteTarget? = null,
     onCancelQuote: () -> Unit = {},
     editingTarget: String? = null,
@@ -3619,8 +3730,8 @@ private fun ChatInputBar(
     val focusManager = LocalFocusManager.current
     val hasText = value.text.isNotEmpty()
     val isEditing = editingTarget != null
-    // 有引用/编辑提示条时，输入胶囊与上方提示条连通：顶部圆角收平、贴合无断层
-    val hasCompanion = quote != null || isEditing
+    // 有引用/编辑/指令提示条时，输入胶囊与上方提示条连通：顶部圆角收平、贴合无断层
+    val hasCompanion = quote != null || isEditing || selectedInstruction != null
     val glassBackdrop = LocalLiquidGlassBackdrop.current
     val glassEnabled = LocalLiquidGlassEnabled.current
     // 无输入时点加号弹出媒体选择菜单（图片 / 视频）
@@ -3636,12 +3747,19 @@ private fun ChatInputBar(
     // 避免提示条是不透明色块、与下方玻璃输入框割裂。
     // glassControl 双库方案：开玻璃走 backdrop 折射，关玻璃走 haze 毛玻璃，
     // 采样源都是外部消息区，不会自引用。
+    val motion = LocalMotionConfig.current
+    // 提示条出现/收起时顶部间距同步过渡，玻璃胶囊高度平滑变化
+    val companionTopPad by animateDpAsState(
+        targetValue = if (hasCompanion) 0.dp else 8.dp,
+        animationSpec = Motion.tweenSpec(200, motion, Motion.EmphasizedDecelerate),
+        label = "companionTopPad"
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (isLargeScreen) Modifier.widthIn(max = 900.dp) else Modifier)
             .padding(horizontal = 12.dp)
-            .padding(top = if (hasCompanion) 0.dp else 8.dp, bottom = 8.dp)
+            .padding(top = companionTopPad, bottom = 8.dp)
             .glassControl(
                 shape = RoundedCornerShape(28.dp),
                 liquidBackdrop = glassBackdrop,
@@ -3650,8 +3768,59 @@ private fun ChatInputBar(
                 isInteractive = false
             )
     ) {
-        // 引用 / 编辑提示条：与输入行同处一块玻璃内，仅用细分割线区分层次
-        if (hasCompanion) {
+        // 引用 / 编辑 / 指令提示条：与输入行同处一块玻璃内，仅用细分割线区分层次
+        AnimatedVisibility(
+            visible = hasCompanion,
+            enter = fadeIn(Motion.tweenSpec(150, motion, Motion.EmphasizedDecelerate)) +
+                expandVertically(Motion.tweenSpec(200, motion, Motion.EmphasizedDecelerate), expandFrom = Alignment.Top),
+            exit = fadeOut(Motion.tweenSpec(120, motion, Motion.EmphasizedAccelerate)) +
+                shrinkVertically(Motion.tweenSpec(160, motion, Motion.EmphasizedAccelerate), shrinkTowards = Alignment.Top)
+        ) {
+            if (selectedInstruction != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Code,
+                        contentDescription = null,
+                        tint = colors.tertiary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "/${selectedInstruction.name}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.tertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = selectedInstruction.hintText.ifBlank { "使用该指令发送消息" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "取消指令",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable(onClick = onClearInstruction)
+                    )
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    thickness = 0.5.dp,
+                    color = colors.outlineVariant.copy(alpha = 0.35f)
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3701,31 +3870,74 @@ private fun ChatInputBar(
                 .padding(horizontal = 6.dp, vertical = 5.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-        // 表情入口
+        // 表情入口：展开态用主题色胶囊点亮，收起态仅图标
         Box(
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
+                .background(
+                    if (expressionOpen) colors.primary.copy(alpha = 0.14f) else Color.Transparent
+                )
                 .clickable(onClick = onExpressionClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.Face,
                 contentDescription = "表情",
-                tint = colors.onSurfaceVariant,
+                tint = if (expressionOpen) colors.primary else colors.onSurfaceVariant,
                 modifier = Modifier.size(23.dp)
             )
         }
 
+        // 指令入口（群聊 / 机器人私聊，编辑态隐藏）：同表情按钮一致的选中胶囊
+        if (showInstructionButton) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (instructionOpen || selectedInstruction != null) {
+                            colors.primary.copy(alpha = 0.14f)
+                        } else Color.Transparent
+                    )
+                    .clickable(onClick = onToggleInstructions),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Code,
+                    contentDescription = "指令",
+                    tint = if (instructionOpen || selectedInstruction != null) {
+                        colors.primary
+                    } else colors.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+
         Spacer(Modifier.size(4.dp))
 
-        // 输入框：外层胶囊已承载玻璃，这里只给一点透明底色区分层次
+        // 输入框：外层胶囊已承载玻璃，内层做一层「聚焦点亮」的胶囊——
+        // 静止时细描边 + 半透明底；聚焦时描边过渡为主题色、底色微微提亮。
+        var inputFocused by remember { mutableStateOf(false) }
+        val inputBorderColor by animateColorAsState(
+            targetValue = if (inputFocused) colors.primary.copy(alpha = 0.55f)
+            else colors.outlineVariant.copy(alpha = 0.32f),
+            animationSpec = tween(220, easing = FastOutSlowInEasing),
+            label = "inputBorder"
+        )
+        val inputBgColor by animateColorAsState(
+            targetValue = if (inputFocused) colors.surfaceContainerHigh.copy(alpha = 0.62f)
+            else colors.surfaceContainerHigh.copy(alpha = 0.4f),
+            animationSpec = tween(220, easing = FastOutSlowInEasing),
+            label = "inputBg"
+        )
         Box(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 40.dp, max = 132.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(colors.surfaceContainerHigh.copy(alpha = 0.4f)),
+                .background(inputBgColor)
+                .border(0.5.dp, inputBorderColor, RoundedCornerShape(20.dp)),
             contentAlignment = Alignment.CenterStart
         ) {
             BasicTextField(
@@ -3740,15 +3952,20 @@ private fun ChatInputBar(
                 maxLines = 5,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .onFocusChanged { inputFocused = it.isFocused }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 decorationBox = { innerTextField ->
                     Box(contentAlignment = Alignment.TopStart) {
                         if (value.text.isEmpty()) {
                             Text(
-                                text = "输入消息…",
+                                text = selectedInstruction?.hintText?.takeIf { it.isNotBlank() }
+                                    ?: selectedInstruction?.defaultText?.takeIf { it.isNotBlank() }
+                                    ?: "输入消息…",
                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                                color = colors.onSurfaceVariant.copy(alpha = 0.6f)
+                                color = colors.onSurfaceVariant.copy(alpha = 0.6f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         innerTextField()
