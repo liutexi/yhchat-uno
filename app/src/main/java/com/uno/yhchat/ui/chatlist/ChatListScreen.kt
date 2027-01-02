@@ -118,7 +118,9 @@ import com.uno.yhchat.ui.common.ConversationRecentPreviewPlatter
 import com.uno.yhchat.ui.common.UnoToast
 import com.uno.yhchat.ui.common.unoMochiPopoverColors
 import com.uno.yhchat.ui.common.formatConversationTime
-import com.uno.yhchat.ui.common.UnoGlassFab
+import com.uno.yhchat.ui.common.UnoMetaballLink
+import com.uno.yhchat.ui.common.rememberUnoBounds
+import com.uno.yhchat.ui.common.unoTrackBounds
 import com.uno.yhchat.ui.theme.LocalHazeState
 import com.uno.yhchat.ui.theme.LocalLiquidGlassEnabled
 import com.uno.yhchat.ui.theme.liquidglass.glassControl
@@ -422,36 +424,59 @@ fun ChatListScreen(
                 modifier = Modifier.weight(1f)
             )
         }
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .glassControl(
-                    shape = CircleShape,
-                    liquidBackdrop = topBarBackdrop,
-                    hazeState = hazeState,
-                    useGlassBar = liquidGlassEnabled,
-                    isInteractive = true,
-                    surfaceAlpha = 0.42f
-                )
-                .clickable(enabled = !isSearchActive) { isSearchActive = true },
-            contentAlignment = Alignment.Center
-        ) { Icon(Icons.Default.Search, contentDescription = "搜索", tint = colors.onSurface) }
+        val searchBounds = rememberUnoBounds()
+        val addBounds = rememberUnoBounds()
+        Box(modifier = Modifier.size(96.dp)) {
+            // 搜索与加号之间的液态融球颈部
+            UnoMetaballLink(
+                primary = searchBounds.value,
+                secondary = addBounds.value,
+                progress = 1f,
+                color = colors.surfaceContainer.copy(alpha = 0.84f),
+                modifier = Modifier.matchParentSize(),
+                fuse = 18.dp,
+                restGap = 40.dp,
+                primaryCorner = 22.dp,
+                secondaryCorner = 22.dp
+            )
+            Row(
+                modifier = Modifier.matchParentSize(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .unoTrackBounds(searchBounds)
+                        .glassControl(
+                            shape = CircleShape,
+                            liquidBackdrop = topBarBackdrop,
+                            hazeState = hazeState,
+                            useGlassBar = liquidGlassEnabled,
+                            isInteractive = true,
+                            surfaceAlpha = 0.42f
+                        )
+                        .clickable(enabled = !isSearchActive) { isSearchActive = true },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Default.Search, contentDescription = "搜索", tint = colors.onSurface) }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .unoTrackBounds(addBounds)
+                        .glassControl(
+                            shape = CircleShape,
+                            liquidBackdrop = topBarBackdrop,
+                            hazeState = hazeState,
+                            useGlassBar = liquidGlassEnabled,
+                            isInteractive = true,
+                            surfaceAlpha = 0.42f
+                        )
+                        .clickable { onAddConversation() },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Default.Add, contentDescription = "添加会话", tint = colors.onSurface) }
+            }
+        }
     }
-
-    // 右下角液态玻璃悬浮按钮：新建会话（Mochi 按压弹性 + 触感反馈）
-    UnoGlassFab(
-        onClick = onAddConversation,
-        icon = Icons.Default.Add,
-        contentDescription = "添加会话",
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .padding(end = 18.dp, bottom = 18.dp)
-            .zIndex(5f),
-        backdrop = topBarBackdrop,
-        hazeState = hazeState,
-        size = 56.dp,
-        surfaceAlpha = 0.36f
-    )
     if (isSearchActive) {
         Box(
             modifier = Modifier
