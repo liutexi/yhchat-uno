@@ -32,6 +32,9 @@ import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.UnoToast
 import com.uno.yhchat.ui.common.unoMochiShareSheetColors
+import com.uno.yhchat.ui.theme.LocalUnoMochiScheme
+import com.uno.yhchat.ui.theme.unoMochiColorScheme
+import com.uno.yhchat.ui.theme.unoThemeController
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.cancel
@@ -46,6 +49,10 @@ import ui.feice.mochi.basic.MochiShareSheetDefaults
 import ui.feice.mochi.basic.MochiShareTarget
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.rememberMochiSheetState
+import ui.feice.mochi.theme.MochiHostTheme
+import ui.feice.mochi.theme.defaultMotionScheme
+import ui.feice.mochi.theme.defaultShapes
+import ui.feice.mochi.theme.defaultTextStyles
 
 private const val MAX_QUICK_CONTACTS = 12
 
@@ -218,22 +225,46 @@ fun UnoMochiShareSheet(
         (pinned + rest).toImmutableList()
     }
 
-    MochiShareSheet(
-        state = sheetState,
-        preview = preview,
-        modifier = modifier,
-        contacts = quickContacts,
-        targets = targets,
-        actions = actions,
-        onActionsOrderChange = { updated ->
-            val order = updated.filter { it.pinned }.joinToString(",") { it.id }
-            scope.launch {
-                UnoApplication.instance.settingsDataStore.setShareActionOrder(order)
-            }
-        },
-        dismissOnSelect = false,
-        colors = unoMochiShareSheetColors()
+    // MochiShareSheet 的浮层走 InWindowOverlay，独立窗口可能丢失 Uno 根节点的
+    // LocalMochiColorScheme 而回退到库内置的浅色默认配色（深色下出现白卡片和白关闭按钮）。
+    // 这里显式把 Uno 当前生效的 Mochi 配色重新提供一遍。
+    val unoScheme = LocalUnoMochiScheme.current
+    val fallbackDark = when (com.uno.yhchat.data.local.SettingsDataStore.cachedThemeMode) {
+        com.uno.yhchat.ui.theme.ThemeMode.LIGHT -> false
+        com.uno.yhchat.ui.theme.ThemeMode.SYSTEM ->
+            androidx.compose.foundation.isSystemInDarkTheme()
+        else -> true
+    }
+    val fallbackScheme = unoMochiColorScheme(
+        controller = unoThemeController(),
+        dark = fallbackDark
     )
+    val effectiveScheme = unoScheme ?: fallbackScheme
+    MochiHostTheme(
+        colors = effectiveScheme,
+        textStyles = defaultTextStyles(),
+        shapes = defaultShapes(),
+        motionScheme = defaultMotionScheme(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        textStyle = MaterialTheme.typography.bodyLarge
+    ) {
+        MochiShareSheet(
+            state = sheetState,
+            preview = preview,
+            modifier = modifier,
+            contacts = quickContacts,
+            targets = targets,
+            actions = actions,
+            onActionsOrderChange = { updated ->
+                val order = updated.filter { it.pinned }.joinToString(",") { it.id }
+                scope.launch {
+                    UnoApplication.instance.settingsDataStore.setShareActionOrder(order)
+                }
+            },
+            dismissOnSelect = false,
+            colors = unoMochiShareSheetColors()
+        )
+    }
 }
 
 private fun persistentTargets(
@@ -318,15 +349,19 @@ private fun ShareActionIcon(
 private fun buildSharePreview(payload: SharePayload?): MochiSharePreview {
     val (title, subtitle) = sharePreview(payload)
     val thumb: @Composable () -> Unit = {
-        val vector = when (payload) {
-            is SharePayload.Post -> Icons.Default.Description
-            is SharePayload.Files -> Icons.Default.Folder
-            else -> Icons.Default.TextFields
+        // 文章用主题色提亮图标，其余保持中性色
+        val (vector, tint) = when (payload) {
+            is SharePayload.Post ->
+                Icons.Default.Description to MaterialTheme.colorScheme.primary
+            is SharePayload.Files ->
+                Icons.Default.Folder to MaterialTheme.colorScheme.onSurfaceVariant
+            else ->
+                Icons.Default.TextFields to MaterialTheme.colorScheme.onSurfaceVariant
         }
         Icon(
             vector,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = tint,
             modifier = Modifier.size(24.dp)
         )
     }

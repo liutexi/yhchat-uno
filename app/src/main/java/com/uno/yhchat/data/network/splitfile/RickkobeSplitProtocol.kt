@@ -119,7 +119,7 @@ object RickkobeSplitProtocol {
                 "index" to JsonPrimitive(index.toString()),
                 "size" to JsonPrimitive(message.content.fileSize.toString()),
                 "sha256" to JsonPrimitive(match.groupValues[3]),
-                "key" to JsonPrimitive(message.content.fileUrl),
+                "key" to JsonPrimitive(message.content.fileUrl.substringAfterLast('/')),
                 "messageId" to JsonPrimitive(message.msgId)
             )
         )

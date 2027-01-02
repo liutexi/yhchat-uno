@@ -87,6 +87,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -94,6 +95,7 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
@@ -241,6 +243,7 @@ import ui.feice.mochi.effect.content.MochiMorphIcon
 import com.uno.yhchat.data.model.ForwardMessageRequest
 import com.uno.yhchat.data.model.ForwardReceiveRequest
 import com.uno.yhchat.data.network.ApiClient
+import com.uno.yhchat.data.network.UnoFileDownloader
 import com.uno.yhchat.data.model.ChatMessage
 import com.uno.yhchat.data.model.Conversation
 import com.uno.yhchat.data.model.stickerImageKey
@@ -758,6 +761,9 @@ fun ChatScreen(
                             },
                             consumeFreshMessage = { msgId -> viewModel.consumeFreshMessage(msgId) },
                             onOpenPost = onOpenPost,
+                            onDownloadSplit = { target, onStatus ->
+                                viewModel.downloadSplitFile(target, context, onStatus)
+                            },
                             composerHeightPx = bottomBarHeightPx
                         )
 
@@ -1430,6 +1436,7 @@ private fun MessageList(
     onToggleSelection: (ChatMessage) -> Unit = {},
     consumeFreshMessage: (String) -> Boolean = { false },
     onOpenPost: (Long) -> Unit = {},
+    onDownloadSplit: suspend (ChatMessage, (String) -> Unit) -> Result<com.uno.yhchat.data.network.splitfile.SplitFileController.SplitDownloadResult> = { _, _ -> Result.failure(IllegalStateException("分块下载不可用")) },
     composerHeightPx: Int = 0
 ) {
     // 悬浮输入栏占据底部空间，列表内容需要让出这段距离，避免最后一条被遮挡
@@ -1559,6 +1566,7 @@ private fun MessageList(
                     messageMenuHandlers = messageMenuHandlers,
                     onQuoteClick = onQuoteClick,
                     onButtonClick = onButtonClick,
+                    onDownloadSplit = onDownloadSplit,
                     selectionMode = selectionMode,
                     selected = message.msgId in selectedIds,
                     onToggleSelect = { onToggleSelection(message) },
@@ -1773,6 +1781,7 @@ private fun MessageRow(
     selected: Boolean = false,
     onToggleSelect: () -> Unit = {},
     onOpenPost: (Long) -> Unit = {},
+    onDownloadSplit: suspend (ChatMessage, (String) -> Unit) -> Result<com.uno.yhchat.data.network.splitfile.SplitFileController.SplitDownloadResult> = { _, _ -> Result.failure(IllegalStateException("分块下载不可用")) },
     onBoundsChanged: ((String, FloatingAvatarAnchor) -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1977,7 +1986,8 @@ private fun MessageRow(
                 selected = selected,
                 onToggleSelect = onToggleSelect,
                 onOpenPost = onOpenPost,
-                onVideoClick = onVideoClick
+                onVideoClick = onVideoClick,
+                onDownloadSplit = onDownloadSplit
             )
         }
 
@@ -2059,7 +2069,8 @@ private fun MessageBubble(
     selected: Boolean = false,
     onToggleSelect: () -> Unit = {},
     onOpenPost: (Long) -> Unit = {},
-    onVideoClick: (String) -> Unit = {}
+    onVideoClick: (String) -> Unit = {},
+    onDownloadSplit: suspend (ChatMessage, (String) -> Unit) -> Result<com.uno.yhchat.data.network.splitfile.SplitFileController.SplitDownloadResult> = { _, _ -> Result.failure(IllegalStateException("分块下载不可用")) }
 ) {
     val baseColors = MaterialTheme.colorScheme
     val outgoing = message.isOutgoing
@@ -2072,7 +2083,7 @@ private fun MessageBubble(
     // 文件下载安全提示：点文件气泡的下载按钮后确认再下载
     var showDownloadWarning by remember(message.msgId) { mutableStateOf(false) }
     val downloadScope = rememberCoroutineScope()
-    var downloadStatus by remember(message.msgId) { mutableStateOf<String?>(null) }
+    var downloadState by remember(message.msgId) { mutableStateOf<FileDownloadState>(FileDownloadState.Idle) }
     // 两种风格的核心差异：经典用淡紫容器色，Uno 原创用实心主色气泡
     val isUno = LocalBubbleStyle.current == BubbleStyle.UNO
     val isMx = LocalBubbleStyle.current == BubbleStyle.MX
@@ -2151,6 +2162,9 @@ private fun MessageBubble(
     val isVideo = message.contentType == MessageType.VIDEO && message.content.videoUrl.isNotBlank()
     val isFile = message.contentType == MessageType.FILE &&
             (message.content.fileUrl.isNotBlank() || message.content.fileName.isNotBlank())
+    // Yunhu-rickkobe 分块文本清单：展示为可点击的分块文件卡片，而非裸 JSON
+    val isRickkobeManifest = message.contentType == MessageType.TEXT &&
+            com.uno.yhchat.data.network.splitfile.RickkobeSplitProtocol.parse(message.content.text) != null
     val isA2ui = message.contentType == MessageType.A2UI || message.contentType == MessageType.FORM
     val isMedia = isImage || isVideo
 
@@ -2277,14 +2291,35 @@ private fun MessageBubble(
                             onConfirm = {
                                 showDownloadWarning = false
                                 downloadScope.launch {
-                                    val handled = com.uno.yhchat.data.network.splitfile.SplitFileController
-                                        .handleDownloadWithToast(context, fileName, message.content.fileUrl) { status ->
-                                            downloadStatus = status
+                                    if (com.uno.yhchat.data.network.splitfile.SplitFileController.isSplitAnchor(message)) {
+                                        downloadState = FileDownloadState.Downloading("读取分块清单…", 0f)
+                                        onDownloadSplit(message) { status ->
+                                            downloadState = FileDownloadState.Downloading(status)
+                                        }.onSuccess { result ->
+                                            downloadState = FileDownloadState.Done(result.uri)
+                                            UnoToast.show("已还原并保存：${result.fileName}")
+                                        }.onFailure { error ->
+                                            downloadState = FileDownloadState.Failed("分块下载失败，点击重试")
+                                            UnoToast.show(
+                                                "分块下载失败：${error.message ?: "未知错误"}",
+                                                durationMillis = 3500L
+                                            )
                                         }
-                                    if (!handled) {
-                                        startFileDownload(context, message.content.fileUrl, fileName)
+                                    } else {
+                                        downloadState = FileDownloadState.Downloading("准备下载…", 0f)
+                                        startFileDownload(
+                                            context = context,
+                                            rawUrl = message.content.fileUrl,
+                                            fileName = fileName,
+                                            expectedSize = message.content.fileSize
+                                        ) { fraction ->
+                                            downloadState = FileDownloadState.Downloading("下载中…", fraction)
+                                        }?.let { uri ->
+                                            downloadState = FileDownloadState.Done(uri)
+                                        } ?: run {
+                                            downloadState = FileDownloadState.Failed("下载失败，点击重试")
+                                        }
                                     }
-                                    downloadStatus = null
                                 }
                             }
                         )
@@ -2386,19 +2421,69 @@ private fun MessageBubble(
                             onOpenPost = onOpenPost
                         )
                     } else if (isFile) {
+                        val context = LocalContext.current
+                        val fileName = message.content.fileName.ifBlank { "文件" }
                         FileBubble(
                             message = message,
                             contentColor = textColor,
                             accentColor = if (outgoing) textColor else colors.primary,
-                            onDownloadClick = { showDownloadWarning = true }
+                            state = downloadState,
+                            onDownloadClick = { showDownloadWarning = true },
+                            onOpenClick = { uri -> UnoFileDownloader.open(context, uri, fileName) }
                         )
-                        downloadStatus?.let { status ->
+                    } else if (isRickkobeManifest) {
+                        val context = LocalContext.current
+                        val manifest = com.uno.yhchat.data.network.splitfile.RickkobeSplitProtocol
+                            .parse(message.content.text)?.manifest
+                        val splitFileName = manifest?.name ?: "分块文件"
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp, vertical = 9.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(textColor.copy(alpha = 0.08f))
+                                .clickable { showDownloadWarning = true }
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
                             Text(
-                                text = status,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.primary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                                text = splitFileName,
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = "分块文件 · ${manifest?.count ?: "?"} 块 · 点击还原",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (outgoing) textColor.copy(alpha = 0.75f) else colors.primary
+                            )
+                        }
+                        downloadState.let { state ->
+                            when (state) {
+                                is FileDownloadState.Downloading -> Text(
+                                    text = state.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                                )
+                                is FileDownloadState.Done -> Text(
+                                    text = "已下载 · 点击打开",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primary,
+                                    modifier = Modifier
+                                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                                        .clickable { UnoFileDownloader.open(context, state.uri, splitFileName) }
+                                )
+                                is FileDownloadState.Failed -> Text(
+                                    text = state.reason,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.error,
+                                    modifier = Modifier
+                                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                                        .clickable { showDownloadWarning = true }
+                                )
+                                FileDownloadState.Idle -> Unit
+                            }
                         }
                     } else if (isA2ui) {
                         BotInstructionBubble(
@@ -3018,7 +3103,9 @@ private fun VideoBubble(
  * 字号压缩到气泡友好尺寸，避免默认 bodyLarge/display 撑破窄气泡。
  */
 /**
- * 文章消息卡片：对齐 Murexide 的 PostCard —— 标题、摘要（最多 5 行）与「查看文章详情」入口。
+ * 文章消息卡片：Mochi/MD3e 风格 —— 顶部「文章」类别标签、加粗标题、
+ * 摘要（最多 4 行）、细分隔线与「查看文章详情 →」入口行。
+ * 颜色全部由气泡配色参数派生，深浅色与两种气泡风格自适应。
  */
 @Composable
 private fun PostBubble(
@@ -3032,12 +3119,30 @@ private fun PostBubble(
     val clickable = postId > 0L
     Column(
         modifier = Modifier
+            .widthIn(max = 264.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(
                 if (clickable) Modifier.clickable { onOpenPost(postId) } else Modifier
             )
-            .padding(horizontal = 10.dp, vertical = 9.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
+        // 类别标签行：文档小图标 +「文章」
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.Description,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = "文章",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = accentColor
+            )
+        }
+        Spacer(Modifier.height(5.dp))
         Text(
             text = title.ifBlank { "文章" },
             fontWeight = FontWeight.Bold,
@@ -3047,24 +3152,44 @@ private fun PostBubble(
             overflow = TextOverflow.Ellipsis
         )
         if (summary.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(5.dp))
             Text(
                 text = summary,
-                maxLines = 5,
+                maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
                 ),
-                color = contentColor.copy(alpha = 0.9f)
+                color = contentColor.copy(alpha = 0.85f)
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = if (clickable) "点击查看文章详情" else "文章暂无详情",
-            style = MaterialTheme.typography.bodySmall,
-            color = accentColor
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(
+            color = contentColor.copy(alpha = 0.14f),
+            thickness = 0.5.dp
         )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (clickable) "查看文章详情" else "文章暂无详情",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = accentColor,
+                modifier = Modifier.weight(1f)
+            )
+            if (clickable) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = accentColor.copy(alpha = 0.8f),
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
     }
 }
 

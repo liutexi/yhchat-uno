@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,12 +50,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +71,8 @@ import com.uno.yhchat.UnoApplication
 import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.RemoteAvatar
+import com.uno.yhchat.ui.common.UnoMochiDialog
+import com.uno.yhchat.ui.common.UnoToast
 import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.effect.content.MochiCounterText
 import com.uno.yhchat.ui.theme.LocalHazeState
@@ -76,6 +82,10 @@ import com.uno.yhchat.ui.theme.materialSource
 import com.uno.yhchat.ui.theme.pageBackgroundColor
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 
 @Composable
 fun MineScreen(
@@ -97,6 +107,8 @@ fun MineScreen(
     val viewModel: MineViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsState()
     val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var showInviteCodeDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.sessionExpired) {
         if (state.sessionExpired) onLoggedOut()
@@ -149,7 +161,8 @@ fun MineScreen(
                         onOpenCoinRecords = onOpenCoinRecords,
                         onEditProfile = {
                             onEditProfile(state.profile!!.name, state.profile!!.avatarUrl)
-                        }
+                        },
+                        onChangeInviteCode = { showInviteCodeDialog = true }
                     )
 
                     state.isLoading -> Box(
@@ -182,8 +195,87 @@ fun MineScreen(
 
                 Spacer(Modifier.height(128.dp))
             }
+
+            if (showInviteCodeDialog) {
+                InviteCodeDialog(
+                    currentCode = state.profile?.invitationCode.orEmpty(),
+                    onDismiss = { showInviteCodeDialog = false },
+                    onChange = viewModel::changeInviteCode
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun InviteCodeDialog(
+    currentCode: String,
+    onDismiss: () -> Unit,
+    onChange: suspend (String) -> Result<Unit>
+) {
+    val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf(currentCode) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val trimmed = code.trim()
+    val canSave = !saving && trimmed.isNotBlank() && trimmed != currentCode
+
+    UnoMochiDialog(
+        visible = true,
+        onDismiss = { if (!saving) onDismiss() },
+        title = "修改邀请码",
+        dismissOnOutsideTap = !saving,
+        actions = persistentListOf(
+            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(
+                label = if (saving) "保存中" else "保存",
+                role = MochiDialogActionRole.Primary,
+                enabled = canSave
+            ) {
+                saving = true
+                error = null
+                scope.launch {
+                    onChange(trimmed)
+                        .onSuccess {
+                            UnoToast.show("邀请码已修改")
+                            onDismiss()
+                        }
+                        .onFailure { e ->
+                            error = e.message ?: "修改邀请码失败"
+                            saving = false
+                        }
+                }
+            }
+        ),
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "当前邀请码：${currentCode.ifBlank { "未设置" }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it; error = null },
+                    label = { Text("新邀请码") },
+                    singleLine = true,
+                    enabled = !saving,
+                    isError = error != null,
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                error?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.error
+                    )
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -234,7 +326,8 @@ private fun MineHeader(
 private fun MineContent(
     profile: UserInfo,
     onOpenCoinRecords: (Double) -> Unit,
-    onEditProfile: () -> Unit
+    onEditProfile: () -> Unit,
+    onChangeInviteCode: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ProfileCard(
@@ -246,7 +339,7 @@ private fun MineContent(
             onlineDay = profile.onlineDay,
             continuousOnlineDay = profile.continuousOnlineDay
         )
-        AccountInfoSection(profile = profile)
+        AccountInfoSection(profile = profile, onChangeInviteCode = onChangeInviteCode)
     }
 }
 
@@ -491,7 +584,7 @@ private fun ActivityMetric(
 }
 
 @Composable
-private fun AccountInfoSection(profile: UserInfo) {
+private fun AccountInfoSection(profile: UserInfo, onChangeInviteCode: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var showFullPhone by remember { mutableStateOf(false) }
     var showFullEmail by remember { mutableStateOf(false) }
@@ -550,7 +643,8 @@ private fun AccountInfoSection(profile: UserInfo) {
                     tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.size(24.dp)
                 )
-            }
+            },
+            onClick = onChangeInviteCode
         )
     }
 }

@@ -1,24 +1,22 @@
 // ============================================================
 // Uno — SplitFileDownloader.kt
-// Canary `.splitfiles` 分块下载：解析清单 → 按 index 逐块下载 → 校验大小 → 合并落盘。
-// 遵循协议安全红线：白名单域名 + 强制 HTTPS/443 + 手动跟随重定向每跳重校验。
+// Canary `.splitfiles` 分块清单：解析清单 → 按 index 逐块下载 → 校验大小 → 合并落盘。
+// 对齐 Murexide / Canary 的协议校验与防盗链处理；白名单域名 + 强制 HTTPS/443 + 手动跟随重定向每跳重校验。
 // ============================================================
 package com.uno.yhchat.data.network.splitfile
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
+import com.uno.yhchat.data.network.UnoFileDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
@@ -27,25 +25,64 @@ object SplitFileDownloader {
     private const val FILE_BASE_URL = "https://chat-file.jwznb.com/"
     private const val REFERER = "https://myapp.jwznb.com"
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36"
+    private const val MAX_MANIFEST = 4 * 1024 * 1024
+    private const val MIB = 1024L * 1024
 
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
 
-    /** 解析 `.splitfiles` 清单内容；协议不匹配或非法时返回 null（当普通文件处理） */
-    fun parseManifest(raw: String?): SplitFileManifest? {
-        if (raw.isNullOrBlank() || raw.length > 200_000) return null
+    /** 解析结果：清单元信息 + 已严格校验的分块列表 */
+    data class ParsedManifest(
+        val manifest: SplitFileManifest,
+        val parts: List<SplitPartEntry>
+    )
+
+    /** 解析 `.splitfiles` 清单；协议不匹配或非法时返回 null（当普通文件处理） */
+    fun parseManifest(raw: String?): SplitFileManifest? = parseManifestWithParts(raw)?.manifest
+
+    /** 严格解析清单并校验块数、序号、大小与总大小；失败返回 null */
+    fun parseManifestWithParts(raw: String?): ParsedManifest? {
+        if (raw.isNullOrBlank() || raw.length > MAX_MANIFEST) return null
         return runCatching {
-            val m = json.decodeFromString<SplitFileManifest>(raw)
-            if (m.protocol != SplitFileManifest.PROTOCOL_NAME) return null
-            if (m.parts.isEmpty() || m.totalSize <= 0L) return null
-            if (m.parts.size != m.count) return null
-            m
+            val obj = JSONObject(raw)
+            require(obj.getString("protocol") == SplitFileManifest.PROTOCOL_NAME) { "分块协议不匹配" }
+            require(obj.getInt("version") == 1) { "分块协议版本不支持" }
+            val name = obj.getString("name").replace(Regex("[/\\\\:*?\"<>|]"), "_").ifBlank { "merged_file" }
+            val size = obj.getLong("size")
+            val chunk = obj.getLong("chunkSize")
+            val count = obj.getInt("count")
+            val entries = obj.getJSONArray("parts")
+            require(entries.length() in 1..RickkobeSplitProtocol.MAX_PARTS && count == entries.length()) { "分块数量无效" }
+            require(chunk in 1..40 * MIB && size > 0 && size <= entries.length() * (chunk + 64 * 1024)) { "分块大小无效" }
+            val parts = (0 until entries.length()).map { n ->
+                val entry = entries.getJSONObject(n)
+                SplitPartEntry(
+                    index = entry.getInt("index"),
+                    key = entry.getString("key"),
+                    hash = entry.optString("hash").orEmpty(),
+                    size = entry.getLong("size")
+                )
+            }.sortedBy { it.index }
+            require(parts.withIndex().all { (index, part) -> part.index == index && part.size in 1..(chunk + 64 * 1024) }) {
+                "分块索引或大小不符"
+            }
+            require(parts.sumOf { it.size } == size) { "分块总大小与清单不符" }
+            val mime = obj.optString("mime").takeIf { it.isNotBlank() && it != "null" && it.length <= 160 }
+            val manifest = SplitFileManifest(
+                name = name,
+                totalSize = size,
+                chunkSize = chunk,
+                count = count,
+                mime = mime,
+                parts = parts,
+                createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+            )
+            ParsedManifest(manifest, parts)
         }.getOrNull()
     }
 
@@ -59,7 +96,7 @@ object SplitFileDownloader {
                 url.isHttps && url.port == 443 &&
                     url.username.isEmpty() && url.password.isEmpty() &&
                     url.host in SPLIT_HOST_WHITELIST
-            ) { "分块资源地址不在白名单内" }
+            ) { "分块资源地址不在白名单内（${url.host}）" }
             val response = client.newCall(request).execute()
             if (response.code !in setOf(301, 302, 303, 307, 308)) return response
             val location = response.header("Location")
@@ -69,6 +106,17 @@ object SplitFileDownloader {
             request = request.newBuilder().url(next).build()
         }
         error("分块重定向失败")
+    }
+
+    /** 读取清单内容（限制 4MB），失败抛出带 HTTP 码的明确异常 */
+    suspend fun loadManifestJson(fileKeyOrUrl: String): String = withContext(Dispatchers.IO) {
+        openResource(resourceRequest(fileKeyOrUrl)).use { response ->
+            check(response.isSuccessful) { "清单下载失败: HTTP ${response.code}" }
+            val body = response.body ?: error("清单内容为空")
+            check((body.contentLength() <= 0L) || body.contentLength() <= MAX_MANIFEST) { "分块清单过大" }
+            val bytes = body.byteStream().use { it.readBytesLimited(MAX_MANIFEST) }
+            bytes.toString(Charsets.UTF_8)
+        }
     }
 
     /** 由七牛 key 或完整 URL 构造带 Referer 的请求 */
@@ -86,8 +134,7 @@ object SplitFileDownloader {
     }
 
     /**
-     * 下载并合并所有分块，校验总大小后落到系统下载目录。
-     * @param parts 可传清单 parts 或 Rickkobe 发现出的 parts（按 index 对应）
+     * 下载并合并所有分块，校验总大小后落到公共 Downloads/Uno 目录（带原文件 MIME）。
      */
     suspend fun downloadAndMerge(
         context: Context,
@@ -104,6 +151,7 @@ object SplitFileDownloader {
             val total = manifest.count
             val mergedTmp = File(workDir, "merged.tmp")
             val coroutine = currentCoroutineContext()
+            var totalBytes = 0L
             FileOutputStream(mergedTmp).use { output ->
                 ordered.forEachIndexed { position, part ->
                     coroutine.ensureActive()
@@ -122,6 +170,7 @@ object SplitFileDownloader {
                                 if (read <= 0) break
                                 output.write(buffer, 0, read)
                                 written += read
+                                totalBytes += read
                                 check(written <= part.size) { "第 ${position + 1} 块长度超出索引" }
                                 if (part.size > 0) {
                                     onProgress(
@@ -142,7 +191,7 @@ object SplitFileDownloader {
             check(mergedTmp.length() == manifest.totalSize) {
                 "合并后大小不符：期望 ${manifest.totalSize}，实际 ${mergedTmp.length()}"
             }
-            val saved = saveToDownloads(context, mergedTmp, targetFileName)
+            val saved = UnoFileDownloader.saveToDownloads(context, mergedTmp, targetFileName, manifest.mime)
             onProgress(SplitProgress(total, total, stage = SplitProgress.Stage.Done))
             Result.success(saved)
         } catch (e: Exception) {
@@ -152,42 +201,16 @@ object SplitFileDownloader {
         }
     }
 
-    /** 把合并结果写进系统下载目录（Android 10+ 走 MediaStore，无需存储权限） */
-    fun saveToDownloads(context: Context, source: File, fileName: String): Uri {
-        val safeName = fileName
-            .replace(Regex("[/\\\\:*?\"<>|]"), "_")
-            .ifBlank { "merged_file" }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            val uri = resolver.insert(collection, values)
-                ?: throw IllegalStateException("无法在下载目录创建文件")
-            try {
-                resolver.openOutputStream(uri)?.use { output ->
-                    source.inputStream().use { input -> input.copyTo(output) }
-                } ?: throw IllegalStateException("无法写入下载目录")
-                values.clear()
-                values.put(MediaStore.Downloads.IS_PENDING, 0)
-                check(resolver.update(uri, values, null, null) > 0) { "无法发布下载文件" }
-                return uri
-            } catch (e: Exception) {
-                resolver.delete(uri, null, null)
-                throw e
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            if (!dir.exists()) dir.mkdirs()
-            val target = File(dir, safeName)
-            source.inputStream().use { input ->
-                FileOutputStream(target).use { output -> input.copyTo(output) }
-            }
-            return Uri.fromFile(target)
+    private suspend fun java.io.InputStream.readBytesLimited(limit: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val n = read(buffer)
+            if (n < 0) break
+            check(output.size() + n <= limit) { "分块清单过大" }
+            output.write(buffer, 0, n)
         }
+        return output.toByteArray()
     }
 }

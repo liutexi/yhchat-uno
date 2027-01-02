@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import ui.feice.mochi.basic.MochiToastDefaults
@@ -28,16 +30,32 @@ fun UnoToastHost() {
     val state = rememberMochiToastState()
     val colors = MaterialTheme.colorScheme
     val baseColors = MochiToastDefaults.colors()
+    // 深色模式：inverseSurface 会变成浅色，顶部胶囊会发白刺眼；
+    // 改用深色高对比表面，与深色页面协调。浅色模式保留反色深色胶囊。
+    val isDark = colors.background.luminance() < 0.5f
     val toastColors = remember(
         baseColors,
+        isDark,
         colors.inverseSurface,
-        colors.inverseOnSurface
+        colors.inverseOnSurface,
+        colors.surfaceContainerHighest,
+        colors.onSurface,
+        colors.onSurfaceVariant
     ) {
-        baseColors.copy(
-            container = colors.inverseSurface,
-            content = colors.inverseOnSurface,
-            secondary = colors.inverseOnSurface.copy(alpha = 0.85f)
-        )
+        if (isDark) {
+            baseColors.copy(
+                container = colors.surfaceContainerHighest,
+                content = colors.onSurface,
+                secondary = colors.onSurfaceVariant,
+                glow = Color.White.copy(alpha = 0.12f)
+            )
+        } else {
+            baseColors.copy(
+                container = colors.inverseSurface,
+                content = colors.inverseOnSurface,
+                secondary = colors.inverseOnSurface.copy(alpha = 0.85f)
+            )
+        }
     }
     LaunchedEffect(state) {
         UnoToast.events().collect { (message, durationMillis) ->

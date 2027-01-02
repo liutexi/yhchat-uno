@@ -247,6 +247,9 @@ dependencies {
     // ---- Mochi Compose：iOS 风格弹簧开关 ----
     implementation(libs.mochi.compose)
 
+    // ---- ZXing：图片二维码自动识别（对齐 Murexide QrCodeDecoder）----
+    implementation("com.google.zxing:core:3.5.3")
+
     // ---- 调试工具 ----
     debugImplementation(libs.androidx.compose.ui.tooling)
 

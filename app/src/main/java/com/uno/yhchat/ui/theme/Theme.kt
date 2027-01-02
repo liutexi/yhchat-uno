@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -28,10 +29,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import ui.feice.mochi.theme.LocalMochiTonalSurfaces
+import ui.feice.mochi.theme.MochiColorScheme
 import ui.feice.mochi.theme.MochiHostTheme
 import ui.feice.mochi.theme.defaultMotionScheme
 import ui.feice.mochi.theme.defaultShapes
 import ui.feice.mochi.theme.defaultTextStyles
+
+/** 把 Uno 当前生效的 Mochi 配色显式挂到根节点，供独立浮层（如 InWindowOverlay）透传使用 */
+val LocalUnoMochiScheme = staticCompositionLocalOf<MochiColorScheme?> { null }
 
 // 形状：统一 4dp 小圆角，保持几何感
 private val UnoShapes = Shapes(
@@ -186,7 +191,8 @@ fun UnoTheme(
                     LocalAdvancedMaterialsEnabled provides true,
                     LocalLegacyBlurRegistry provides legacyBlurRegistry,
                     LocalLiquidGlassBlur provides glassBlur,
-                    LocalMochiTonalSurfaces provides tonalSurfaces
+                    LocalMochiTonalSurfaces provides tonalSurfaces,
+                    LocalUnoMochiScheme provides mochiScheme
                 ) {
                     content()
                 }

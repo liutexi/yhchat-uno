@@ -210,6 +210,12 @@ data class EditNicknameRequest(
     val name: String
 )
 
+/** 修改邀请码：POST /v1/user/invite/change-user-invite-code */
+@Serializable
+data class ChangeInviteCodeRequest(
+    val code: String
+)
+
 /** 修改个人资料：POST /v1/user/save-user-data */
 @Serializable
 data class SaveUserDataRequest(

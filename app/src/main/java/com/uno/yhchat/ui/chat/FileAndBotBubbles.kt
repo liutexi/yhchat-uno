@@ -1,17 +1,15 @@
 // ============================================================
 // Uno — FileAndBotBubbles.kt
 // 文件类型消息（contentType=4）与机器人指令 / A2UI 消息（contentType=5/14）的渲染。
-// 文件气泡：扩展名徽章 + 文件名/大小 + 圆形下载按钮；
-// APK 下载前弹出「安全风险提示」，确认后交由系统 DownloadManager 下载。
+// 文件气泡：MD3e/Mochi 风格文件卡片（扩展名徽章 + 文件名/大小 + 底部操作条 + 下载进度）；
+// APK 下载前弹出「安全风险提示」，确认后由 OkHttp 直下到公共下载目录。
 // ============================================================
 package com.uno.yhchat.ui.chat
 import com.uno.yhchat.ui.common.UnoMochiDialog
-import com.uno.yhchat.ui.common.UnoToast
-import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
-import android.os.Environment
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,14 +22,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -39,13 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uno.yhchat.data.model.ChatMessage
-import com.uno.yhchat.ui.common.fileDisplayUrl
+import com.uno.yhchat.data.network.UnoFileDownloader
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -57,81 +55,167 @@ import ui.feice.mochi.basic.MochiDialogActionRole
 
 
 
-/** 文件消息气泡：扩展名徽章 + 文件名/大小 + 圆形下载按钮 */
+/** 文件消息下载状态：驱动卡片底部操作条与进度显示 */
+internal sealed interface FileDownloadState {
+    data object Idle : FileDownloadState
+    data class Downloading(val label: String, val fraction: Float = -1f) : FileDownloadState
+    data class Done(val uri: Uri) : FileDownloadState
+    data class Failed(val reason: String) : FileDownloadState
+}
+
+/** 文件消息气泡：MD3e/Mochi 风格文件卡片，整卡可点，含下载进度与已下载打开态 */
 @Composable
 internal fun FileBubble(
     message: ChatMessage,
     contentColor: Color,
     accentColor: Color,
-    onDownloadClick: () -> Unit
+    state: FileDownloadState = FileDownloadState.Idle,
+    onDownloadClick: () -> Unit,
+    onOpenClick: (Uri) -> Unit = {}
 ) {
-    val colors = MaterialTheme.colorScheme
     val name = message.content.fileName.ifBlank { "文件" }
     val ext = remember(name) { fileExtensionLabel(name) }
     val sizeText = remember(message.content.fileSize) {
         formatFileSize(message.content.fileSize)
     }
+    val outline = contentColor.copy(alpha = 0.14f)
+    val badgeBg = accentColor.copy(alpha = 0.16f)
 
-    Row(
+    Column(
         modifier = Modifier
-            .padding(horizontal = 10.dp, vertical = 9.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(contentColor.copy(alpha = 0.07f))
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .widthIn(max = 288.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(contentColor.copy(alpha = 0.08f))
+            .border(0.75.dp, outline, RoundedCornerShape(20.dp))
+            .clickable(enabled = state !is FileDownloadState.Downloading) {
+                when (state) {
+                    is FileDownloadState.Done -> onOpenClick(state.uri)
+                    else -> onDownloadClick()
+                }
+            }
     ) {
-        // 扩展名徽章：深色方块 + 主题色扩展名
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.surfaceContainerLowest.copy(alpha = 0.55f)),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = ext,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.5.sp
-                ),
-                color = accentColor.copy(alpha = 0.85f),
-                maxLines = 1
-            )
+            // 扩展名徽章：由气泡强调色派生的柔和容器，深浅色与两种气泡风格都自适应
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = ext,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp
+                    ),
+                    color = accentColor,
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 20.sp
+                    ),
+                    color = contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = sizeText.ifBlank { "文件" },
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                    color = contentColor.copy(alpha = 0.65f),
+                    maxLines = 1
+                )
+            }
         }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = sizeText.ifBlank { "点击下载" },
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                color = contentColor.copy(alpha = 0.62f)
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        // 圆形下载按钮：深色圆底 + 主题色箭头
-        Box(
+        HorizontalDivider(thickness = 0.75.dp, color = outline)
+        Row(
             modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceContainerLowest.copy(alpha = 0.7f))
-                .clickable(onClick = onDownloadClick),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            val (actionIcon, actionText, actionColor) = when (state) {
+                is FileDownloadState.Downloading -> Triple(
+                    Icons.Default.Download,
+                    state.label,
+                    accentColor
+                )
+                is FileDownloadState.Done -> Triple(
+                    Icons.Default.CheckCircle,
+                    "已下载 · 点击打开",
+                    accentColor
+                )
+                is FileDownloadState.Failed -> Triple(
+                    Icons.Default.Refresh,
+                    "下载失败 · 点击重试",
+                    contentColor.copy(alpha = 0.8f)
+                )
+                FileDownloadState.Idle -> Triple(
+                    Icons.Default.Download,
+                    "下载文件",
+                    accentColor
+                )
+            }
             Icon(
-                Icons.Default.Download,
-                contentDescription = "下载",
-                tint = accentColor,
-                modifier = Modifier.size(24.dp)
+                actionIcon,
+                contentDescription = null,
+                tint = actionColor,
+                modifier = Modifier.size(18.dp)
             )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = actionText,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = actionColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (state is FileDownloadState.Downloading && state.fraction >= 0f) {
+                Text(
+                    text = "${(state.fraction * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                    color = accentColor
+                )
+            } else if (state is FileDownloadState.Idle) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = accentColor.copy(alpha = 0.75f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        if (state is FileDownloadState.Downloading && state.fraction >= 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(outline)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(state.fraction.coerceIn(0f, 1f))
+                        .height(3.dp)
+                        .background(accentColor)
+                )
+            }
         }
     }
 }
@@ -187,13 +271,16 @@ internal fun FileDownloadWarningDialog(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(11.dp))
-                            .background(colors.surfaceContainerHigh),
+                            .background(colors.primary.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = ext,
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                            color = colors.onSurfaceVariant
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colors.primary
                         )
                     }
                     Spacer(Modifier.width(14.dp))
@@ -210,26 +297,20 @@ internal fun FileDownloadWarningDialog(
     )
 }
 
-/** 交由系统 DownloadManager 下载到公共 Downloads 目录 */
-internal fun startFileDownload(context: Context, rawUrl: String, fileName: String) {
-    val url = fileDisplayUrl(rawUrl)
-    if (url.isBlank()) {
-        UnoToast.show("文件地址无效")
-        return
-    }
-    val safeName = fileName.replace(Regex("[/\\\\:*?\"<>|]"), "_").ifBlank { "download" }
-    val request = DownloadManager.Request(Uri.parse(url))
-        .setTitle(safeName)
-        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .addRequestHeader("Referer", "https://myapp.jwznb.com")
-    runCatching {
-        request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
-        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        manager.enqueue(request)
-    }.onFailure {
-        UnoToast.show("开始下载失败：${it.message ?: "未知错误"}")
-    }
-}
+/** 下载普通文件到公共 Downloads/Uno 目录，返回已保存文件的 Uri */
+internal suspend fun startFileDownload(
+    context: Context,
+    rawUrl: String,
+    fileName: String,
+    expectedSize: Long = 0L,
+    onProgress: (Float) -> Unit = {}
+): Uri? = UnoFileDownloader.downloadWithToast(
+    context = context,
+    rawUrl = rawUrl,
+    fileName = fileName,
+    expectedSize = expectedSize,
+    onProgress = onProgress
+)
 
 private fun fileExtensionLabel(name: String): String {
     val ext = name.substringAfterLast('.', "").trim().uppercase()

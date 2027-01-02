@@ -64,6 +64,7 @@ import com.uno.yhchat.proto.BotInfoRequest
 import com.uno.yhchat.proto.BotInfoResponse
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.GlassPageScaffold
+import com.uno.yhchat.ui.common.LinkifiedText
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.settingsSquircleShape
 import com.uno.yhchat.ui.common.squircleShape
@@ -260,7 +261,7 @@ private fun BotProfileContent(
                 color = colors.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(intro, style = MaterialTheme.typography.bodyMedium,
+                LinkifiedText(intro, style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurface,
                     modifier = Modifier.padding(16.dp))
             }

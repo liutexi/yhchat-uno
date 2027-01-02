@@ -7,6 +7,7 @@ package com.uno.yhchat.ui.mine
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uno.yhchat.data.local.TokenDataStore
+import com.uno.yhchat.data.model.ChangeInviteCodeRequest
 import com.uno.yhchat.data.model.UserInfo
 import com.uno.yhchat.data.network.ApiClient
 import com.uno.yhchat.data.network.ProtoDecoder
@@ -137,6 +138,39 @@ class MineViewModel(
                     UiState(isLoading = false, error = e.message ?: "加载失败")
                 }
             }
+        }
+    }
+
+    /**
+     * 修改邀请码：POST /v1/user/invite/change-user-invite-code。
+     * 成功后即时更新本地资料并静默重新拉取校准，失败时把服务端提示透传给调用方。
+     */
+    suspend fun changeInviteCode(code: String): Result<Unit> {
+        val token = tokenDataStore.tokenFlow.firstOrNull()
+            ?: return Result.failure(IllegalStateException("登录已过期，请重新登录"))
+        return try {
+            val response = ApiClient.apiService.changeInviteCode(
+                token,
+                ChangeInviteCodeRequest(code = code)
+            )
+            if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+            val body = response.body()
+            if (!response.isSuccessful || body == null || !body.isSuccess) {
+                val msg = body?.msg?.takeIf { it.isNotBlank() }
+                    ?: "修改失败（HTTP ${response.code()}）"
+                return Result.failure(IllegalStateException(msg))
+            }
+            _uiState.value = _uiState.value.copy(
+                profile = _uiState.value.profile?.copy(invitationCode = code)
+            )
+            load()
+            Result.success(Unit)
+        } catch (e: SessionExpiredException) {
+            tokenDataStore.clear()
+            _uiState.value = UiState(isLoading = false, sessionExpired = true)
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

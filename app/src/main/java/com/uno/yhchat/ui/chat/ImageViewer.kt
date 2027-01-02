@@ -6,6 +6,8 @@
 // ============================================================
 package com.uno.yhchat.ui.chat
 
+import com.uno.yhchat.ui.common.QrCodeDecoder
+import com.uno.yhchat.ui.common.QrScanResult
 import com.uno.yhchat.ui.common.UnoToast
 import android.content.ContentValues
 import android.content.Context
@@ -19,28 +21,41 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +78,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -92,6 +110,7 @@ fun ImageViewerDialog(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val screenWidthPx = with(density) { 1080f.dp.roundToPx() }
@@ -106,6 +125,10 @@ fun ImageViewerDialog(
     var fittedSize by remember { mutableStateOf(Size.Zero) }
     var controlsVisible by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
+    var qrResults by remember { mutableStateOf<List<QrScanResult>>(emptyList()) }
+    var qrScannedUrl by remember { mutableStateOf<String?>(null) }
+    var showQrSheet by remember { mutableStateOf(false) }
+    var qrScanning by remember { mutableStateOf(false) }
 
     // 分级加载：缩放越大请求越高清的图；切换档位后延迟稳定，避免频繁请求
     var tier by remember { mutableIntStateOf(1) }
@@ -237,6 +260,25 @@ fun ImageViewerDialog(
                     if (state is AsyncImagePainter.State.Success) {
                         val size = state.painter.intrinsicSize
                         if (size.width > 0f && size.height > 0f) intrinsic = size
+                        // 自动识别对方发来的图片中的二维码（对齐并增强 Murexide MediaViewer）：
+                        // 先扫已加载的 Drawable（零额外流量）；若显示图被分级缩放导致漏识，
+                        // 再后台补一次原图高清解码，兼顾速度与识别率，不阻塞主线程。
+                        val drawable = (state.result as? coil.request.SuccessResult)?.drawable
+                        if (drawable != null && qrScannedUrl != modelUrl && qrResults.isEmpty()) {
+                            qrScannedUrl = modelUrl
+                            qrScanning = true
+                            scope.launch {
+                                try {
+                                    var decoded = QrCodeDecoder.decodeFromDrawable(drawable)
+                                    if (decoded.isEmpty()) {
+                                        decoded = QrCodeDecoder.decodeFromUrl(context, baseUrl)
+                                    }
+                                    if (decoded.isNotEmpty()) qrResults = decoded
+                                } finally {
+                                    qrScanning = false
+                                }
+                            }
+                        }
                     }
                 },
                 modifier = Modifier
@@ -287,7 +329,52 @@ fun ImageViewerDialog(
                 }
             }
 
-            // 顶部操作栏：关闭 / 缩放倍数 / 复制图片链接 / 保存
+            // 二维码识别结果提示胶囊：识别到单个可跳转链接时点击直达，否则打开结果列表
+            val singleQrUrl = qrResults.singleOrNull()?.navigableUrl
+            AnimatedVisibility(
+                visible = qrResults.isNotEmpty() && controlsVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .padding(bottom = 32.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
+                        .clickable {
+                            if (singleQrUrl != null) {
+                                runCatching { uriHandler.openUri(singleQrUrl) }
+                                    .onFailure { UnoToast.show("无法打开该链接") }
+                            } else {
+                                showQrSheet = true
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.QrCode2,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = when {
+                            singleQrUrl != null -> "识别到二维码 · 点击跳转"
+                            qrResults.size > 1 -> "识别到 ${qrResults.size} 个二维码 · 点击查看"
+                            else -> "识别到二维码 · 点击查看"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+
+            // 顶部操作栏：关闭 / 缩放倍数 / 识别二维码 / 复制图片链接 / 保存
             AnimatedVisibility(
                 visible = controlsVisible,
                 enter = fadeIn(),
@@ -325,11 +412,52 @@ fun ImageViewerDialog(
                         modifier = Modifier.align(Alignment.Center)
                     )
 
-                    // 右侧操作：复制图片链接 / 保存
+                    // 右侧操作：识别二维码 / 复制图片链接 / 保存
                     Row(
                         modifier = Modifier.align(Alignment.CenterEnd),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.35f))
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (qrResults.isNotEmpty()) {
+                                        showQrSheet = true
+                                        return@IconButton
+                                    }
+                                    if (qrScanning) return@IconButton
+                                    qrScanning = true
+                                    scope.launch {
+                                        try {
+                                            // 用无缩放参数的原图识别，最大化保留二维码细节
+                                            val decoded = QrCodeDecoder.decodeFromUrl(context, baseUrl)
+                                            if (decoded.isEmpty()) {
+                                                UnoToast.show("未识别到二维码")
+                                            } else {
+                                                qrResults = decoded
+                                                showQrSheet = true
+                                            }
+                                        } finally {
+                                            qrScanning = false
+                                        }
+                                    }
+                                },
+                                enabled = !failed
+                            ) {
+                                Icon(
+                                    Icons.Default.QrCode2, "识别二维码",
+                                    tint = Color.White.copy(alpha = if (qrScanning) 0.4f else 1f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(8.dp))
+
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
@@ -379,6 +507,87 @@ fun ImageViewerDialog(
                     }
                 }
             }
+        }
+    }
+
+    if (showQrSheet && qrResults.isNotEmpty()) {
+        QrCodeResultSheet(
+            results = qrResults,
+            onDismiss = { showQrSheet = false },
+            onOpen = { url ->
+                showQrSheet = false
+                runCatching { uriHandler.openUri(url) }
+                    .onFailure { UnoToast.show("无法打开该链接") }
+            },
+            onCopy = { text ->
+                clipboard.setText(AnnotatedString(text))
+                UnoToast.show("已复制到剪贴板")
+            }
+        )
+    }
+}
+
+/** 二维码识别结果列表：展示原文、复制与打开链接（对齐 Murexide QrCodeResultSheet）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QrCodeResultSheet(
+    results: List<QrScanResult>,
+    onDismiss: () -> Unit,
+    onOpen: (String) -> Unit,
+    onCopy: (String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.QrCode2, contentDescription = null, tint = colors.primary)
+                Text(
+                    text = if (results.size > 1) "识别到 ${results.size} 个二维码" else "二维码识别结果",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
+                )
+            }
+            results.forEachIndexed { index, qr ->
+                if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                Surface(
+                    color = colors.surfaceContainerHigh,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(
+                            text = qr.rawText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurface,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onCopy(qr.rawText) }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("复制")
+                    }
+                    qr.navigableUrl?.let { url ->
+                        OutlinedButton(onClick = { onOpen(url) }, modifier = Modifier.weight(1f)) {
+                            Text("打开链接")
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

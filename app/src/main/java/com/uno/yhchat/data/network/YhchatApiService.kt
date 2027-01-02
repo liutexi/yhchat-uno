@@ -35,6 +35,7 @@ import com.uno.yhchat.data.model.ChatBackgroundListData
 import com.uno.yhchat.data.model.EditRecordData
 import com.uno.yhchat.data.model.EditRecordRequest
 import com.uno.yhchat.data.model.EditAvatarRequest
+import com.uno.yhchat.data.model.ChangeInviteCodeRequest
 import com.uno.yhchat.data.model.EditNicknameRequest
 import com.uno.yhchat.data.model.EmailLoginRequest
 import com.uno.yhchat.data.model.GetVerificationCodeRequest
@@ -128,6 +129,13 @@ interface YhchatApiService {
     suspend fun editNickname(
         @Header("token") token: String,
         @Body request: EditNicknameRequest
+    ): Response<ApiResponse<Unit>>
+
+    /** 修改邀请码（JSON 接口） */
+    @POST("v1/user/invite/change-user-invite-code")
+    suspend fun changeInviteCode(
+        @Header("token") token: String,
+        @Body request: ChangeInviteCodeRequest
     ): Response<ApiResponse<Unit>>
 
     /** 保存个人资料：简介/性别/生日/地区（JSON 接口） */

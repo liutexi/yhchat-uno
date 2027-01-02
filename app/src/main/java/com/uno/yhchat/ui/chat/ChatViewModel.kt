@@ -24,6 +24,7 @@ import com.uno.yhchat.data.network.ProtoDecoder
 import com.uno.yhchat.data.network.QiniuUploader
 import com.uno.yhchat.data.network.SessionExpiredException
 import com.uno.yhchat.data.network.WebSocketManager
+import com.uno.yhchat.data.network.splitfile.SplitFileController
 import com.uno.yhchat.proto.AddressBookListRequest
 import com.uno.yhchat.proto.ButtonReportRequest
 import com.uno.yhchat.proto.Content
@@ -474,6 +475,39 @@ class ChatViewModel(
      * 以当前最旧一条的 msgId 为游标，从服务端拉取更早的一页，去重后 prepend 到列表头部。
      * loadOlderMessages 的游标推进逻辑。
      */
+    /** 按游标向前拉取一页更早的消息（老→新），供分块传输收集散落在历史消息里的块 */
+    suspend fun fetchOlderMessagesPage(cursorMsgId: String?): List<ChatMessage> {
+        val token = tokenDataStore.tokenFlow.firstOrNull()
+        if (token.isNullOrBlank()) throw SessionExpiredException()
+        val payload = ListMsgRequest.newBuilder()
+            .setMsgCount(PAGE_SIZE.toLong())
+            .setMsgId(cursorMsgId.orEmpty())
+            .setChatType(chatType.toLong())
+            .setChatId(chatId)
+            .build()
+        val response = ApiClient.apiService.listMessage(
+            token,
+            payload.toByteArray().toRequestBody(PROTO_MEDIA_TYPE)
+        )
+        if (response.code() == 401 || response.code() == 403) throw SessionExpiredException()
+        if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+        val bytes = response.body()?.bytes() ?: throw IOException("消息响应为空")
+        return ProtoDecoder.decodeMessageList(bytes).getOrThrow().sortedBy { it.msgSeq }
+    }
+
+    /** 点击分块清单后下载还原：初始消息 + 按需翻页，成功后可点击打开 */
+    suspend fun downloadSplitFile(
+        anchor: ChatMessage,
+        context: Context,
+        onStatus: (String) -> Unit = {}
+    ): Result<SplitFileController.SplitDownloadResult> = SplitFileController.downloadSplit(
+        context = context.applicationContext,
+        anchor = anchor,
+        initialMessages = _uiState.value.messages,
+        loadPage = { cursor -> fetchOlderMessagesPage(cursor) },
+        onStatus = onStatus
+    )
+
     fun loadOlderMessages() {
         if (!loadingMoreGuard.compareAndSet(false, true)) return
         val current = _uiState.value

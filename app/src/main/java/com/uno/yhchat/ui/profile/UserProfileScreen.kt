@@ -66,6 +66,7 @@ import com.uno.yhchat.data.network.UserExtras
 import com.uno.yhchat.proto.GetUserRequest
 import com.uno.yhchat.ui.common.AppLoadingIndicator
 import com.uno.yhchat.ui.common.GlassPageScaffold
+import com.uno.yhchat.ui.common.LinkifiedText
 import com.uno.yhchat.ui.common.RemoteAvatar
 import com.uno.yhchat.ui.common.ScrollMotionBackButton
 import com.uno.yhchat.ui.common.ScrollMotionScaffold
@@ -295,7 +296,7 @@ private fun ProfileMotionContent(
                         thickness = 0.5.dp,
                         color = colors.outlineVariant.copy(alpha = 0.5f)
                     )
-                    Text(
+                    LinkifiedText(
                         text = intro,
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
